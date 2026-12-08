@@ -8,18 +8,19 @@ Les scripts se trouvent dans [.github/scripts](../.github/scripts/).
 
 | Origine de l'échec | Identité du signalement |
 | --- | --- |
-| npm audit | Outil, paquet et avis GHSA de sévérité haute ou critique |
-| Trivy, image | Outil, type de paquet, paquet et identifiant de vulnérabilité bloquante |
-| Trivy, Dockerfile | Outil, type de configuration, fichier et identifiant de règle bloquante |
+| OSV-Scanner | Outil, écosystème, paquet et avis (GHSA de préférence parmi ses alias) |
+| Grype, image | Outil, type de paquet, paquet et identifiant de vulnérabilité bloquante |
+| Hadolint, Dockerfile | Outil, fichier et identifiant de règle bloquante |
 | Autres contrôles ou rapport inexploitable | Nom du job et nom de l'étape en échec |
 
 La branche, le commit, la version affectée et l'identifiant de l'exécution ne font pas partie
 de cette identité. Deux avis différents du même paquet créent deux issues ; le même avis
 retrouvé sur plusieurs branches ou versions complète la même issue.
 
-Les alertes npm propagées aux dépendances parentes ne créent pas d'issues supplémentaires.
-Les critères Trivy restent ceux du scan : sévérité haute ou critique et, pour les vulnérabilités
-de l'image, correctif disponible (`--ignore-unfixed` déjà présent dans le workflow).
+Les alias d'un même avis OSV (GHSA, PYSEC, CVE) et le même avis présent dans plusieurs
+fichiers de verrouillage (web, mobile) ne créent qu'une issue. Les critères Grype et Hadolint
+restent ceux du scan : sévérité haute ou critique avec correctif disponible (`--only-fixed
+--fail-on high`) et règle de niveau avertissement ou erreur (`--failure-threshold warning`).
 Les autres échecs restent des signalements de contrôles : leur regroupement ne prouve pas
 qu'ils ont tous la même cause technique.
 
@@ -47,10 +48,11 @@ branches concernées ; un seul run vert ne clôture jamais automatiquement une i
 
 ## Rapports et sécurité
 
-Les rapports JSON npm et Trivy sont conservés pendant 14 jours, y compris après un échec.
+Les rapports JSON d'OSV-Scanner, Grype et Hadolint sont conservés pendant 14 jours, y compris
+après un échec ; le SBOM CycloneDX de l'image l'est pendant 90 jours.
 Le nom des artefacts comprend la tentative du run ; le signalement consulte uniquement les
-jobs et rapports de cette tentative. Des noms de fichiers distincts évitent les collisions
-lors du téléchargement des rapports web et mobile.
+jobs et rapports de cette tentative. Des noms de fichiers distincts par outil évitent les
+collisions lors du téléchargement des rapports.
 
 Un rapport absent, invalide ou sans résultat interprétable produit un signalement du contrôle
 en échec. Les erreurs brutes du registre, les logs et les rapports de secrets ne sont pas
@@ -64,7 +66,7 @@ les échecs des commandes et les protections de branches restent appliqués.
 ## Validation et activation
 
 Les tests utilisent le module natif `node:test` et une API GitHub simulée. Ils couvrent les
-avis distincts, la propagation npm, les critères Trivy, le regroupement entre branches et
+avis distincts, les alias OSV, les critères Grype et Hadolint, le regroupement entre branches et
 commits, les reprises, la réouverture, les rapports manquants et le refus des PR.
 
 ```bash

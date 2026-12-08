@@ -5,9 +5,11 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 const BOT = 'github-actions[bot]';
-const NPM_STEP = 'npm audit (bloquant à partir de la sévérité haute)';
-const IMAGE_STEP = "Vulnérabilités de l'image (système et Python)";
-const CONFIG_STEP = 'Mauvaises configurations du Dockerfile (utilisateur root, etc.)';
+const DEPENDENCIES_JOB = 'Dépendances (OSV-Scanner)';
+const OSV_STEP = 'Auditer tous les fichiers de verrouillage';
+const IMAGE_JOB = 'Image Docker (Hadolint, Syft, Grype)';
+const GRYPE_STEP = "Vulnérabilités de l'image (système et Python)";
+const HADOLINT_STEP = 'Bonnes pratiques du Dockerfile (utilisateur root, etc.)';
 const BRANCHES = /<!-- pfe-ci-branches:([a-z,]+) -->\nBranches concernées :[^\n]*/;
 
 function text(value) {
@@ -23,45 +25,55 @@ function problem(parts, title, detail) {
   };
 }
 
-function npmProblems(report) {
+function osvProblems(report) {
   const problems = [];
-  for (const [name, dependency] of Object.entries(report?.vulnerabilities ?? {})) {
-    for (const advisory of dependency.via ?? []) {
-      // Les chaînes sont les alertes propagées aux parents, pas de nouveaux avis.
-      if (!advisory || typeof advisory !== 'object'
-          || !['high', 'critical'].includes(advisory.severity)) continue;
-      const id = /^https:\/\/github\.com\/advisories\/(GHSA-[a-z0-9-]+)$/
-        .exec(advisory.url)?.[1];
-      if (!id) continue; // Le contrôle en échec sera signalé si le rapport est inexploitable.
-      const packageName = advisory.name || name;
-      problems.push(problem(['npm', packageName, id],
-        '[Sécurité][npm] ' + packageName + ' — ' + id,
-        text(packageName) + ' : ' + id + ', sévérité ' + text(advisory.severity)
-          + ', plage vulnérable ' + text(advisory.range || dependency.range || 'inconnue') + '.'));
+  for (const result of report?.results ?? []) {
+    const lockfile = String(result.source?.path ?? '').replace(/^\/src\//, '');
+    for (const entry of result.packages ?? []) {
+      const { name, version, ecosystem } = entry.package ?? {};
+      // Un groupe réunit les alias d'un même avis (GHSA, PYSEC, CVE…) : un seul problème.
+      for (const group of entry.groups ?? []) {
+        const ids = group.ids ?? [];
+        const id = ids.find(alias => alias.startsWith('GHSA-')) ?? [...ids].sort()[0];
+        if (!name || !ecosystem || !id) continue;
+        problems.push(problem(['osv', ecosystem, name, id],
+          '[Sécurité][OSV] ' + name + ' — ' + id,
+          text(name) + ' ' + text(version ?? '') + ' (' + text(ecosystem) + ', '
+            + text(lockfile || 'fichier inconnu') + ') : ' + text(ids.join(', '))
+            + ', score CVSS ' + text(group.max_severity || 'inconnu') + '.'));
+      }
     }
   }
   return problems;
 }
 
-function trivyProblems(report, kind) {
+function grypeProblems(report) {
   const problems = [];
-  for (const result of report?.Results ?? []) {
-    const findings = kind === 'image' ? result.Vulnerabilities : result.Misconfigurations;
-    for (const finding of findings ?? []) {
-      if (!['HIGH', 'CRITICAL'].includes(finding.Severity)) continue;
-      if (kind === 'image' && !finding.FixedVersion) continue; // Même --ignore-unfixed que le scan.
-      if (kind === 'config' && finding.Status !== 'FAIL') continue;
-      const id = kind === 'image' ? finding.VulnerabilityID : finding.ID;
-      const target = kind === 'image' ? finding.PkgName : result.Target;
-      if (!id || !target) continue;
-      problems.push(problem(['trivy', kind, result.Type, target, id],
-        '[Sécurité][Trivy] ' + target + ' — ' + id,
-        text(target) + ' : ' + text(id) + ', sévérité ' + text(finding.Severity)
-          + (kind === 'image'
-            ? ', version ' + text(finding.InstalledVersion)
-              + ', correctif ' + text(finding.FixedVersion)
-            : '') + '.'));
-    }
+  for (const match of report?.matches ?? []) {
+    const vulnerability = match.vulnerability ?? {};
+    const artifact = match.artifact ?? {};
+    // Même seuil que le scan : --fail-on high --only-fixed.
+    if (!['High', 'Critical'].includes(vulnerability.severity)) continue;
+    if (vulnerability.fix?.state !== 'fixed') continue;
+    if (!vulnerability.id || !artifact.name) continue;
+    problems.push(problem(['grype', artifact.type, artifact.name, vulnerability.id],
+      '[Sécurité][Grype] ' + artifact.name + ' — ' + vulnerability.id,
+      text(artifact.name) + ' : ' + text(vulnerability.id) + ', sévérité '
+        + text(vulnerability.severity) + ', version ' + text(artifact.version ?? 'inconnue')
+        + ', correctif ' + text((vulnerability.fix.versions ?? []).join(', ') || 'disponible') + '.'));
+  }
+  return problems;
+}
+
+function hadolintProblems(report) {
+  const problems = [];
+  for (const finding of Array.isArray(report) ? report : []) {
+    // Même seuil que le scan : --failure-threshold warning.
+    if (!['error', 'warning'].includes(finding?.level) || !finding.code || !finding.file) continue;
+    problems.push(problem(['hadolint', finding.file, finding.code],
+      '[Sécurité][Hadolint] ' + finding.file + ' — ' + finding.code,
+      text(finding.file) + ', ligne ' + text(finding.line ?? '?') + ' : ' + text(finding.code)
+        + ', ' + text(finding.message ?? '') + '.'));
   }
   return problems;
 }
@@ -75,13 +87,14 @@ function collectProblems(jobs, readReport) {
     for (const step of failedSteps) {
       let findings = [];
       try {
-        const app = /^Qualité et dépendances (web|mobile)$/.exec(job.name)?.[1];
-        if (app && step.name === NPM_STEP) findings = npmProblems(readReport('npm-' + app));
-        if (job.name === 'Image Docker (Trivy)' && step.name === IMAGE_STEP) {
-          findings = trivyProblems(readReport('trivy-image'), 'image');
+        if (job.name === DEPENDENCIES_JOB && step.name === OSV_STEP) {
+          findings = osvProblems(readReport('osv'));
         }
-        if (job.name === 'Image Docker (Trivy)' && step.name === CONFIG_STEP) {
-          findings = trivyProblems(readReport('trivy-config'), 'config');
+        if (job.name === IMAGE_JOB && step.name === GRYPE_STEP) {
+          findings = grypeProblems(readReport('grype'));
+        }
+        if (job.name === IMAGE_JOB && step.name === HADOLINT_STEP) {
+          findings = hadolintProblems(readReport('hadolint'));
         }
       } catch {
         // Rapport absent/invalide : conserver un signalement du contrôle en échec.
@@ -198,10 +211,9 @@ async function reportFailures({ github, context, reportsDirectory, attempt }) {
     ...repo, run_id: context.runId, attempt_number: attempt, per_page: 100,
   });
   const files = {
-    'npm-web': 'npm-audit-web.json',
-    'npm-mobile': 'npm-audit-mobile.json',
-    'trivy-image': 'trivy-image.json',
-    'trivy-config': 'trivy-config.json',
+    osv: 'osv-scanner.json',
+    grype: 'grype.json',
+    hadolint: 'hadolint.json',
   };
   const problems = collectProblems(jobs, name =>
     JSON.parse(readFileSync(join(reportsDirectory, String(attempt), files[name]), 'utf8')));

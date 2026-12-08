@@ -35,8 +35,13 @@ npm-debug.log*
 
 # --- Rapports d'outils générés localement (en CI, ils sont publiés comme artefacts)
 *.sarif
-semgrep.json
-zap/
+opengrep.json
+osv-scanner.json
+hadolint.json
+grype.json
+*.cdx.json
+coverage.xml
+/zap/
 backend-image.tar
 
 # --- Éditeurs et systèmes

@@ -22,7 +22,7 @@ Le serveur de développement écoute sur `http://localhost:5173`.
 npm run lint
 npm run typecheck
 npm run build
-npm audit --audit-level=high
+npm audit --audit-level=high   # la CI audite le verrou avec OSV-Scanner, toutes sévérités
 ```
 
 `npm run build` produit les fichiers statiques dans `dist/`. `npm run preview` permet de les

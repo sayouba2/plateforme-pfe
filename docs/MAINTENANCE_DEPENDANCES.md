@@ -28,7 +28,7 @@ Le groupe Expo facilite la relecture ; la compatibilité est vérifiée par `exp
 et par les builds. Un numéro de version mineure ne garantit pas à lui seul la compatibilité.
 
 Les tags Docker comme `python:3.14-slim` peuvent recevoir de nouveaux correctifs sans changer
-de nom. Les reconstructions et le scan Trivy restent nécessaires, même sans PR Dependabot.
+de nom. Les reconstructions et le scan Grype restent nécessaires, même sans PR Dependabot.
 Les versions d'outils écrites dans les commandes du workflow ou du Dockerfile doivent aussi
 être revues lors de la maintenance : cette configuration Dependabot ne les couvre pas toutes.
 

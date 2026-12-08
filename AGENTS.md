@@ -25,12 +25,13 @@ cd backend
 uv sync                                      # dépendances exactes du uv.lock
 uv run pytest                                # tests, dont tests de sécurité
 uv run ruff check .                          # lint + règles de sécurité
-uv run bandit -c pyproject.toml -r . -ll -ii # SAST
+# SAST : SonarQube Cloud et Opengrep (security/opengrep) tournent en CI
 ```
 
 ## Interdits
 
 - Lire, afficher ou modifier un fichier `.env`, une clé ou un jeton.
-- Désactiver, contourner ou affaiblir un contrôle : pipeline, pre-commit, test, règle Semgrep.
+- Désactiver, contourner ou affaiblir un contrôle : pipeline, hook Lefthook, test, règle Opengrep,
+  quality gate SonarQube.
 - Ajouter une dépendance sans vérifier qu'elle existe et sans mettre à jour le fichier de verrouillage.
 - Pousser sur `main` ou `develop`, ou réécrire l'historique Git.

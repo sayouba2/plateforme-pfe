@@ -42,12 +42,14 @@ plateforme-pfe/
 │   └── Dockerfile                 # image non-root, multi-étapes
 ├── web/                           # React + Vite + TypeScript (voir web/README.md)
 ├── infra/                         # Nginx, monitoring (phases suivantes)
-├── security/semgrep/              # règles SAST propres au projet
+├── security/opengrep/             # règles SAST propres au projet (Opengrep)
+├── security/zap/plan.yaml         # plan du DAST (ZAP Automation Framework)
 ├── docs/
 │   ├── conception/                # UML PlantUML, threat model, matrice d'autorisations
 │   └── preuves/                   # captures et rapports pour la soutenance
 ├── docker-compose.yml
-├── .pre-commit-config.yaml        # contrôles avant chaque commit
+├── lefthook.yml                   # contrôles avant chaque commit (Lefthook)
+├── sonar-project.properties       # analyse SonarQube Cloud de la CI
 └── config.local.example           # modèle public ; à copier en .env, jamais commité
 ```
 
@@ -55,13 +57,13 @@ plateforme-pfe/
 
 ```bash
 git clone https://github.com/sayouba2/plateforme-pfe.git && cd plateforme-pfe
-pip install pre-commit && pre-commit install   # contrôles locaux avant chaque commit
+uv tool install lefthook==2.3.2 && lefthook install   # contrôles locaux avant chaque commit
 cp -n config.local.example .env                 # compléter les secrets vides, conserver un .env existant
 # Définir aussi REDIS_PASSWORD pour le cache partagé (configuration locale uniquement).
 docker compose up --build                      # API sur http://localhost:8000/api/health/
 ```
 
-Le premier `pre-commit` prend quelques minutes (compilation de Gitleaks). Compose décrit le
+Les hooks Lefthook utilisent uv et Docker (TruffleHog tourne dans son image épinglée). Compose décrit le
 développement local, avec PostgreSQL et Redis privés ; la configuration de production complète
 reste à livrer. Développement du backend sans Docker : voir [backend/README.md](backend/README.md).
 
@@ -85,28 +87,32 @@ pipeline verte, PR relue. Tout code produit avec une IA est relu, compris et tes
 | Job | Pratique Tier 1 (Prates & Pereira) | Outil | Bloque si |
 | --- | --- | --- | --- |
 | Nom de branche | Collaboration | script | nom de branche hors convention |
-| Secrets | Shift Left (+ Secrets Management, Tier 2) | Gitleaks | secret dans l'historique |
-| SAST | SAST | Bandit, Semgrep (règles publiques + `security/semgrep`) | sévérité moyenne (Bandit), ERROR (Semgrep) |
-| Dépendances | Vulnerability Scanning (+ SCA, Tier 2) | pip-audit, npm audit | CVE connue (npm : sévérité haute) |
+| Secrets | Shift Left (+ Secrets Management, Tier 2) | TruffleHog (vérifie si le secret est actif) | tout secret détecté dans les commits analysés |
+| SAST (règles du projet) | SAST | Opengrep (`security/opengrep`) | sévérité ERROR |
+| SAST et qualité | SAST, Code Review | SonarQube Cloud (+ couverture pytest) | quality gate du code nouveau en échec |
+| Dépendances | Vulnerability Scanning (+ SCA, Tier 2) | OSV-Scanner (`uv.lock`, `package-lock.json`) | vulnérabilité connue, toute sévérité |
 | Tests et contrôles Django | Continuous Integration, Automated Security Testing | pytest, Ruff, `check --deploy` | test, lint ou configuration de prod en échec |
 | Qualité web | Continuous Integration | ESLint, TypeScript, Vite | lint, types ou compilation en échec |
-| Image Docker | Vulnerability Scanning (+ Environment Hardening, Tier 2) | Trivy | CVE haute/critique corrigeable, Dockerfile mal configuré |
-| DAST | DAST | OWASP ZAP (scan d'API OpenAPI) | alerte de risque élevé |
+| Image Docker | Vulnerability Scanning (+ Environment Hardening, Tier 2) | Hadolint, Syft (SBOM CycloneDX), Grype | Dockerfile non conforme (avertissement), image construite en root, CVE haute/critique corrigeable |
+| DAST | DAST | OWASP ZAP (plan Automation Framework `security/zap/plan.yaml`) | alerte de risque élevé |
+| Workflows | Sécurité de la chaîne CI/CD | zizmor | injection, permissions excessives, action non épinglée… |
 | Ticket de sécurité | Collaboration | API GitHub | — (regroupe les détections d'un même problème sur `develop`/`main`) |
 
 Pratiques couvertes hors pipeline : **Threat Modelling** (`docs/conception`), **Code Review** (relecture
-obligatoire + CODEOWNERS), **Shift Left** (pre-commit). À ajouter : **Continuous Monitoring**
+obligatoire + CODEOWNERS), **Shift Left** (Lefthook). À ajouter : **Continuous Monitoring**
 (Prometheus/Grafana) et **Continuous Deployment** (job de déploiement).
 
 Les tests CI utilisent PostgreSQL et Redis éphémères. `uv --locked` refuse un verrouillage
 désynchronisé du projet. L'assistance IA au diagnostic et son protocole de mesure sont spécifiés dans
 [docs/DEVSECOPS_IA.md](docs/DEVSECOPS_IA.md) ; son job reste à réaliser.
 
-Les actions GitHub sont épinglées par SHA de commit et les outils par version exacte : un tag peut être
-réécrit, comme lors de la compromission de `trivy-action` en mars 2026.
+Les actions GitHub sont épinglées par SHA de commit, les images des outils par empreinte sha256 et le
+binaire Opengrep par sa somme SHA-256 : un tag peut être réécrit, comme lors de la compromission de
+`trivy-action` en mars 2026. `SONAR_TOKEN` est un secret Actions **et** Dependabot.
 
 Les signalements utilisent une identité stable, indépendante de la branche et du commit :
-paquet + avis pour npm et Trivy, contrôle + étape pour les autres échecs. Les nouvelles exécutions
+paquet + avis pour OSV-Scanner et Grype, fichier + règle pour Hadolint, contrôle + étape pour les
+autres échecs. Les nouvelles exécutions
 complètent la même issue. Les rapports restent disponibles en artefacts et les contrôles restent
 bloquants. Fonctionnement, limites et vérification : [signalements CI](docs/SIGNALEMENTS_CI.md).
 
@@ -122,6 +128,9 @@ bloquants. Fonctionnement, limites et vérification : [signalements CI](docs/SIG
    propriétaire unique ne peut pas faire approuver ses propres PR).
 4. **Settings → Advanced Security** (gratuit pour un dépôt public) : activer Dependabot alerts,
    Dependabot security updates, Secret scanning et Push protection.
+5. **SonarQube Cloud** (plan gratuit pour un dépôt public) : importer le dépôt, désactiver
+   *Automatic Analysis* (l'analyse passe par la CI), puis créer le secret `SONAR_TOKEN` dans
+   **Secrets and variables → Actions** et dans **→ Dependabot** (les PR Dependabot ne lisent que ces derniers).
 
 ## Démarrer le web
 
@@ -133,8 +142,8 @@ npm ci --prefix web
 npm run dev --prefix web
 ```
 
-Le web fournit `npm run lint`, `npm run typecheck` et `npm run build`. La CI exécute ces contrôles
-et `npm audit --audit-level=high` dans `web/`. Un verrouillage absent ou incohérent fait échouer
+Le web fournit `npm run lint`, `npm run typecheck` et `npm run build`. La CI exécute ces contrôles ;
+OSV-Scanner audite `web/package-lock.json`. Un verrouillage absent ou incohérent fait échouer
 `npm ci`. Dependabot reste activé pour le web et le backend. Les mises à jour courantes respectent
 les contraintes des manifestes et sont regroupées par composant ; les migrations Django/Expo et les
 versions majeures suivent une procédure dédiée. Les propositions de correctifs de sécurité restent

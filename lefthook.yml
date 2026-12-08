@@ -1,0 +1,44 @@
+# Contrôles exécutés en parallèle sur le poste du développeur AVANT chaque commit (« Shift Left »).
+# Prérequis : uv et Docker. Installation, une fois par clone :
+#   uv tool install lefthook==2.3.2 && lefthook install
+# Lancer sur tout le dépôt : lefthook run pre-commit --all-files
+# La CI refait ces contrôles : un hook contourné (--no-verify) ne fait pas passer une PR.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: espaces en fin de ligne et marqueurs de conflit
+      run: git diff --cached --check
+
+    - name: fichiers volumineux (plus de 1000 Ko)
+      exclude:
+        - "docs/conception/images/*" # images générées par PlantUML
+      run: |
+        for fichier in {staged_files}; do
+          if [ "$(wc -c < "$fichier")" -gt 1024000 ]; then
+            echo "$fichier dépasse 1000 Ko"; exit 1
+          fi
+        done
+
+    # Même image épinglée que la CI ; tout résultat bloque le commit.
+    - name: secrets (TruffleHog)
+      run: >-
+        docker run --rm -v "$PWD:/repo:ro" -w /repo
+        trufflesecurity/trufflehog:3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
+        filesystem --no-update --fail {staged_files}
+
+    - name: qualité et règles de sécurité Python (Ruff)
+      root: backend/
+      glob: "*.py"
+      run: uv run --locked ruff check --fix --force-exclude {staged_files} # garde les exclusions
+      stage_fixed: true
+
+    - name: workflows GitHub Actions (zizmor)
+      glob: ".github/workflows/*.{yml,yaml}"
+      run: uvx zizmor@1.33.1 --offline {staged_files}
+
+    - name: YAML valide
+      glob: "*.{yml,yaml}"
+      run: >-
+        uv run --project backend --locked python -c
+        "import sys, yaml; [yaml.safe_load(open(f, encoding='utf-8')) for f in sys.argv[1:]]"
+        {staged_files}

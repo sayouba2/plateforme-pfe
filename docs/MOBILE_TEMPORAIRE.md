@@ -19,7 +19,7 @@ La [validation initiale](preuves/validation-clients.md) conserve les résultats 
 
 La matrice frontend ne contient désormais que `web`. L'entrée Dependabot `/mobile` et les étapes
 Expo sont retirées avec l'application. Les contrôles du web et du backend, les seuils d'audit,
-les scans de secrets, SAST, Trivy et ZAP restent actifs. Aucun avis de sécurité n'est ignoré.
+les scans de secrets, SAST, de dépendances (OSV-Scanner), d'image (Grype) et ZAP restent actifs. Aucun avis de sécurité n'est ignoré.
 Une CI verte valide ce périmètre réduit ; elle ne signifie pas que les failles mobiles sont corrigées
 ni que le produit complet est prêt pour la production.
 
@@ -53,7 +53,9 @@ Avant fusion de la PR de réintégration :
    avant `npm run build`, qui doit exporter Android et iOS.
 3. Rétablir l'entrée npm `/mobile` dans Dependabot, ciblant `develop` avec un contrôle hebdomadaire.
 4. Exécuter `npm ci`, lint, TypeScript, compatibilité Expo, export Android/iOS et
-   `npm audit --audit-level=high`. Tous ces contrôles doivent être bloquants et réussir en CI.
+   `npm audit --audit-level=high`. OSV-Scanner analysera aussi `mobile/package-lock.json`, toutes
+   sévérités confondues : une exception éventuelle va dans `mobile/osv-scanner.toml`, justifiée et
+   datée. Tous ces contrôles doivent être bloquants et réussir en CI.
    Rétablir le statut mobile requis dans la protection de `main` et `develop`.
 5. Mettre à jour les README, l'état du socle et les preuves, puis faire relire la PR. Les builds
    natifs, les tests sur appareil et MobSF restent requis avant la livraison mobile de production.
