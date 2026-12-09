@@ -1,5 +1,28 @@
 # Report temporaire de l'application mobile — 12 octobre 2026
 
+## Réintégration — 9 décembre 2026
+
+Le mobile est de nouveau dans le dépôt et dans la CI (décision D17 d'ARCHITECTURE.md). La suite
+de ce document décrit le report et sert d'historique.
+
+- Les deux avis bloquants ont été retirés par GitHub :
+  [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm) (`braces`) le
+  23 octobre 2026 et [GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv)
+  (`node-forge`) le 1er décembre 2026. `node-forge` est de plus en 1.4.4, version corrigée.
+- Le verrou a été régénéré (Expo 57.0.34, React Native 0.86.3), sans reprendre l'ancien.
+- `@expo/fingerprint` exige `minimatch` 10, qui porte deux avis modérés corrigés en 11
+  ([GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4),
+  [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)). Un `overrides` npm lui
+  impose `minimatch` 11 plutôt qu'une exception OSV-Scanner : l'empreinte Expo calculée avant et
+  après est identique (même hash, mêmes 35 sources).
+- Contrôles locaux verts : `npm ci`, lint, TypeScript, `expo install --check`, export Android et
+  iOS, `npm audit` (0 vulnérabilité) et OSV-Scanner sur les trois verrous (aucun problème).
+- Rétablis : la matrice frontend `[web, mobile]` avec les variables Expo et l'étape de
+  compatibilité, l'entrée Dependabot `/mobile` (groupes Expo et outils), l'analyse SonarQube de
+  `mobile/`. Le statut `Qualité et dépendances mobile` redevient requis après la fusion.
+- Toujours requis avant une livraison mobile de production : builds natifs, tests sur appareil,
+  `expo-secure-store`, certificate pinning et analyse MobSF de l'APK.
+
 Le périmètre actuel du socle comprend l'API Django et le client web React. À la demande du
 propriétaire, l'application Expo est temporairement retirée du dépôt de travail, avec son code,
 ses ressources, son manifeste et son verrouillage. Le mobile reste une exigence du produit cible.
