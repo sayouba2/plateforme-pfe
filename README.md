@@ -10,15 +10,11 @@ Le produit est destiné à la **production à la fin du développement**. Les ph
 livraison du périmètre complet ; les conditions de mise en production et l'état réel du socle sont
 décrits dans [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Le périmètre actuel comprend l'API et le web. Le mobile est temporairement retiré en attendant
-les correctifs de ses dépendances ; son code reste dans l'historique Git. Voir la
-[décision de report et les conditions de réintégration](docs/MOBILE_TEMPORAIRE.md).
-
 | Composant | Technologie |
 | --- | --- |
 | API | Django 5.2 LTS + Django REST Framework (Python 3.14) |
 | Web | React (Vite) |
-| Mobile (reporté) | React Native (Expo) — rôle Étudiant ; absent du périmètre actuel |
+| Mobile | React Native (Expo) — rôle Étudiant |
 | Base de données | PostgreSQL |
 | IA | LLM local (Ollama) : score de compatibilité CV ↔ offre, assistant RAG |
 | CI/CD | GitHub Actions |
@@ -41,6 +37,7 @@ plateforme-pfe/
 │   ├── pyproject.toml + uv.lock   # dépendances verrouillées et hachées
 │   └── Dockerfile                 # image non-root, multi-étapes
 ├── web/                           # React + Vite + TypeScript (voir web/README.md)
+├── mobile/                        # Expo + React Native + TypeScript (voir mobile/README.md)
 ├── infra/                         # Nginx, monitoring (phases suivantes)
 ├── security/opengrep/             # règles SAST propres au projet (Opengrep)
 ├── security/zap/plan.yaml         # plan du DAST (ZAP Automation Framework)
@@ -92,7 +89,7 @@ pipeline verte, PR relue. Tout code produit avec une IA est relu, compris et tes
 | SAST et qualité | SAST, Code Review | SonarQube Cloud (+ couverture pytest) | quality gate du code nouveau en échec |
 | Dépendances | Vulnerability Scanning (+ SCA, Tier 2) | OSV-Scanner (`uv.lock`, `package-lock.json`) | vulnérabilité connue, toute sévérité |
 | Tests et contrôles Django | Continuous Integration, Automated Security Testing | pytest, Ruff, `check --deploy` | test, lint ou configuration de prod en échec |
-| Qualité web | Continuous Integration | ESLint, TypeScript, Vite | lint, types ou compilation en échec |
+| Qualité web et mobile | Continuous Integration | ESLint, TypeScript, Vite, Expo | lint, types, compatibilité Expo ou compilation en échec |
 | Image Docker | Vulnerability Scanning (+ Environment Hardening, Tier 2) | Hadolint, Syft (SBOM CycloneDX), Grype | Dockerfile non conforme (avertissement), image construite en root, CVE haute/critique corrigeable |
 | DAST | DAST | OWASP ZAP (plan Automation Framework `security/zap/plan.yaml`) | alerte de risque élevé |
 | Workflows | Sécurité de la chaîne CI/CD | zizmor | injection, permissions excessives, action non épinglée… |
@@ -132,27 +129,33 @@ bloquants. Fonctionnement, limites et vérification : [signalements CI](docs/SIG
    *Automatic Analysis* (l'analyse passe par la CI), puis créer le secret `SONAR_TOKEN` dans
    **Secrets and variables → Actions** et dans **→ Dependabot** (les PR Dependabot ne lisent que ces derniers).
 
-## Démarrer le web
+## Démarrer le web et le mobile
 
-Le client web est initialisé, avec un accueil en français. Node.js 24 LTS est utilisé en CI
-et indiqué dans `.nvmrc`. Depuis la racine :
+Les deux clients sont initialisés, avec un accueil en français. Node.js 24 LTS est utilisé en CI
+et indiqué dans `.nvmrc`. Depuis la racine, dans deux terminaux distincts :
 
 ```bash
 npm ci --prefix web
 npm run dev --prefix web
 ```
 
-Le web fournit `npm run lint`, `npm run typecheck` et `npm run build`. La CI exécute ces contrôles ;
-OSV-Scanner audite `web/package-lock.json`. Un verrouillage absent ou incohérent fait échouer
-`npm ci`. Dependabot reste activé pour le web et le backend. Les mises à jour courantes respectent
+```bash
+npm ci --prefix mobile
+npm start --prefix mobile
+```
+
+Chaque client fournit `npm run lint`, `npm run typecheck` et `npm run build` ; le mobile fournit
+aussi `npm run check:dependencies`. La CI exécute ces contrôles ; OSV-Scanner audite les deux
+`package-lock.json`. Un verrouillage absent ou incohérent fait échouer `npm ci`. Dependabot est
+activé pour les deux clients et le backend. Les mises à jour courantes respectent
 les contraintes des manifestes et sont regroupées par composant ; les migrations Django/Expo et les
 versions majeures suivent une procédure dédiée. Les propositions de correctifs de sécurité restent
 prioritaires. Voir la [politique de maintenance des dépendances](docs/MAINTENANCE_DEPENDANCES.md).
 
-L'écran initial n'appelle pas encore l'API. Les parcours métier, leurs tests et
+Les écrans initiaux n'appellent pas encore l'API. Les parcours métier, leurs tests et
 l'authentification restent à développer. Détails : [web/README.md](web/README.md),
-[validation initiale des clients](docs/preuves/validation-clients.md) et
-[réintégration du mobile](docs/MOBILE_TEMPORAIRE.md).
+[mobile/README.md](mobile/README.md), [validation initiale des clients](docs/preuves/validation-clients.md)
+et [report puis réintégration du mobile](docs/MOBILE_TEMPORAIRE.md).
 
 Règles minimales :
 - **Web** : pas de `dangerouslySetInnerHTML` sans assainissement ; aucun secret dans le code front

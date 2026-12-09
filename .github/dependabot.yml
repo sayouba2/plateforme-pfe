@@ -76,5 +76,25 @@ updates:
         exclude-patterns: [react, react-dom, "@types/react", "@types/react-dom"]
         update-types: [minor, patch]
 
-# Réactiver /mobile à sa réintégration (docs/MOBILE_TEMPORAIRE.md), selon la politique
-# Expo de docs/MAINTENANCE_DEPENDANCES.md.
+  - package-ecosystem: npm
+    directory: /mobile
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: [dependencies]
+    open-pull-requests-limit: 5
+    # Reste dans les plages de package.json ; un changement de SDK suit la procédure Expo.
+    versioning-strategy: lockfile-only
+    allow:
+      - dependency-type: all
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+    groups:
+      expo-mobile:
+        applies-to: version-updates
+        patterns: [expo, "expo-*", "@expo/*", react, react-native, "react-native-*", "@types/react"]
+        update-types: [minor, patch]
+      outils-mobile:
+        applies-to: version-updates
+        patterns: ["*"]
+        exclude-patterns: [expo, "expo-*", "@expo/*", react, react-native, "react-native-*", "@types/react"]
+        update-types: [minor, patch]
