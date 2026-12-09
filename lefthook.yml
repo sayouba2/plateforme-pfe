@@ -7,7 +7,7 @@ pre-commit:
   parallel: true
   jobs:
     - name: espaces en fin de ligne et marqueurs de conflit
-      run: git diff --cached --check
+      run: git --no-pager diff --cached --check # sans pager : « less » attendrait une touche
 
     - name: fichiers volumineux (plus de 1000 Ko)
       exclude:
@@ -34,7 +34,7 @@ pre-commit:
 
     - name: workflows GitHub Actions (zizmor)
       glob: ".github/workflows/*.{yml,yaml}"
-      run: uvx zizmor@1.33.1 --offline {staged_files}
+      run: uvx zizmor@1.33.1 --offline --no-progress {staged_files}
 
     - name: YAML valide
       glob: "*.{yml,yaml}"

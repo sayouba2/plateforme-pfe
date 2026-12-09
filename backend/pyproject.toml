@@ -48,5 +48,6 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "DJ"]
 "tests/**" = ["S101"]  # assert est normal dans les tests
 
 [tool.coverage.run]
-source = ["apps", "config"]
-omit = ["*/migrations/*"]
+# Une seule racine : SonarQube résout chaque fichier sans ambiguïté (apps/ et config/ ont un __init__.py).
+source = ["."]
+omit = ["tests/*", "*/migrations/*", ".venv/*", "manage.py"]

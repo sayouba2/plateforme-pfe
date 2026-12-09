@@ -104,6 +104,11 @@ jobs:
         run: |
           "$RUNNER_TEMP/opengrep" scan --config security/opengrep \
             --json-output=opengrep.json --sarif-output=opengrep.sarif .
+          # Le SARIF garde les exceptions « nosemgrep » (marquées suppressions), que GitHub afficherait
+          # comme alertes ouvertes : on les retire, comme Semgrep. Le JSON bloquant les exclut déjà.
+          jq 'del(.runs[].results[] | select((.suppressions // []) | length > 0))' opengrep.sarif \
+            > "$RUNNER_TEMP/opengrep.sarif"
+          mv "$RUNNER_TEMP/opengrep.sarif" opengrep.sarif
       - name: Opengrep (bloquant sur la sévérité ERROR)
         run: |
           bloquants=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' opengrep.json)
