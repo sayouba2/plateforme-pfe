@@ -8,7 +8,10 @@
 #     comme lors de la compromission de trivy-action en mars 2026) ;
 #   - le jeton GITHUB_TOKEN est en lecture seule par défaut, chaque job ne reçoit que ses droits ;
 #   - aucune donnée contrôlable par un tiers (nom de branche, titre de PR) n'est injectée
-#     directement dans un script : elle passe par une variable d'environnement.
+#     directement dans un script : elle passe par une variable d'environnement ;
+#   - les images Docker des outils sont épinglées par empreinte (tag + sha256) et le binaire
+#     Opengrep par sa somme SHA-256 ; ces versions se mettent à jour à la main ;
+#   - zizmor audite ce fichier à chaque PR (job « Workflows »).
 
 name: DevSecOps
 
@@ -31,9 +34,15 @@ concurrency:
 env:
   PYTHON_VERSION: "3.14" # aligné sur l'image python:3.14-slim
   UV_VERSION: "0.13.0"
-  SEMGREP_VERSION: "1.180.0"
-  TRIVY_IMAGE: "aquasec/trivy:0.75.0"
-  ZAP_IMAGE: "ghcr.io/zaproxy/zaproxy:stable"
+  ZIZMOR_VERSION: "1.33.1"
+  OPENGREP_VERSION: "v2.1.0"
+  # Binaire signé par le workflow de publication d'Opengrep (signature Sigstore vérifiée une fois).
+  OPENGREP_SHA256: "d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974"
+  OSV_SCANNER_IMAGE: "ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde"
+  HADOLINT_IMAGE: "hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d"
+  SYFT_IMAGE: "anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
+  GRYPE_IMAGE: "anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
+  ZAP_IMAGE: "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
 
 jobs:
   # --- Politique de branches : feat/..., fix/..., docs/... vers develop ; develop ou hotfix/... vers main
@@ -58,84 +67,104 @@ jobs:
           echo "::error::Nom de branche invalide : '$HEAD'. Format attendu : feat/..., fix/..., docs/... (minuscules, chiffres, . _ -)."
           exit 1
 
-  # --- Pratique : détection de secrets (Shift Left, complétée par pre-commit en local)
+  # --- Pratique : détection de secrets (Shift Left, complétée par Lefthook en local)
+  # PR et push : commits nouveaux ; scan planifié : tout l'historique. Tout résultat bloque ;
+  # un secret « verified » est encore actif chez son fournisseur : le révoquer en priorité.
   secrets:
-    name: Secrets (Gitleaks)
+    name: Secrets (TruffleHog)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write # commentaire sur la PR quand un secret est trouvé
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # tout l'historique : un secret supprimé reste dans les anciens commits
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
+      - uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+        with:
+          image: trufflesecurity/trufflehog
+          version: 3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
 
-  # --- Pratique : SAST (Bandit + Semgrep), résultats publiés dans l'onglet Security
-  sast:
-    name: SAST (Bandit, Semgrep)
+  # --- Pratique : SAST, règles propres au projet (Opengrep), résultats dans l'onglet Security
+  opengrep:
+    name: SAST (Opengrep, règles du projet)
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write
+      security-events: write # publication du SARIF dans l'onglet Security
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - name: Installer les outils
-        run: pip install "bandit[sarif,toml]==1.9.4" "semgrep==${SEMGREP_VERSION}"
-
-      - name: Bandit (bloquant à partir de la sévérité moyenne)
-        run: bandit -c backend/pyproject.toml -r backend -ll -ii
-      - name: Bandit (rapport SARIF complet)
-        if: always()
-        run: bandit -c backend/pyproject.toml -r backend -f sarif -o bandit.sarif --exit-zero
-
-      - name: Semgrep (règles publiques + règles du projet)
+          persist-credentials: false
+      - name: Installer Opengrep (empreinte vérifiée)
         run: |
-          semgrep scan --metrics=off \
-            --config p/python --config p/django \
-            --config p/javascript --config p/typescript --config p/react \
-            --config p/dockerfile --config security/semgrep \
-            --json-output=semgrep.json --sarif-output=semgrep.sarif
-      - name: Semgrep (bloquant sur la sévérité ERROR)
+          curl -fsSL -o "$RUNNER_TEMP/opengrep" \
+            "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/opengrep_linux_x86"
+          echo "${OPENGREP_SHA256}  $RUNNER_TEMP/opengrep" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/opengrep"
+      - name: Opengrep (règles du projet)
         run: |
-          bloquants=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep.json)
+          "$RUNNER_TEMP/opengrep" scan --config security/opengrep \
+            --json-output=opengrep.json --sarif-output=opengrep.sarif .
+          # Le SARIF garde les exceptions « nosemgrep » (marquées suppressions), que GitHub afficherait
+          # comme alertes ouvertes : on les retire, comme Semgrep. Le JSON bloquant les exclut déjà.
+          jq 'del(.runs[].results[] | select((.suppressions // []) | length > 0))' opengrep.sarif \
+            > "$RUNNER_TEMP/opengrep.sarif"
+          mv "$RUNNER_TEMP/opengrep.sarif" opengrep.sarif
+      - name: Opengrep (bloquant sur la sévérité ERROR)
+        run: |
+          bloquants=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' opengrep.json)
           echo "Résultats bloquants (ERROR) : $bloquants"
           test "$bloquants" -eq 0
-
-      - name: Publier Bandit dans l'onglet Security
-        if: always() && hashFiles('bandit.sarif') != ''
+      - name: Publier Opengrep dans l'onglet Security
+        if: always() && hashFiles('opengrep.sarif') != ''
         uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
         with:
-          sarif_file: bandit.sarif
-          category: bandit
-      - name: Publier Semgrep dans l'onglet Security
-        if: always() && hashFiles('semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
-        with:
-          sarif_file: semgrep.sarif
-          category: semgrep
+          sarif_file: opengrep.sarif
+          category: opengrep
 
-  # --- Pratique : Vulnerability Scanning des dépendances Python (SCA)
-  dependencies:
-    name: Dépendances (pip-audit)
+  # --- Pratiques : SAST + qualité. SonarQube Cloud (Python, TypeScript, Dockerfile) avec la
+  # couverture des tests ; la quality gate du code nouveau bloque la fusion.
+  # SONAR_TOKEN existe en secret Actions ET Dependabot (les PR Dependabot n'ont que les seconds).
+  sonarqube:
+    name: SAST et qualité (SonarQube Cloud)
+    needs: [tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - name: Installer les outils
-        run: pip install "uv==${UV_VERSION}" "pip-audit==2.10.1"
-      - name: Auditer les dépendances de production (versions et hachages du uv.lock)
-        working-directory: backend
+          fetch-depth: 0 # historique complet : détection du code nouveau et attribution
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: couverture-backend
+          path: backend
+      - name: Analyse SonarQube Cloud (attend le verdict de la quality gate)
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # --- Pratique : Vulnerability Scanning des dépendances (SCA), Python et JavaScript
+  # Tous les fichiers de verrouillage du dépôt (uv.lock, package-lock.json), dépendances de
+  # développement comprises. Bloquant quelle que soit la sévérité ; une exception va dans un
+  # osv-scanner.toml placé à côté du fichier de verrouillage, avec raison et date d'expiration.
+  dependencies:
+    name: Dépendances (OSV-Scanner)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Auditer tous les fichiers de verrouillage
+        shell: bash # -eo pipefail : tee conserve le code d'échec d'OSV-Scanner.
         run: |
-          uv export --locked --no-dev --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
-          pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --desc
+          docker run --rm -v "$PWD:/src:ro" "$OSV_SCANNER_IMAGE" \
+            scan source --recursive --format json /src | tee osv-scanner.json
+      - name: Conserver le rapport OSV même en cas d'échec
+        if: always() && hashFiles('osv-scanner.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-osv-${{ github.run_attempt }}
+          path: osv-scanner.json
+          retention-days: 14
 
   # --- Pratiques : Continuous Integration + Automated Security Testing
   tests:
@@ -171,6 +200,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -193,7 +224,13 @@ jobs:
       - name: Qualité et sécurité du code (Ruff)
         run: uv run --locked ruff check .
       - name: Tests (dont tests de sécurité)
-        run: uv run --locked pytest
+        run: uv run --locked pytest --cov --cov-report=xml
+      - name: Transmettre la couverture à SonarQube Cloud
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: couverture-backend
+          path: backend/coverage.xml
+          retention-days: 1
       - name: Migrations à jour
         run: uv run --locked python manage.py makemigrations --check --dry-run
       - name: Configuration de production (manage.py check --deploy)
@@ -203,7 +240,7 @@ jobs:
           DJANGO_SECURE_HSTS_SECONDS: "31536000"
         run: uv run --locked python manage.py check --deploy --fail-level WARNING
 
-  # --- Qualité, compilation et audit du web
+  # --- Qualité et compilation du web (ses dépendances sont auditées par OSV-Scanner)
   # Mobile retiré temporairement du dépôt : voir docs/MOBILE_TEMPORAIRE.md.
   frontend:
     name: Qualité et dépendances ${{ matrix.app }}
@@ -214,6 +251,8 @@ jobs:
         app: [web]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -230,59 +269,74 @@ jobs:
       - name: Compiler le web
         working-directory: ${{ matrix.app }}
         run: npm run build
-      - name: npm audit (bloquant à partir de la sévérité haute)
-        working-directory: ${{ matrix.app }}
-        shell: bash # -eo pipefail : tee conserve le code d'échec de npm audit.
-        run: npm audit --audit-level=high --json | tee npm-audit-${{ matrix.app }}.json
-      - name: Conserver le rapport npm même en cas d'échec
-        if: always() && hashFiles(format('{0}/npm-audit-{0}.json', matrix.app)) != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: security-npm-${{ matrix.app }}-${{ github.run_attempt }}
-          path: ${{ matrix.app }}/npm-audit-${{ matrix.app }}.json
-          retention-days: 14
 
-  # --- Vulnerability Scanning + durcissement : image Docker et Dockerfile (Trivy)
+  # --- Vulnerability Scanning + durcissement : Dockerfile (Hadolint), inventaire des composants
+  # de l'image (SBOM CycloneDX, Syft) et vulnérabilités de ce SBOM (Grype)
   image:
-    name: Image Docker (Trivy)
-    needs: [secrets, sast, dependencies, tests]
+    name: Image Docker (Hadolint, Syft, Grype)
+    needs: [secrets, opengrep, dependencies, tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bonnes pratiques du Dockerfile (utilisateur root, etc.)
+        shell: bash # -eo pipefail : tee conserve le code d'échec de Hadolint.
+        run: |
+          docker run --rm -v "$PWD:/work:ro" -w /work "$HADOLINT_IMAGE" \
+            hadolint --failure-threshold warning --format json backend/Dockerfile | tee hadolint.json
       - name: Construire l'image du backend
         run: |
           docker build -t pfe-backend:ci backend
           docker save pfe-backend:ci -o backend-image.tar
-      - name: Mauvaises configurations du Dockerfile (utilisateur root, etc.)
+      # Hadolint ne signale qu'un dernier USER root ; ce contrôle couvre aussi l'absence de USER.
+      - name: L'image construite ne tourne pas en root
         run: |
-          docker run --rm -v "$PWD:/work" "$TRIVY_IMAGE" config \
-            --exit-code 1 --severity HIGH,CRITICAL \
-            --format json --output /work/trivy-config.json /work/backend
+          utilisateur=$(docker image inspect -f '{{.Config.User}}' pfe-backend:ci)
+          echo "Utilisateur de l'image : ${utilisateur:-root (non défini)}"
+          case "$utilisateur" in
+            "" | root | root:* | 0 | 0:*) echo "::error::L'image du backend tourne en root."; exit 1 ;;
+          esac
+      - name: Inventaire des composants de l'image (SBOM)
+        run: |
+          docker run --rm -v "$PWD:/work" "$SYFT_IMAGE" docker-archive:/work/backend-image.tar \
+            -q -o cyclonedx-json=/work/sbom-backend.cdx.json
       - name: Vulnérabilités de l'image (système et Python)
         run: |
-          docker run --rm -v "$PWD:/work" "$TRIVY_IMAGE" image \
-            --input /work/backend-image.tar \
-            --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress \
-            --format json --output /work/trivy-image.json
-      - name: Conserver les rapports Trivy même en cas d'échec
-        if: always() && hashFiles('trivy-*.json') != ''
+          docker run --rm -v "$PWD:/work" "$GRYPE_IMAGE" sbom:/work/sbom-backend.cdx.json \
+            --only-fixed --fail-on high -o table -o json=/work/grype.json
+      - name: Conserver les rapports même en cas d'échec
+        if: always() && (hashFiles('hadolint.json') != '' || hashFiles('grype.json') != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: security-trivy-${{ github.run_attempt }}
-          path: trivy-*.json
+          name: security-image-${{ github.run_attempt }}
+          path: |
+            hadolint.json
+            grype.json
           retention-days: 14
+      - name: Publier le SBOM
+        if: always() && hashFiles('sbom-backend.cdx.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-backend
+          path: sbom-backend.cdx.json
+          retention-days: 90
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: backend-image
           path: backend-image.tar
           retention-days: 1
 
-  # --- Pratique : DAST (OWASP ZAP) sur l'API démarrée, à partir de son schéma OpenAPI
+  # --- Pratique : DAST (OWASP ZAP) sur l'API démarrée, piloté par le plan versionné
+  # security/zap/plan.yaml (Automation Framework) à partir du schéma OpenAPI
   dast:
     name: DAST (OWASP ZAP)
     needs: [image]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: backend-image
@@ -305,12 +359,12 @@ jobs:
           done
           docker logs api
           exit 1
-      - name: Scan d'API ZAP
+      - name: Scan ZAP (plan Automation Framework)
         run: |
           mkdir -p zap && chmod 777 zap
-          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
-            zap-api-scan.py -t http://localhost:8000/api/schema/ -f openapi \
-            -r zap-report.html -J zap-report.json -I
+          docker run --rm --network host \
+            -v "$PWD/security/zap:/zap/plan:ro" -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap.sh -cmd -port 8090 -autorun /zap/plan/plan.yaml
       - name: Bloquer sur les alertes de risque élevé
         run: |
           eleves=$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' zap/zap-report.json)
@@ -322,10 +376,28 @@ jobs:
           name: rapport-zap
           path: zap/
 
+  # --- Sécurité de la pipeline elle-même : injections, permissions, actions non épinglées…
+  workflows:
+    name: Workflows (zizmor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Installer zizmor
+        run: pip install "zizmor==${ZIZMOR_VERSION}"
+      - name: Auditer les workflows GitHub Actions
+        env:
+          GH_TOKEN: ${{ github.token }} # audits en ligne : actions vulnérables ou usurpées
+        run: zizmor .github/workflows
+
   # --- Pratique : Collaboration. Une issue par problème, commune à main et develop.
   open-issue:
     name: Ticket de sécurité
-    needs: [secrets, sast, dependencies, tests, frontend, image, dast]
+    needs: [secrets, opengrep, sonarqube, dependencies, tests, frontend, image, dast, workflows]
     if: >-
       failure() &&
       (github.event_name == 'push' || github.event_name == 'schedule') &&

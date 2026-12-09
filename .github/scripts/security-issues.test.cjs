@@ -9,8 +9,10 @@ const { collectProblems, syncIssues, reportFailures } = require('./security-issu
 
 const repo = { owner: 'example', repo: 'pfe' };
 const bot = { login: 'github-actions[bot]' };
-const npmStep = 'npm audit (bloquant à partir de la sévérité haute)';
+const osvStep = 'Auditer tous les fichiers de verrouillage';
+const imageJob = 'Image Docker (Hadolint, Syft, Grype)';
 const imageStep = "Vulnérabilités de l'image (système et Python)";
+const hadolintStep = 'Bonnes pratiques du Dockerfile (utilisateur root, etc.)';
 const run = {
   id: 100, attempt: 1, branch: 'main', sha: 'a'.repeat(40),
   url: 'https://github.com/example/pfe/actions/runs/100/attempts/1',
@@ -19,22 +21,19 @@ const context = {
   repo, ref: 'refs/heads/main', eventName: 'push', runId: run.id, sha: run.sha,
 };
 
-function failedJob(name = 'Qualité et dépendances mobile', step = npmStep) {
+function failedJob(name = 'Dépendances (OSV-Scanner)', step = osvStep) {
   return { name, conclusion: 'failure', steps: [{ name: step, conclusion: 'failure' }] };
 }
 
-function npmReport(id = 'GHSA-vfj7-8cjw-p6xm') {
-  return { vulnerabilities: {
-    braces: { range: '<=3.0.3', via: [{
-      name: 'braces', url: 'https://github.com/advisories/' + id,
-      range: '<=3.0.3', severity: 'high',
-    }] },
-    expo: { via: ['braces'] },
-    uuid: { via: [{
-      name: 'uuid', url: 'https://github.com/advisories/GHSA-w5hq-g745-h8pq',
-      range: '<11.1.1', severity: 'moderate',
-    }] },
-  } };
+function osvReport(id = 'GHSA-vfj7-8cjw-p6xm', lockfiles = ['/src/web/package-lock.json']) {
+  return { results: lockfiles.map(path => ({
+    source: { path, type: 'lockfile' },
+    packages: [{
+      package: { name: 'braces', version: '3.0.3', ecosystem: 'npm' },
+      vulnerabilities: [{ id }, { id: 'CVE-2026-0001' }],
+      groups: [{ ids: ['CVE-2026-0001', id], max_severity: '7.5' }],
+    }],
+  })) };
 }
 
 function fakeGithub(initial = {}) {
@@ -84,63 +83,56 @@ function fakeGithub(initial = {}) {
   return { github, state };
 }
 
-function findings(report = npmReport()) {
+function findings(report = osvReport()) {
   return collectProblems([failedJob()], () => report);
 }
 
-test('un avis npm crée un seul problème malgré ses dépendances parentes', () => {
+test('un avis OSV crée un seul problème malgré ses alias', () => {
   const problems = findings();
   assert.equal(problems.length, 1);
   assert.match(problems[0].title, /braces.*GHSA-vfj7-8cjw-p6xm/);
+  assert.match(problems[0].details[0], /web\/package-lock\.json/);
 });
 
 test('un nouvel avis du même paquet reste un problème distinct', () => {
-  assert.notEqual(findings()[0].key, findings(npmReport('GHSA-aaaa-bbbb-cccc'))[0].key);
+  assert.notEqual(findings()[0].key, findings(osvReport('GHSA-aaaa-bbbb-cccc'))[0].key);
 });
 
-test('le même avis présent sur web et mobile regroupe les deux contrôles', () => {
-  const problems = collectProblems([
-    failedJob(), failedJob('Qualité et dépendances web'),
-  ], () => npmReport());
+test('le même avis dans les verrous du web et du mobile reste un seul problème', () => {
+  const problems = findings(osvReport(undefined,
+    ['/src/web/package-lock.json', '/src/mobile/package-lock.json']));
   assert.equal(problems.length, 1);
   assert.equal(problems[0].details.length, 2);
-  assert.match(problems[0].details.join('\n'), /web/);
-  assert.match(problems[0].details.join('\n'), /mobile/);
+  assert.match(problems[0].details.join('\n'), /web\//);
+  assert.match(problems[0].details.join('\n'), /mobile\//);
 });
 
-test('Trivy distingue les CVE et paquets, sans dupliquer versions ou cibles', () => {
-  const report = { Results: [
-    { Type: 'debian', Target: 'image:ancienne', Vulnerabilities: [
-      { PkgName: 'libexample', VulnerabilityID: 'CVE-2026-10001',
-        Severity: 'HIGH', InstalledVersion: '1.0', FixedVersion: '1.2' },
-      { PkgName: 'libexample', VulnerabilityID: 'CVE-2026-10002',
-        Severity: 'CRITICAL', InstalledVersion: '1.0', FixedVersion: '1.3' },
-      { PkgName: 'autre', VulnerabilityID: 'CVE-2026-10001',
-        Severity: 'HIGH', InstalledVersion: '1.0', FixedVersion: '1.2' },
-      { PkgName: 'sans-correctif', VulnerabilityID: 'CVE-2026-10003', Severity: 'HIGH' },
-    ] },
-    { Type: 'debian', Target: 'image:nouvelle', Vulnerabilities: [
-      { PkgName: 'libexample', VulnerabilityID: 'CVE-2026-10001',
-        Severity: 'HIGH', InstalledVersion: '1.1', FixedVersion: '1.2' },
-    ] },
+test('Grype distingue les CVE et paquets, sans dupliquer les versions', () => {
+  const match = (name, id, severity, version, fix = { state: 'fixed', versions: ['1.2'] }) =>
+    ({ vulnerability: { id, severity, fix }, artifact: { name, version, type: 'deb' } });
+  const report = { matches: [
+    match('libexample', 'CVE-2026-10001', 'High', '1.0'),
+    match('libexample', 'CVE-2026-10002', 'Critical', '1.0'),
+    match('autre', 'CVE-2026-10001', 'High', '1.0'),
+    match('sans-correctif', 'CVE-2026-10003', 'High', '1.0', { state: 'not-fixed', versions: [] }),
+    match('mineur', 'CVE-2026-10004', 'Medium', '1.0'),
+    match('libexample', 'CVE-2026-10001', 'High', '1.1'),
   ] };
-  const problems = collectProblems([failedJob('Image Docker (Trivy)', imageStep)], () => report);
+  const problems = collectProblems([failedJob(imageJob, imageStep)], () => report);
   assert.equal(problems.length, 3);
   assert.equal(problems[0].details.length, 2);
 });
 
-test('les mauvaises configurations Trivy sont signalées au seuil bloquant', () => {
-  const report = { Results: [{ Type: 'dockerfile', Target: 'backend/Dockerfile',
-    Misconfigurations: [
-      { ID: 'AVD-DS-0002', Severity: 'HIGH', Status: 'FAIL' },
-      { ID: 'AVD-DS-0003', Severity: 'LOW', Status: 'FAIL' },
-      { ID: 'AVD-DS-0004', Severity: 'HIGH', Status: 'PASS' },
-    ],
-  }] };
-  const problems = collectProblems([failedJob('Image Docker (Trivy)',
-    'Mauvaises configurations du Dockerfile (utilisateur root, etc.)')], () => report);
+test('les écarts Hadolint sont signalés au seuil bloquant', () => {
+  const report = [
+    { code: 'DL3002', level: 'warning', file: 'backend/Dockerfile', line: 40,
+      message: 'Last USER should not be root' },
+    { code: 'DL3066', level: 'info', file: 'backend/Dockerfile', line: 41, message: 'Info' },
+    { code: 'DL3059', level: 'style', file: 'backend/Dockerfile', line: 3, message: 'Style' },
+  ];
+  const problems = collectProblems([failedJob(imageJob, hadolintStep)], () => report);
   assert.equal(problems.length, 1);
-  assert.match(problems[0].title, /AVD-DS-0002/);
+  assert.match(problems[0].title, /backend\/Dockerfile — DL3002/);
 });
 
 for (const [reason, reader] of [
@@ -230,8 +222,8 @@ test('un marqueur copié par un tiers ne permet pas de détourner le signalement
 });
 
 test('les valeurs du rapport restent du texte sans HTML ni mention active', () => {
-  const report = npmReport();
-  report.vulnerabilities.braces.via[0].range = '<img src=x> @example\n<!-- faux -->';
+  const report = osvReport();
+  report.results[0].packages[0].groups[0].max_severity = '<img src=x> @example\n<!-- faux -->';
   const detail = findings(report)[0].details[0];
   assert.doesNotMatch(detail, /(?<!\\)<img|@example|\n|(?<!\\)<!--/);
   assert.match(detail, /@​example/);
@@ -256,10 +248,10 @@ test('la collecte utilise uniquement les jobs et rapports de la tentative couran
   const directory = mkdtempSync(join(tmpdir(), 'pfe-ci-issues-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   for (const attempt of [1, 2]) mkdirSync(join(directory, String(attempt)));
-  writeFileSync(join(directory, '1', 'npm-audit-mobile.json'),
-    JSON.stringify(npmReport('GHSA-aaaa-bbbb-cccc')));
-  writeFileSync(join(directory, '2', 'npm-audit-mobile.json'),
-    JSON.stringify(npmReport()));
+  writeFileSync(join(directory, '1', 'osv-scanner.json'),
+    JSON.stringify(osvReport('GHSA-aaaa-bbbb-cccc')));
+  writeFileSync(join(directory, '2', 'osv-scanner.json'),
+    JSON.stringify(osvReport()));
   const { github, state } = fakeGithub({ jobs: [failedJob()] });
   await reportFailures({ github, context, reportsDirectory: directory, attempt: 2 });
   assert.equal(state.issues.length, 1);

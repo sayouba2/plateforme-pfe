@@ -140,7 +140,9 @@ serializer.is_valid(raise_exception=True)  # score entier 0-100, listes de chaî
 
 ## 13. Exceptions aux contrôles
 
-Un `# nosemgrep: <règle>` ou `# nosec <code>` n'est accepté qu'avec un commentaire qui explique
+Un `# nosemgrep: <règle>` (respecté par Opengrep), un `# noqa: S<code>` (Ruff), une exception
+`osv-scanner.toml` ou un problème marqué « sûr » dans SonarQube n'est accepté qu'avec un
+commentaire qui explique
 pourquoi, et l'accord explicite de la personne qui relit. Jamais pour faire passer une PR en urgence.
 
 ## 14. Definition of Done

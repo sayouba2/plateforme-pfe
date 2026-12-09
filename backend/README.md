@@ -53,7 +53,8 @@ plafonne `page_size` à 100.
 | Suite complète (PostgreSQL et Redis dédiés aux tests) | `uv run --locked pytest` |
 | Tests unitaires seuls (SQLite et cache mémoire) | `uv run --locked pytest -m 'not integration'` |
 | Lint + règles de sécurité | `uv run --locked ruff check .` |
-| SAST | `uv run --locked bandit -c pyproject.toml -r . -ll -ii` |
+| Tests avec couverture (comme la CI, pour SonarQube Cloud) | `uv run --locked pytest --cov --cov-report=xml` |
+| SAST | en CI : SonarQube Cloud et Opengrep ; en local, les règles `S` de Ruff ci-dessus |
 | Cohérence du verrouillage | `uv lock --check` |
 | Migrations cohérentes avec les modèles | `uv run --locked python manage.py makemigrations --check --dry-run` |
 | Ajouter une dépendance | `uv add nom-du-paquet` (met à jour `pyproject.toml` et `uv.lock`) |

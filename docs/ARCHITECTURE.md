@@ -204,7 +204,7 @@ reconstruction et les audits CI, sans installation de paquets dans un conteneur 
 
 | Mesure | Application |
 | --- | --- |
-| Images minimales, utilisateur non-root | Dockerfile du backend (vérifié par Trivy) |
+| Images minimales, utilisateur non-root | Dockerfile du backend (vérifié par Hadolint, image analysée par Grype) |
 | Conteneurs en lecture seule, `cap_drop: ALL`, `no-new-privileges` | `docker-compose.yml` |
 | Réseaux séparés : `public` (Nginx), `app`, `donnees` et `ia` en `internal: true` | Zones 2 à 5 du schéma |
 | Limites de CPU et de mémoire, surtout pour Ollama | Contre l'épuisement de ressources (LLM06, API4) |
