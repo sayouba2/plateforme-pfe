@@ -1,0 +1,46 @@
+# Plan ZAP (Automation Framework) exécuté par le job DAST de la CI.
+# Versionné et relu comme le code : toute règle désactivée ou alerte filtrée y figure avec sa raison.
+# Limite actuelle : un seul contexte anonyme tant que l'API n'a pas d'endpoint de connexion ; ajouter alors
+# un contexte authentifié par rôle (étudiant, entreprise, administrateur) avec des comptes fictifs.
+env:
+  contexts:
+    - name: api
+      urls:
+        - http://localhost:8000/api/
+  parameters:
+    failOnError: true # plan invalide ou schéma injoignable = échec, jamais un scan vide
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  # Toutes les routes déclarées dans le schéma OpenAPI de drf-spectacular
+  - type: openapi
+    parameters:
+      apiUrl: http://localhost:8000/api/schema/
+      context: api
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  - type: activeScan
+    parameters:
+      context: api
+      maxScanDurationInMins: 10
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  # Même format que l'ancien zap-api-scan.py : le seuil bloquant de la CI lit riskcode.
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap-report.json
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: zap-report.html

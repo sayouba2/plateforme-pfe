@@ -196,9 +196,14 @@ Docker Compose fournit l'environnement de développement local. La préproductio
 reprennent les mêmes versions d'images avec leurs paramètres d'exploitation ; l'hébergement reste
 à arrêter. Le fichier Compose actuel n'est pas la configuration de production complète.
 
+L'installation des paquets reste dans l'étape de construction du Dockerfile. L'image d'exécution
+reçoit le virtualenv de production ; `pip`, ses bibliothèques embarquées et le bootstrap
+`ensurepip` sont retirés de cette image. Toute évolution des dépendances passe par une
+reconstruction et les audits CI, sans installation de paquets dans un conteneur en service.
+
 | Mesure | Application |
 | --- | --- |
-| Images minimales, utilisateur non-root | Dockerfile du backend (vérifié par Trivy) |
+| Images minimales, utilisateur non-root | Dockerfile du backend (vérifié par Hadolint, image analysée par Grype) |
 | Conteneurs en lecture seule, `cap_drop: ALL`, `no-new-privileges` | `docker-compose.yml` |
 | Réseaux séparés : `public` (Nginx), `app`, `donnees` et `ia` en `internal: true` | Zones 2 à 5 du schéma |
 | Limites de CPU et de mémoire, surtout pour Ollama | Contre l'épuisement de ressources (LLM06, API4) |
@@ -245,6 +250,8 @@ relecture de la PR qui ajoute ce fichier.
 | D13 | 2026-10-10 | Modèle `User` personnalisé avec un champ `role` | À créer avant la première migration ; un compte = un rôle | Groupes Django seuls |
 | D14 | 2026-10-09 | Produit complet destiné à la production ; phases de livraison sans fonctionnalités facultatives | Orientation confirmée par le propriétaire ; sécurité et exploitation requises avant livraison | Arrêt au parcours de démonstration |
 | D15 | 2026-10-09 | Quota de 10 candidatures au statut `soumise`, transaction par étudiant | Définition vérifiable du quota et résistance aux soumissions concurrentes | Comptage côté client ou hors transaction |
+| D16 | 2026-10-12 | Reporter temporairement le client mobile de D2 ; livrer le socle web/API, conserver le code mobile dans Git | Dépendances transitives mobiles vulnérables sans correctif publié ; réintégration conditionnée aux audits et contrôles complets | Conserver le client vulnérable en désactivant son audit |
+| D17 | 2026-12-09 | Réintégrer le client mobile (fin de D16) ; forcer `minimatch` 11 sous `@expo/fingerprint` par un `overrides` npm | Avis braces et node-forge retirés par GitHub ; minimatch 10 garde deux avis modérés corrigés en 11, empreinte Expo identique et contrôles mobiles verts | Exception OSV-Scanner datée en attendant un correctif d'Expo |
 
 ## 10. Questions ouvertes
 

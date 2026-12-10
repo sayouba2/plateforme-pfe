@@ -18,11 +18,9 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest",
+    "pytest-cov",                # couverture transmise à SonarQube Cloud
     "pytest-django",
     "ruff",
-    "bandit[sarif]",
-    "pip-audit",
-    "pre-commit",
 ]
 
 [tool.uv]
@@ -43,11 +41,13 @@ extend-exclude = ["**/migrations/**"]
 
 [tool.ruff.lint]
 # E/W/F : erreurs de base · I : imports · B : bugs probables · UP : syntaxe moderne
-# S : règles de sécurité (équivalent Bandit, directement dans l'éditeur) · DJ : bonnes pratiques Django
+# S : règles de sécurité (portage des règles Bandit, directement dans l'éditeur) · DJ : bonnes pratiques Django
 select = ["E", "W", "F", "I", "B", "UP", "S", "DJ"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]  # assert est normal dans les tests
 
-[tool.bandit]
-exclude_dirs = ["tests", "migrations", ".venv"]
+[tool.coverage.run]
+# Une seule racine : SonarQube résout chaque fichier sans ambiguïté (apps/ et config/ ont un __init__.py).
+source = ["."]
+omit = ["tests/*", "*/migrations/*", ".venv/*", "manage.py"]

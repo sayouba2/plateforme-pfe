@@ -8,7 +8,7 @@ l'ordre de travail ; une fonctionnalité tardive n'est pas facultative.
 - Présents : configuration Django, sonde de santé, utilisateur personnalisé et migration initiale,
   permissions des cinq rôles, pagination bornée, configuration Redis, Docker Compose local,
   contrôles CI et services PostgreSQL/Redis de test ; clients React/Vite et Expo/React Native
-  initialisés en TypeScript, avec lint, compilation et audits npm en CI.
+  initialisés en TypeScript, avec lint, compilation et audit des dépendances (OSV-Scanner) en CI.
 - Spécifiés : règle des dix candidatures, matrice d'autorisations, protocole d'assistance IA,
   architecture de production et critères de livraison.
 - À implémenter : endpoints métier et d'authentification, parcours web/mobile, MFA, journal d'audit,
@@ -20,8 +20,8 @@ l'ordre de travail ; une fonctionnalité tardive n'est pas facultative.
 
 Les résultats disponibles et leurs limites figurent dans la
 [vérification du socle](preuves/validation-socle.md) et la
-[validation des clients](preuves/validation-clients.md). L'audit mobile relève des dépendances
-transitives vulnérables ; ce blocage reste actif dans la CI.
+[validation initiale des clients](preuves/validation-clients.md). Le mobile, retiré du
+12 octobre au 9 décembre 2026, est de nouveau vérifié en CI ; voir [sa réintégration](MOBILE_TEMPORAIRE.md).
 
 ## P1 — Identité et recrutement
 

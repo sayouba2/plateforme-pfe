@@ -26,7 +26,7 @@ npm run lint
 npm run typecheck
 npm run check:dependencies
 npm run build
-npm audit --audit-level=high
+npm audit --audit-level=high   # la CI audite le verrou avec OSV-Scanner, toutes sévérités
 ```
 
 `npm run build` exporte les bundles de production Android **et** iOS dans `dist/`. Il ne crée
@@ -47,7 +47,9 @@ et le certificate pinning, avec tests sur un build natif. Aucun secret ne doit �
 les variables `EXPO_PUBLIC_*` ni dans `app.json`.
 
 Le premier audit et ses blocages sont suivis dans
-[la validation des clients](../docs/preuves/validation-clients.md).
+[la validation des clients](../docs/preuves/validation-clients.md). Le retrait du client, puis sa
+réintégration du 9 décembre 2026 avec la surcharge de `minimatch`, sont décrits dans
+[MOBILE_TEMPORAIRE.md](../docs/MOBILE_TEMPORAIRE.md).
 
 Références : [création d’un projet Expo](https://docs.expo.dev/get-started/create-a-project/),
 [TypeScript](https://docs.expo.dev/guides/typescript/).

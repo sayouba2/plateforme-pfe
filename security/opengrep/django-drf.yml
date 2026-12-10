@@ -1,5 +1,5 @@
-# Règles Semgrep propres au projet (Django / Django REST Framework).
-# Elles complètent les jeux de règles publics p/python et p/django.
+# Règles Opengrep propres au projet (Django / Django REST Framework), au format Semgrep.
+# Elles complètent l'analyse générale de SonarQube Cloud. Opengrep respecte « # nosemgrep: <id> ».
 # Sévérité ERROR = bloque la pipeline · WARNING = signalé, non bloquant.
 rules:
   - id: drf-allowany-a-justifier

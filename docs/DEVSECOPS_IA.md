@@ -11,10 +11,10 @@ LLM n'est encore intégré à la pipeline et aucune mesure de gain n'est revendi
 
 ## Flux cible
 
-1. Bandit, Semgrep, pip-audit, Trivy, ZAP et pytest produisent leurs résultats habituels.
+1. SonarQube Cloud, Opengrep, OSV-Scanner, Hadolint, Grype, ZAP, zizmor et pytest produisent leurs résultats habituels.
 2. Un adaptateur construit une entrée limitée : identifiant de règle, sévérité, catégorie de risque
    et description générique. Il exclut les extraits de code, logs bruts, CV, coordonnées, chaînes
-   de connexion et valeurs sensibles. Un rapport Gitleaks n'est jamais transmis au modèle.
+   de connexion et valeurs sensibles. Un rapport TruffleHog n'est jamais transmis au modèle.
 3. Un Ollama local, sans outils ni accès en écriture, propose un diagnostic structuré et les étapes
    de vérification d'une correction. Le rapport est traité comme une donnée non fiable, pouvant
    contenir des instructions adverses.

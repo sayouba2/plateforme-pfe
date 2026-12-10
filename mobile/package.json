@@ -28,6 +28,11 @@
     "build": "expo export --platform all",
     "check:dependencies": "expo install --check"
   },
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.8"
+    }
+  },
   "private": true,
   "engines": {
     "node": "^20.19.4 || ^22.13.0 || >=24.3.0"
