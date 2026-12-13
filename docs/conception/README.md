@@ -16,7 +16,7 @@ java -jar plantuml.jar -charset UTF-8 -tpng -tsvg -o images *.puml
 | Diagramme de classes | `classes.puml` | Backend | ☐ |
 | États d'une candidature et d'une convention | `etats-candidature.puml` | Backend | ☐ |
 | Matrice d'autorisations (rôle × ressource × action) | [`matrice-autorisations.md`](matrice-autorisations.md) | Backend | ✅ v0.1 (tests métier à livrer) |
-| Contrat d'API : endpoints, rôle requis, règle de propriété | `contrat-api.md` | Backend | ☐ |
+| Contrat d'API : endpoints, rôle requis, règle de propriété | [`openapi-etudiant-web.yaml`](openapi-etudiant-web.yaml) (F01, F02 web) | Backend | ☐ partiel |
 | Séquence : authentification | `seq-auth.puml` | Backend | ☐ |
 | Séquence : acceptation d'une candidature | `seq-acceptation.puml` | Web | ☐ |
 | Séquence : candidature avec envoi du CV | `seq-candidature.puml` | Mobile | ☐ |
