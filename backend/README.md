@@ -46,6 +46,32 @@ Compose impose Redis pour les trois workers et `check --deploy` refuse le cache 
 La pagination utilise 20 éléments par défaut et
 plafonne `page_size` à 100.
 
+## Authentification web (F01, F02)
+
+Contrat de référence : [`docs/conception/openapi-etudiant-web.yaml`](../docs/conception/openapi-etudiant-web.yaml).
+Session Django par cookie `HttpOnly` ; le web n'utilise ni JWT ni `localStorage`.
+
+| Méthode | Route | Rôle |
+| --- | --- | --- |
+| `GET` | `/api/v1/auth/csrf` | Pose le cookie `csrftoken` (préalable à tout `POST`) |
+| `POST` | `/api/v1/auth/register/student` | Inscription étudiante, domaine `@uca.ac.ma` |
+| `POST` | `/api/v1/auth/register/student/confirm` | Active le compte avec le jeton reçu par e-mail |
+| `POST` | `/api/v1/auth/login` | Ouvre la session |
+| `GET` | `/api/v1/me` | Compte de la session courante |
+| `POST` | `/api/v1/auth/logout` | Détruit la session |
+
+- Les `POST` exigent l'en-tête `X-CSRFToken`, y compris l'inscription et la connexion.
+- Le rôle `etudiant` est fixé côté serveur ; tout champ inconnu (`role`, `status`…) est refusé en `422`.
+- L'inscription renvoie toujours le même message, que l'adresse existe ou non.
+- Le mot de passe doit faire au moins 12 caractères (validateurs Django, hachage Argon2).
+- Le jeton de confirmation est stocké haché, expire après 24 h et ne sert qu'une fois.
+- Limites de débit : inscription 5/h/IP, confirmation 10/min/IP, connexion 5/min par IP et adresse.
+- Erreurs : `{"detail": "...", "code": "..."}` ; `422` avec `errors` pour une saisie invalide.
+
+Configuration associée (valeurs par défaut sûres) : `PUBLIC_WEB_URL`, `DJANGO_EMAIL_BACKEND`,
+`DJANGO_DEFAULT_FROM_EMAIL`, `CONFIRMATION_TOKEN_TTL_SECONDS`, `DJANGO_SESSION_COOKIE_AGE`,
+`DJANGO_NUM_PROXIES`. Sans configuration SMTP, aucun e-mail réel n'est envoyé (backend mémoire).
+
 ## Commandes utiles
 
 | Action | Commande |
@@ -103,7 +129,7 @@ de cas d'utilisation, seront implémentés après leur modèle de classes et leu
 
 | Application | Contenu |
 | --- | --- |
-| `accounts` | Utilisateur et 5 rôles présents ; inscription, validation des comptes entreprise et tuteurs à livrer |
+| `accounts` | Utilisateur et 5 rôles ; inscription étudiante, connexion/déconnexion (F01/F02) livrées ; validation des comptes entreprise et tuteurs à livrer |
 | `offers` | Offres de stage |
 | `applications` | Candidatures, téléversement des CV |
 | `agreements` | Conventions (approbation entreprise, validation admin) |

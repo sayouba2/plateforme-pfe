@@ -1,0 +1,361 @@
+"""Tests du parcours F01/F02 : inscription, confirmation, connexion, déconnexion.
+
+Ils couvrent aussi les refus de sécurité de la sous-tâche de Samia (compte
+désactivé, anti-énumération, CSRF, champs forgés, limite de débit).
+"""
+
+import re
+import secrets
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import Client
+
+from apps.accounts.models import Role
+
+User = get_user_model()
+API = "/api/v1"
+MESSAGE_INSCRIPTION = "Si l'adresse est admissible, un e-mail vient d'être envoyé."
+
+
+# ---------------------------------------------------------------------------
+# Aides
+# ---------------------------------------------------------------------------
+
+
+def _mot_de_passe() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def _inscrire(client, email="amina.fictive@uca.ac.ma", mot_de_passe=None, **champs):
+    donnees = {
+        "email": email,
+        "first_name": "Amina",
+        "last_name": "Exemple",
+        "password": mot_de_passe or _mot_de_passe(),
+    }
+    donnees.update(champs)
+    return client.post(
+        f"{API}/auth/register/student",
+        donnees,
+        content_type="application/json",
+    )
+
+
+def _creer_etudiant(email="etudiant.fictif@uca.ac.ma", actif=True):
+    mot_de_passe = _mot_de_passe()
+    utilisateur = User.objects.create_user(
+        username=email,
+        email=email,
+        password=mot_de_passe,
+        role=Role.ETUDIANT,
+        is_active=actif,
+    )
+    return utilisateur, mot_de_passe
+
+
+def _connexion(client, email, mot_de_passe):
+    return client.post(
+        f"{API}/auth/login",
+        {"email": email, "password": mot_de_passe},
+        content_type="application/json",
+    )
+
+
+def _jeton_de_confirmation() -> str:
+    corps = mail.outbox[-1].body
+    correspondance = re.search(r"token=([A-Za-z0-9_-]+)", corps)
+    assert correspondance is not None
+    return correspondance.group(1)
+
+
+def _confirmer(client, jeton):
+    return client.post(
+        f"{API}/auth/register/student/confirm",
+        {"token": jeton},
+        content_type="application/json",
+    )
+
+
+# ---------------------------------------------------------------------------
+# F01 — Inscription et confirmation
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_inscription_cree_un_compte_inactif_sans_reveler_le_jeton(client):
+    mot_de_passe = _mot_de_passe()
+    reponse = _inscrire(client, mot_de_passe=mot_de_passe)
+
+    assert reponse.status_code == 201
+    assert reponse.json() == {"detail": MESSAGE_INSCRIPTION}
+
+    utilisateur = User.objects.get(email="amina.fictive@uca.ac.ma")
+    assert utilisateur.role == Role.ETUDIANT
+    assert utilisateur.is_active is False
+    assert utilisateur.en_attente_confirmation is True
+    assert utilisateur.check_password(mot_de_passe)
+    assert utilisateur.confirmation_token_hash != ""
+    assert len(mail.outbox) == 1
+
+    jeton = _jeton_de_confirmation()
+    # Le jeton n'est ni stocké en clair, ni renvoyé par l'API.
+    assert utilisateur.confirmation_token_hash != jeton
+    assert jeton not in reponse.content.decode()
+
+
+@pytest.mark.django_db
+def test_confirmation_active_le_compte_et_permet_la_session(client):
+    mot_de_passe = _mot_de_passe()
+    _inscrire(client, mot_de_passe=mot_de_passe)
+    jeton = _jeton_de_confirmation()
+
+    confirmation = _confirmer(client, jeton)
+    assert confirmation.status_code == 204
+
+    utilisateur = User.objects.get(email="amina.fictive@uca.ac.ma")
+    assert utilisateur.is_active is True
+    assert utilisateur.en_attente_confirmation is False
+    assert utilisateur.confirmation_token_hash == ""
+    assert utilisateur.confirmation_token_expire_le is None
+
+    connexion = _connexion(client, utilisateur.email, mot_de_passe)
+    assert connexion.status_code == 200
+    assert connexion.json()["role"] == "etudiant"
+
+    assert client.get(f"{API}/me").status_code == 200
+
+
+@pytest.mark.django_db
+def test_confirmation_ne_peut_pas_etre_rejouee(client):
+    _inscrire(client)
+    jeton = _jeton_de_confirmation()
+    assert _confirmer(client, jeton).status_code == 204
+
+    rejoue = _confirmer(client, jeton)
+    assert rejoue.status_code == 422
+    assert rejoue.json()["code"] == "CONFIRMATION_LINK_INVALID"
+
+
+@pytest.mark.django_db
+def test_confirmation_refuse_un_jeton_inconnu(client):
+    reponse = _confirmer(client, "jeton-invente")
+    assert reponse.status_code == 422
+    assert reponse.json()["code"] == "CONFIRMATION_LINK_INVALID"
+
+
+@pytest.mark.django_db
+def test_renvoi_de_confirmation_invalide_lancien_lien(client):
+    _inscrire(client)
+    ancien_jeton = _jeton_de_confirmation()
+
+    # Même adresse, compte encore en attente : un nouvel e-mail part.
+    assert _inscrire(client).status_code == 201
+    nouveau_jeton = _jeton_de_confirmation()
+    assert nouveau_jeton != ancien_jeton
+
+    assert _confirmer(client, ancien_jeton).status_code == 422
+    assert _confirmer(client, nouveau_jeton).status_code == 204
+
+
+@pytest.mark.django_db
+def test_inscription_doublon_repond_la_meme_chose_sans_modifier_le_compte(client):
+    utilisateur, mot_de_passe = _creer_etudiant()
+
+    reponse = _inscrire(client, email=utilisateur.email, mot_de_passe=_mot_de_passe())
+    assert reponse.status_code == 201
+    assert reponse.json() == {"detail": MESSAGE_INSCRIPTION}
+
+    assert User.objects.filter(email=utilisateur.email).count() == 1
+    utilisateur.refresh_from_db()
+    assert utilisateur.is_active is True
+    assert utilisateur.check_password(mot_de_passe)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("champs", "email"),
+    [
+        ({"role": "administrateur"}, "role.forge@uca.ac.ma"),
+        ({"champ_inconnu": "valeur"}, "inconnu@uca.ac.ma"),
+        ({}, "externe@gmail.com"),
+        ({}, "sous-domaine@etu.uca.ac.ma"),
+    ],
+)
+def test_inscription_refuse_les_champs_et_domaines_non_autorises(client, champs, email):
+    reponse = _inscrire(client, email=email, **champs)
+    assert reponse.status_code == 422
+    assert reponse.json()["code"] == "VALIDATION_ERROR"
+
+
+@pytest.mark.django_db
+def test_inscription_refuse_un_mot_de_passe_trop_court(client):
+    reponse = _inscrire(client, mot_de_passe="Court1!")
+    assert reponse.status_code == 422
+    assert reponse.json()["code"] == "VALIDATION_ERROR"
+    assert "password" in reponse.json()["errors"]
+
+
+@pytest.mark.django_db
+def test_inscription_normalise_ladresse(client):
+    assert _inscrire(client, email="  Amina.Fictive@UCA.AC.MA  ").status_code == 201
+    assert User.objects.filter(email="amina.fictive@uca.ac.ma").exists()
+
+
+# ---------------------------------------------------------------------------
+# F02 — Connexion et comptes inactifs
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_connexion_reussie_ouvre_une_session(client):
+    utilisateur, mot_de_passe = _creer_etudiant()
+
+    reponse = _connexion(client, utilisateur.email, mot_de_passe)
+    assert reponse.status_code == 200
+    assert reponse.json() == {
+        "id": utilisateur.pk,
+        "email": utilisateur.email,
+        "first_name": "",
+        "last_name": "",
+        "role": "etudiant",
+    }
+    assert client.get(f"{API}/me").status_code == 200
+
+
+@pytest.mark.django_db
+def test_mauvais_mot_de_passe_et_adresse_inconnue_donnent_la_meme_401(client):
+    utilisateur, _ = _creer_etudiant()
+
+    mauvais_mot_de_passe = _connexion(client, utilisateur.email, "mauvais-mot-de-passe")
+    adresse_inconnue = _connexion(client, "inconnu@uca.ac.ma", "mauvais-mot-de-passe")
+
+    assert mauvais_mot_de_passe.status_code == 401
+    assert adresse_inconnue.status_code == 401
+    assert mauvais_mot_de_passe.json() == adresse_inconnue.json()
+    assert mauvais_mot_de_passe.json()["code"] == "INVALID_CREDENTIALS"
+
+
+@pytest.mark.django_db
+def test_compte_inactif_mot_de_passe_correct_est_refuse_en_403(client):
+    utilisateur, mot_de_passe = _creer_etudiant(actif=False)
+
+    reponse = _connexion(client, utilisateur.email, mot_de_passe)
+    assert reponse.status_code == 403
+    assert reponse.json()["code"] == "ACCOUNT_NOT_ACTIVE"
+
+
+@pytest.mark.django_db
+def test_compte_inactif_mauvais_mot_de_passe_reste_401(client):
+    utilisateur, _ = _creer_etudiant(actif=False)
+
+    reponse = _connexion(client, utilisateur.email, "mauvais-mot-de-passe")
+    assert reponse.status_code == 401
+    assert reponse.json()["code"] == "INVALID_CREDENTIALS"
+
+
+@pytest.mark.django_db
+def test_compte_en_attente_ne_peut_pas_se_connecter(client):
+    mot_de_passe = _mot_de_passe()
+    _inscrire(client, mot_de_passe=mot_de_passe)
+
+    reponse = _connexion(client, "amina.fictive@uca.ac.ma", mot_de_passe)
+    assert reponse.status_code == 403
+    assert reponse.json()["code"] == "ACCOUNT_NOT_ACTIVE"
+
+
+# ---------------------------------------------------------------------------
+# Session, désactivation et déconnexion
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_me_refuse_un_anonyme_en_401(client):
+    reponse = client.get(f"{API}/me")
+    assert reponse.status_code == 401
+    assert reponse.json()["code"] == "NOT_AUTHENTICATED"
+    assert reponse["WWW-Authenticate"] == "Session"
+
+
+@pytest.mark.django_db
+def test_desactivation_revoque_immediatement_lacces(client):
+    utilisateur, mot_de_passe = _creer_etudiant()
+    assert _connexion(client, utilisateur.email, mot_de_passe).status_code == 200
+    assert client.get(f"{API}/me").status_code == 200
+
+    utilisateur.is_active = False
+    utilisateur.save(update_fields=["is_active"])
+
+    assert client.get(f"{API}/me").status_code in (401, 403)
+
+
+@pytest.mark.django_db
+def test_deconnexion_detruit_la_session_et_double_logout_reste_une_erreur(client):
+    utilisateur, mot_de_passe = _creer_etudiant()
+    assert _connexion(client, utilisateur.email, mot_de_passe).status_code == 200
+
+    assert client.post(f"{API}/auth/logout").status_code == 204
+    assert client.get(f"{API}/me").status_code == 401
+
+    second = client.post(f"{API}/auth/logout")
+    assert second.status_code in (401, 403)
+
+
+# ---------------------------------------------------------------------------
+# CSRF, format d'erreur et limite de débit
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_csrf_est_obligatoire_meme_pour_la_connexion():
+    client = Client(enforce_csrf_checks=True)
+    utilisateur, mot_de_passe = _creer_etudiant()
+
+    sans_jeton = _connexion(client, utilisateur.email, mot_de_passe)
+    assert sans_jeton.status_code == 403
+    assert sans_jeton.json()["code"] == "CSRF_FAILED"
+
+    initialisation = client.get(f"{API}/auth/csrf")
+    assert initialisation.status_code == 204
+    jeton = client.cookies["csrftoken"].value
+
+    avec_jeton = client.post(
+        f"{API}/auth/login",
+        {"email": utilisateur.email, "password": mot_de_passe},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=jeton,
+    )
+    assert avec_jeton.status_code == 200
+
+
+@pytest.mark.django_db
+def test_json_illisible_et_type_de_contenu_refuse(client):
+    illisible = client.post(
+        f"{API}/auth/login",
+        "{pas du json",
+        content_type="application/json",
+    )
+    assert illisible.status_code == 400
+    assert illisible.json()["code"] == "MALFORMED_REQUEST"
+
+    mauvais_type = client.post(
+        f"{API}/auth/login",
+        "email=etudiant@uca.ac.ma",
+        content_type="text/plain",
+    )
+    assert mauvais_type.status_code == 415
+    assert mauvais_type.json()["code"] == "UNSUPPORTED_MEDIA_TYPE"
+
+
+@pytest.mark.django_db
+def test_limite_de_debit_de_la_connexion(client):
+    utilisateur, _ = _creer_etudiant()
+
+    for _ in range(5):
+        assert _connexion(client, utilisateur.email, "mauvais-mot-de-passe").status_code == 401
+
+    bloquee = _connexion(client, utilisateur.email, "mauvais-mot-de-passe")
+    assert bloquee.status_code == 429
+    assert bloquee.json()["code"] == "THROTTLED"
+    assert "Retry-After" in bloquee

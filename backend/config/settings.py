@@ -94,6 +94,25 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# Session web (décision D10) : 8 heures, cookie non lisible par JavaScript.
+SESSION_COOKIE_AGE = env.int("DJANGO_SESSION_COOKIE_AGE", default=8 * 60 * 60)
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+# Un échec CSRF renvoie le format d'erreur JSON de l'API, sans détail technique.
+CSRF_FAILURE_VIEW = "apps.core.exceptions.csrf_failure"
+
+# Inscription étudiante (F01) : le lien de confirmation pointe vers le client web.
+PUBLIC_WEB_URL = env("PUBLIC_WEB_URL", default="http://localhost:5173").rstrip("/")
+CONFIRMATION_TOKEN_TTL = env.int("CONFIRMATION_TOKEN_TTL_SECONDS", default=24 * 60 * 60)
+# Par défaut, aucun e-mail n'est réellement envoyé (tests et développement isolé).
+# En développement, choisir la console ; en production, un backend SMTP explicite.
+EMAIL_BACKEND = env(
+    "DJANGO_EMAIL_BACKEND",
+    default="django.core.mail.backends.locmem.EmailBackend",
+)
+DEFAULT_FROM_EMAIL = env("DJANGO_DEFAULT_FROM_EMAIL", default="ne-pas-repondre@uca.ac.ma")
+
 # --- API REST -----------------------------------------------------------------
 
 REST_FRAMEWORK = {
@@ -101,7 +120,7 @@ REST_FRAMEWORK = {
     # ce qui est signalé par la règle Semgrep « drf-allowany-a-justifier ».
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.SessionAuthentication",
+        "apps.core.authentication.AuthentificationSession",
         # À livrer en P1 : authentification par jeton (JWT) pour l'application mobile.
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.PaginationStandard",
@@ -114,8 +133,15 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": env("DJANGO_THROTTLE_ANON", default="60/min"),
         "user": env("DJANGO_THROTTLE_USER", default="300/min"),
+        "inscription": env("DJANGO_THROTTLE_INSCRIPTION", default="5/hour"),
+        "confirmation": env("DJANGO_THROTTLE_CONFIRMATION", default="10/min"),
+        "connexion": env("DJANGO_THROTTLE_CONNEXION", default="5/min"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Format d'erreur commun : 422 pour une saisie invalide, 401 sans session.
+    "EXCEPTION_HANDLER": "apps.core.exceptions.gestionnaire_exceptions",
+    # L'IP cliente vient du proxy de confiance (Nginx), jamais d'un en-tête libre.
+    "NUM_PROXIES": env.int("DJANGO_NUM_PROXIES", default=1),
 }
 
 # Sans CACHE_URL : développement à un seul processus et tests unitaires uniquement.
