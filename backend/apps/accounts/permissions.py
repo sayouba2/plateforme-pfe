@@ -1,3 +1,5 @@
+"""Permissions transverses aux comptes."""
+
 from rest_framework.permissions import BasePermission
 
 from .models import Role
@@ -17,6 +19,14 @@ class PermissionDeRole(BasePermission):
             and self.role is not None
             and user.role == self.role
         )
+
+
+class EstCompteActif(BasePermission):
+    """Refuse un compte désactivé même si sa session n'a pas encore expiré."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active)
 
 
 class EstEtudiant(PermissionDeRole):

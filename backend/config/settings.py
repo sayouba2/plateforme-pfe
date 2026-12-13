@@ -7,8 +7,11 @@ variables du conteneur ou de la CI ailleurs). Voir config.local.example à la ra
 """
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import environ
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.validators import URLValidator
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -94,6 +97,61 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# Session web (décision D10) : 8 heures, cookie non lisible par JavaScript.
+SESSION_COOKIE_AGE = env.int("DJANGO_SESSION_COOKIE_AGE", default=8 * 60 * 60)
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+# Un échec CSRF renvoie le format d'erreur JSON de l'API, sans détail technique.
+CSRF_FAILURE_VIEW = "apps.core.exceptions.csrf_failure"
+
+# Inscription étudiante (F01) : le lien de confirmation pointe vers le client web.
+CONFIRMATION_TOKEN_TTL = env.int("CONFIRMATION_TOKEN_TTL_SECONDS", default=24 * 60 * 60)
+# Par défaut, aucun e-mail n'est réellement envoyé (tests et développement isolé).
+EMAIL_BACKEND = env(
+    "DJANGO_EMAIL_BACKEND",
+    default="django.core.mail.backends.locmem.EmailBackend",
+)
+EMAIL_HOST = env("DJANGO_EMAIL_HOST", default="localhost")
+EMAIL_HOST_USER = env("DJANGO_EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("DJANGO_EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_SSL = env.bool("DJANGO_EMAIL_USE_SSL", default=False)
+EMAIL_USE_TLS = env.bool("DJANGO_EMAIL_USE_TLS", default=not EMAIL_USE_SSL)
+EMAIL_PORT = env.int("DJANGO_EMAIL_PORT", default=465 if EMAIL_USE_SSL else 587)
+EMAIL_TIMEOUT = env.int("DJANGO_EMAIL_TIMEOUT", default=10)
+EMAIL_FILE_PATH = env("DJANGO_EMAIL_FILE_PATH", default=None)
+DEFAULT_FROM_EMAIL = env("DJANGO_DEFAULT_FROM_EMAIL", default="ne-pas-repondre@uca.ac.ma")
+
+if EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
+    raise ImproperlyConfigured(
+        "Le backend e-mail console journalise les liens de confirmation. "
+        "Utilisez le backend filebased avec une boîte locale privée."
+    )
+if EMAIL_BACKEND == "django.core.mail.backends.filebased.EmailBackend" and not EMAIL_FILE_PATH:
+    raise ImproperlyConfigured(
+        "DJANGO_EMAIL_FILE_PATH doit désigner une boîte de réception locale."
+    )
+
+_public_web_url = env("PUBLIC_WEB_URL", default=None)
+if _public_web_url is None:
+    if not DEBUG and EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
+        raise ImproperlyConfigured(
+            "PUBLIC_WEB_URL doit être définie pour l'envoi SMTP en production."
+        )
+    _public_web_url = "http://localhost:5173" if DEBUG else "https://localhost:5173"
+
+PUBLIC_WEB_URL = _public_web_url.rstrip("/")
+try:
+    URLValidator(schemes=["http", "https"] if DEBUG else ["https"])(PUBLIC_WEB_URL)
+    _url_web = urlsplit(PUBLIC_WEB_URL)
+    if _url_web.username is not None or "?" in PUBLIC_WEB_URL or "#" in PUBLIC_WEB_URL:
+        raise ValidationError("Composant d'URL non autorisé.")
+except (ValidationError, ValueError):
+    raise ImproperlyConfigured(
+        "PUBLIC_WEB_URL doit être une URL absolue, en HTTPS hors développement, "
+        "sans identifiants, paramètre de requête ni fragment."
+    ) from None
+
 # --- API REST -----------------------------------------------------------------
 
 REST_FRAMEWORK = {
@@ -101,7 +159,7 @@ REST_FRAMEWORK = {
     # ce qui est signalé par la règle Semgrep « drf-allowany-a-justifier ».
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.SessionAuthentication",
+        "apps.core.authentication.AuthentificationSession",
         # À livrer en P1 : authentification par jeton (JWT) pour l'application mobile.
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.PaginationStandard",
@@ -114,8 +172,15 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": env("DJANGO_THROTTLE_ANON", default="60/min"),
         "user": env("DJANGO_THROTTLE_USER", default="300/min"),
+        "inscription": env("DJANGO_THROTTLE_INSCRIPTION", default="5/hour"),
+        "confirmation": env("DJANGO_THROTTLE_CONFIRMATION", default="10/min"),
+        "connexion": env("DJANGO_THROTTLE_CONNEXION", default="5/min"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Format d'erreur commun : 422 pour une saisie invalide, 401 sans session.
+    "EXCEPTION_HANDLER": "apps.core.exceptions.gestionnaire_exceptions",
+    # L'IP cliente vient du proxy de confiance (Nginx), jamais d'un en-tête libre.
+    "NUM_PROXIES": env.int("DJANGO_NUM_PROXIES", default=1),
 }
 
 # Sans CACHE_URL : développement à un seul processus et tests unitaires uniquement.

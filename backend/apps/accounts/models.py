@@ -1,6 +1,7 @@
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.models import UserManager as DjangoUserManager
 from django.db import models
+from django.db.models.functions import Lower
 
 
 class Role(models.TextChoices):
@@ -24,6 +25,13 @@ class User(AbstractUser):
 
     role = models.CharField(max_length=32, choices=Role.choices, default=Role.ETUDIANT)
 
+    # Inscription en deux temps (F01) : le compte reste inactif tant que l'adresse
+    # n'est pas confirmée. ``en_attente_confirmation`` distingue ce cas d'un compte
+    # désactivé par un administrateur, qui ne doit jamais être réactivé par un lien.
+    en_attente_confirmation = models.BooleanField(default=False)
+    confirmation_token_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    confirmation_token_expire_le = models.DateTimeField(null=True, blank=True)
+
     objects = UserManager()
 
     class Meta:
@@ -40,4 +48,16 @@ class User(AbstractUser):
                 condition=models.Q(is_superuser=False) | models.Q(is_staff=True),
                 name="accounts_user_superuser_staff",
             ),
+            # L'adresse sert d'identifiant de connexion : pas de doublon, même en
+            # changeant la casse. Les comptes sans adresse (techniques) restent permis.
+            models.UniqueConstraint(
+                Lower("email"),
+                condition=~models.Q(email=""),
+                name="accounts_user_email_unique",
+            ),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.email:
+            self.email = self.email.strip().lower()
+        super().save(*args, **kwargs)
