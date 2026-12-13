@@ -1,0 +1,84 @@
+import { useState, type HTMLInputAutoCompleteAttribute } from 'react'
+
+interface PasswordFieldProps {
+  readonly id: string
+  readonly name: string
+  readonly label: string
+  readonly value: string
+  readonly onChange: (value: string) => void
+  readonly autoComplete?: HTMLInputAutoCompleteAttribute | undefined
+  readonly hint?: string | undefined
+  readonly error?: string | undefined
+  readonly required?: boolean
+  readonly disabled?: boolean
+  readonly maxLength?: number | undefined
+}
+
+export function PasswordField({
+  id,
+  name,
+  label,
+  value,
+  onChange,
+  autoComplete,
+  hint,
+  error,
+  required = false,
+  disabled = false,
+  maxLength,
+}: PasswordFieldProps) {
+  const [visible, setVisible] = useState(false)
+  const hintId = hint ? `${id}-hint` : undefined
+  const errorId = error ? `${id}-error` : undefined
+  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined
+
+  return (
+    <div className="champ">
+      <label className="champ-label" htmlFor={id}>
+        {label}
+        {required ? (
+          <span className="champ-requis" aria-hidden="true">
+            {' '}
+            *
+          </span>
+        ) : null}
+      </label>
+      <div className="champ-mot-de-passe">
+        <input
+          id={id}
+          name={name}
+          type={visible ? 'text' : 'password'}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          autoComplete={autoComplete}
+          required={required}
+          disabled={disabled}
+          maxLength={maxLength}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          className={`champ-input champ-input--avec-bouton${error ? ' champ-input--erreur' : ''}`}
+        />
+        <button
+          type="button"
+          className="bouton-afficher-mdp"
+          onClick={() => setVisible((prev) => !prev)}
+          aria-pressed={visible}
+          aria-controls={id}
+          disabled={disabled}
+        >
+          {visible ? 'Masquer' : 'Afficher'}
+        </button>
+      </div>
+      {hint ? (
+        <p id={hintId} className="champ-aide">
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={errorId} className="champ-erreur">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
