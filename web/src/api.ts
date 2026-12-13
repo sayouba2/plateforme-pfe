@@ -19,8 +19,12 @@ export type Compte = {
 }
 
 async function requete(chemin: string, options?: RequestInit) {
-  const prefixe = (import.meta.env.VITE_API_URL?.trim() || '/api/v1').replace(/\/+$/, '')
-  const base = new URL(`${prefixe}/`, window.location.origin)
+  const prefixe = import.meta.env.VITE_API_URL?.trim() || '/api/v1'
+  let fin = prefixe.length
+  while (fin > 0 && prefixe[fin - 1] === '/') {
+    fin -= 1
+  }
+  const base = new URL(`${prefixe.slice(0, fin)}/`, window.location.origin)
   if (base.origin !== window.location.origin) {
     throw new Error('L’API doit être accessible sur la même origine.')
   }
