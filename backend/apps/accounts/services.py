@@ -75,14 +75,12 @@ def envoyer_information_compte(email: str) -> None:
 def _preparer_confirmation(utilisateur) -> str:
     """Génère un nouveau jeton (l'ancien devient inutilisable) et l'enregistre haché."""
     jeton = secrets.token_urlsafe(32)
-    utilisateur.en_attente_confirmation = True
     utilisateur.confirmation_token_hash = hacher_jeton(jeton)
     utilisateur.confirmation_token_expire_le = timezone.now() + timedelta(
         seconds=settings.CONFIRMATION_TOKEN_TTL
     )
     utilisateur.save(
         update_fields=[
-            "en_attente_confirmation",
             "confirmation_token_hash",
             "confirmation_token_expire_le",
         ]
@@ -93,36 +91,38 @@ def _preparer_confirmation(utilisateur) -> str:
 def inscrire_etudiant(donnees: dict) -> None:
     """Crée un compte en attente ou renvoie le lien ; réponse identique dans tous les cas.
 
-    Le rôle et l'état viennent du serveur. Un compte existant n'est jamais modifié :
-    s'il est en attente, un nouveau lien est envoyé ; sinon, un simple e-mail
-    d'information part vers son titulaire.
+    Le rôle et les identifiants d'un compte existant sont conservés. Son lien est
+    renouvelé si la confirmation est toujours en attente.
     """
     email = donnees["email"]
-    existant = User.objects.filter(email__iexact=email).first()
-    if existant is not None:
-        if existant.en_attente_confirmation and not existant.is_active:
-            envoyer_confirmation(existant, _preparer_confirmation(existant))
-        else:
-            envoyer_information_compte(existant.email)
-        return
-
     try:
         with transaction.atomic():
-            utilisateur = User.objects.create_user(
-                username=email,
-                email=email,
-                first_name=donnees["first_name"],
-                last_name=donnees["last_name"],
-                password=donnees["password"],
-                role=Role.ETUDIANT,
-                is_active=False,
-                en_attente_confirmation=True,
-            )
-            envoyer_confirmation(utilisateur, _preparer_confirmation(utilisateur))
+            # Le renvoi et la confirmation doivent observer le même état du compte.
+            utilisateur = User.objects.select_for_update().filter(email__iexact=email).first()
+            if utilisateur is None:
+                utilisateur = User.objects.create_user(
+                    username=email,
+                    email=email,
+                    first_name=donnees["first_name"],
+                    last_name=donnees["last_name"],
+                    password=donnees["password"],
+                    role=Role.ETUDIANT,
+                    is_active=False,
+                    en_attente_confirmation=True,
+                )
+            jeton = None
+            if utilisateur.en_attente_confirmation and not utilisateur.is_active:
+                jeton = _preparer_confirmation(utilisateur)
     except IntegrityError:
         # Deux inscriptions simultanées : la contrainte d'unicité tranche et le
         # client reçoit la même réponse, sans indice sur l'existence du compte.
         logger.info("Inscription concurrente pour une même adresse ignorée.")
+        return
+
+    if jeton is None:
+        envoyer_information_compte(utilisateur.email)
+    else:
+        envoyer_confirmation(utilisateur, jeton)
 
 
 def confirmer_adresse(jeton: str) -> None:
@@ -131,7 +131,11 @@ def confirmer_adresse(jeton: str) -> None:
     with transaction.atomic():
         utilisateur = (
             User.objects.select_for_update()
-            .filter(confirmation_token_hash=empreinte, en_attente_confirmation=True)
+            .filter(
+                confirmation_token_hash=empreinte,
+                en_attente_confirmation=True,
+                is_active=False,
+            )
             .first()
         )
         maintenant = timezone.now()

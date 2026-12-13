@@ -9,9 +9,8 @@ DJANGO_API_DOCS_ENABLED=True
 
 # Inscription (F01) : page web qui reçoit le lien de confirmation.
 PUBLIC_WEB_URL=http://localhost:5173
-# En développement, l'e-mail de confirmation s'affiche dans la console.
-# Ne jamais utiliser ce backend en production (le jeton apparaîtrait dans les journaux).
-DJANGO_EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+# Les tests utilisent une boîte mémoire. Pour une démo locale, voir backend/README.md.
+DJANGO_EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend
 
 # PostgreSQL Docker. Utiliser un mot de passe URL-safe dans DATABASE_URL.
 POSTGRES_DB=pfe

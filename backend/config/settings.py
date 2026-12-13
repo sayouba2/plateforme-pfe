@@ -7,8 +7,11 @@ variables du conteneur ou de la CI ailleurs). Voir config.local.example à la ra
 """
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import environ
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.validators import URLValidator
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -103,15 +106,51 @@ CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_FAILURE_VIEW = "apps.core.exceptions.csrf_failure"
 
 # Inscription étudiante (F01) : le lien de confirmation pointe vers le client web.
-PUBLIC_WEB_URL = env("PUBLIC_WEB_URL", default="http://localhost:5173").rstrip("/")
 CONFIRMATION_TOKEN_TTL = env.int("CONFIRMATION_TOKEN_TTL_SECONDS", default=24 * 60 * 60)
 # Par défaut, aucun e-mail n'est réellement envoyé (tests et développement isolé).
-# En développement, choisir la console ; en production, un backend SMTP explicite.
 EMAIL_BACKEND = env(
     "DJANGO_EMAIL_BACKEND",
     default="django.core.mail.backends.locmem.EmailBackend",
 )
+EMAIL_HOST = env("DJANGO_EMAIL_HOST", default="localhost")
+EMAIL_HOST_USER = env("DJANGO_EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("DJANGO_EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_SSL = env.bool("DJANGO_EMAIL_USE_SSL", default=False)
+EMAIL_USE_TLS = env.bool("DJANGO_EMAIL_USE_TLS", default=not EMAIL_USE_SSL)
+EMAIL_PORT = env.int("DJANGO_EMAIL_PORT", default=465 if EMAIL_USE_SSL else 587)
+EMAIL_TIMEOUT = env.int("DJANGO_EMAIL_TIMEOUT", default=10)
+EMAIL_FILE_PATH = env("DJANGO_EMAIL_FILE_PATH", default=None)
 DEFAULT_FROM_EMAIL = env("DJANGO_DEFAULT_FROM_EMAIL", default="ne-pas-repondre@uca.ac.ma")
+
+if EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
+    raise ImproperlyConfigured(
+        "Le backend e-mail console journalise les liens de confirmation. "
+        "Utilisez le backend filebased avec une boîte locale privée."
+    )
+if EMAIL_BACKEND == "django.core.mail.backends.filebased.EmailBackend" and not EMAIL_FILE_PATH:
+    raise ImproperlyConfigured(
+        "DJANGO_EMAIL_FILE_PATH doit désigner une boîte de réception locale."
+    )
+
+_public_web_url = env("PUBLIC_WEB_URL", default=None)
+if _public_web_url is None:
+    if not DEBUG and EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
+        raise ImproperlyConfigured(
+            "PUBLIC_WEB_URL doit être définie pour l'envoi SMTP en production."
+        )
+    _public_web_url = "http://localhost:5173" if DEBUG else "https://localhost:5173"
+
+PUBLIC_WEB_URL = _public_web_url.rstrip("/")
+try:
+    URLValidator(schemes=["http", "https"] if DEBUG else ["https"])(PUBLIC_WEB_URL)
+    _url_web = urlsplit(PUBLIC_WEB_URL)
+    if _url_web.username is not None or "?" in PUBLIC_WEB_URL or "#" in PUBLIC_WEB_URL:
+        raise ValidationError("Composant d'URL non autorisé.")
+except (ValidationError, ValueError):
+    raise ImproperlyConfigured(
+        "PUBLIC_WEB_URL doit être une URL absolue, en HTTPS hors développement, "
+        "sans identifiants, paramètre de requête ni fragment."
+    ) from None
 
 # --- API REST -----------------------------------------------------------------
 

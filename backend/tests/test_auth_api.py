@@ -6,11 +6,13 @@ désactivé, anti-énumération, CSRF, champs forgés, limite de débit).
 
 import re
 import secrets
+from datetime import timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import Role
 
@@ -146,6 +148,23 @@ def test_confirmation_refuse_un_jeton_inconnu(client):
 
 
 @pytest.mark.django_db
+def test_confirmation_expiree_ne_modifie_pas_le_compte(client):
+    assert _inscrire(client).status_code == 201
+    utilisateur = User.objects.get(email="amina.fictive@uca.ac.ma")
+    expiration = timezone.now() - timedelta(minutes=1)
+    User.objects.filter(pk=utilisateur.pk).update(confirmation_token_expire_le=expiration)
+
+    reponse = _confirmer(client, _jeton_de_confirmation())
+
+    assert reponse.status_code == 422
+    assert reponse.json()["code"] == "CONFIRMATION_LINK_INVALID"
+    utilisateur.refresh_from_db()
+    assert utilisateur.is_active is False
+    assert utilisateur.en_attente_confirmation is True
+    assert utilisateur.confirmation_token_expire_le == expiration
+
+
+@pytest.mark.django_db
 def test_renvoi_de_confirmation_invalide_lancien_lien(client):
     _inscrire(client)
     ancien_jeton = _jeton_de_confirmation()
@@ -163,9 +182,12 @@ def test_renvoi_de_confirmation_invalide_lancien_lien(client):
 def test_inscription_doublon_repond_la_meme_chose_sans_modifier_le_compte(client):
     utilisateur, mot_de_passe = _creer_etudiant()
 
-    reponse = _inscrire(client, email=utilisateur.email, mot_de_passe=_mot_de_passe())
-    assert reponse.status_code == 201
-    assert reponse.json() == {"detail": MESSAGE_INSCRIPTION}
+    nouvelle = _inscrire(client, email="nouvelle.fictive@uca.ac.ma")
+    doublon = _inscrire(
+        client, email=f"  {utilisateur.email.upper()}  ", mot_de_passe=_mot_de_passe()
+    )
+    assert nouvelle.status_code == doublon.status_code == 201
+    assert nouvelle.json() == doublon.json() == {"detail": MESSAGE_INSCRIPTION}
 
     assert User.objects.filter(email=utilisateur.email).count() == 1
     utilisateur.refresh_from_db()
@@ -178,6 +200,7 @@ def test_inscription_doublon_repond_la_meme_chose_sans_modifier_le_compte(client
     ("champs", "email"),
     [
         ({"role": "administrateur"}, "role.forge@uca.ac.ma"),
+        ({"status": "actif"}, "statut.forge@uca.ac.ma"),
         ({"champ_inconnu": "valeur"}, "inconnu@uca.ac.ma"),
         ({}, "externe@gmail.com"),
         ({}, "sous-domaine@etu.uca.ac.ma"),
@@ -187,6 +210,7 @@ def test_inscription_refuse_les_champs_et_domaines_non_autorises(client, champs,
     reponse = _inscrire(client, email=email, **champs)
     assert reponse.status_code == 422
     assert reponse.json()["code"] == "VALIDATION_ERROR"
+    assert not User.objects.filter(email__iexact=email).exists()
 
 
 @pytest.mark.django_db
@@ -201,6 +225,21 @@ def test_inscription_refuse_un_mot_de_passe_trop_court(client):
 def test_inscription_normalise_ladresse(client):
     assert _inscrire(client, email="  Amina.Fictive@UCA.AC.MA  ").status_code == 201
     assert User.objects.filter(email="amina.fictive@uca.ac.ma").exists()
+
+
+@pytest.mark.django_db
+def test_limite_de_debit_de_linscription(client):
+    for indice in range(5):
+        assert _inscrire(client, email=f"inscription-{indice}@uca.ac.ma").status_code == 201
+
+    adresse_bloquee = "inscription-excedentaire@uca.ac.ma"
+    bloquee = _inscrire(client, email=adresse_bloquee)
+
+    assert bloquee.status_code == 429
+    assert bloquee.json()["code"] == "THROTTLED"
+    assert int(bloquee["Retry-After"]) > 0
+    assert not User.objects.filter(email=adresse_bloquee).exists()
+    assert len(mail.outbox) == 5
 
 
 # ---------------------------------------------------------------------------

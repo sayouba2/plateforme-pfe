@@ -68,9 +68,33 @@ Session Django par cookie `HttpOnly` ; le web n'utilise ni JWT ni `localStorage`
 - Limites de débit : inscription 5/h/IP, confirmation 10/min/IP, connexion 5/min par IP et adresse.
 - Erreurs : `{"detail": "...", "code": "..."}` ; `422` avec `errors` pour une saisie invalide.
 
-Configuration associée (valeurs par défaut sûres) : `PUBLIC_WEB_URL`, `DJANGO_EMAIL_BACKEND`,
-`DJANGO_DEFAULT_FROM_EMAIL`, `CONFIRMATION_TOKEN_TTL_SECONDS`, `DJANGO_SESSION_COOKIE_AGE`,
-`DJANGO_NUM_PROXIES`. Sans configuration SMTP, aucun e-mail réel n'est envoyé (backend mémoire).
+Un compte en attente de confirmation ou désactivé reçoit `403 ACCOUNT_NOT_ACTIVE` si ses
+identifiants sont corrects.
+
+### Démo locale de l’inscription
+
+Depuis `backend/`, une fois la base locale migrée, démarrez Django avec une boîte fictive dans
+un dossier privé. Le serveur Vite utilise cette API à travers le proxy `/api/`.
+
+```bash
+pfe_demo_mailbox=$(mktemp -d /tmp/pfe-mails.XXXXXX)
+DJANGO_DEBUG=1 \
+DJANGO_EMAIL_BACKEND=django.core.mail.backends.filebased.EmailBackend \
+DJANGO_EMAIL_FILE_PATH="$pfe_demo_mailbox" \
+uv run --locked python manage.py runserver localhost:8000
+```
+
+Sur `http://localhost:5173/inscription`, inscrivez un compte fictif avec une adresse du domaine
+institutionnel. Ouvrez le message de confirmation dans la boîte de démo, suivez le lien et
+confirmez l’adresse. La connexion devient alors possible.
+
+### Envoi des e-mails en production
+
+Configurez `PUBLIC_WEB_URL` avec l’origine HTTPS du web et
+`DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`. Le serveur SMTP se règle
+avec `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USE_TLS` ou
+`DJANGO_EMAIL_USE_SSL`, et les identifiants fournis par le déploiement. Configurez l’expéditeur avec
+`DJANGO_DEFAULT_FROM_EMAIL`. Le backend mémoire par défaut ne livre aucun e-mail à l’extérieur.
 
 ## Commandes utiles
 
