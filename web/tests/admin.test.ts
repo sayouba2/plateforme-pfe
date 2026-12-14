@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveHomePathForRole } from '../src/auth/routeGuard.ts'
+import { homePathFor } from '../src/auth/routeGuard.ts'
 import { createAdminService } from '../src/services/adminService.ts'
 import { createHttpClient } from '../src/services/httpClient.ts'
 import { ApiClientError } from '../src/types/auth.ts'
 
-test('redirection post-connexion : dirige administrateur vers /administration et les autres rôles vers /espace-etudiant', () => {
-  assert.equal(resolveHomePathForRole('administrateur'), '/administration')
-  assert.equal(resolveHomePathForRole('etudiant'), '/espace-etudiant')
-  assert.equal(resolveHomePathForRole('encadrant'), '/espace-etudiant')
-  assert.equal(resolveHomePathForRole('responsable_entreprise'), '/espace-etudiant')
-  assert.equal(resolveHomePathForRole('tuteur_entreprise'), '/espace-etudiant')
+test('redirection post-connexion : dirige administrateur, entreprise et les autres rôles vers leur espace', () => {
+  assert.equal(homePathFor('administrateur'), '/administration')
+  assert.equal(homePathFor('responsable_entreprise'), '/espace-entreprise')
+  assert.equal(homePathFor('etudiant'), '/espace-etudiant')
+  assert.equal(homePathFor('encadrant'), '/espace-etudiant')
+  assert.equal(homePathFor('tuteur_entreprise'), '/espace-etudiant')
 })
 
 test('service admin F40 : liste les comptes en attente et valide avec CSRF + confirmation explicite', async () => {

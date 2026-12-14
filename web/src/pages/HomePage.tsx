@@ -1,3 +1,4 @@
+import { homePathFor } from '../auth/routeGuard.ts'
 import { useAuth } from '../context/useAuth.ts'
 
 const etapes = [
@@ -23,7 +24,8 @@ interface HomePageProps {
 }
 
 export function HomePage({ onNavigate }: HomePageProps) {
-  const { status } = useAuth()
+  const { status, user } = useAuth()
+  const spacePath = user ? homePathFor(user.role) : '/espace-etudiant'
   const isAuthenticated = status === 'authenticated'
 
   return (
@@ -47,13 +49,17 @@ export function HomePage({ onNavigate }: HomePageProps) {
           {isAuthenticated ? (
             <a
               className="bouton"
-              href="/espace-etudiant"
+              href={spacePath}
               onClick={(event) => {
                 event.preventDefault()
-                onNavigate('/espace-etudiant')
+                onNavigate(spacePath)
               }}
             >
-              Espace étudiant
+              {user?.role === 'administrateur'
+                ? 'Espace administration'
+                : user?.role === 'responsable_entreprise'
+                  ? 'Espace entreprise'
+                  : 'Espace étudiant'}
             </a>
           ) : (
             <>

@@ -798,3 +798,36 @@ footer { border-top: 1px solid #dce2dc; padding: 26px 0; font-size: 12px; color:
   .profil-grille,
   .espace-actions { grid-template-columns: 1fr; }
 }
+
+.champ-zone {
+  resize: vertical;
+}
+
+.offres-liste {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offres-liste li {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.offre-contenu {
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+}
+
+.offre-contenu dt {
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+.offre-contenu dd {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}

@@ -58,11 +58,12 @@ class CompteEntrepriseAdminSerializer(serializers.ModelSerializer):
         return bool(not obj.en_attente_confirmation and obj.email_verifie_le is not None)
 
     def get_pret_pour_validation(self, obj) -> bool:
+        entreprise = getattr(obj, "entreprise", None)
         return bool(
             self.get_email_verifie(obj)
             and not obj.is_active
-            and obj.entreprise is not None
-            and not obj.entreprise.est_validee
+            and entreprise is not None
+            and not entreprise.est_validee
         )
 
 

@@ -18,7 +18,7 @@ Tickets couverts : `#45` (ADM-04), `#54` (ADM-12), `#56` (AS-ADM02), `#59` (AS-A
   - Note de jalon : la MFA administrateur (`ADM-01` `#42` / `AS-ADM01` `#55`) est planifiée en Phase P2 selon `docs/ROADMAP.md`.
 - **AS-ADM05 (`#59`)** :
   - Refus `409 EMAIL_NOT_VERIFIED` si l'adresse e-mail n'est pas confirmée, `409 COMPANY_VALIDATION_NOT_ELIGIBLE` pour tout rôle/compte non éligible, `409 ALREADY_VALIDATED` en cas de double validation, `404` sur compte inexistant, `422` sur absence de confirmation ou champs forgés (`is_active`, `role`, `is_staff`, `validee_le`).
-  - Contraintes SQL (`accounts_entreprise_validation_coherente`, `accounts_user_entreprise_role`) et test de concurrence PostgreSQL (`select_for_update` + `ThreadPoolExecutor` / `Barrier`).
+  - Contrainte SQL (`accounts_entreprise_validation_coherente`, unicité `OneToOneField` `responsable` partagée avec `apps.offers`) et test de concurrence PostgreSQL (`select_for_update` + `ThreadPoolExecutor` / `Barrier`).
 - **AS-ADM13 (`#67`)** :
   - API en lecture seule (`POST`/`PUT`/`PATCH`/`DELETE` refusés en `405`), ORM immuable (`save()` sur existant, `delete()`, `QuerySet.update()`, `QuerySet.delete()` lèvent `PermissionError`), interface Django Admin en lecture seule, `on_delete=PROTECT` sur `acteur`, déclencheur PostgreSQL `BEFORE UPDATE OR DELETE` (`audit_evenement_immuable`) vérifié sur PostgreSQL en CI.
   - Assainissement anti-CRLF (`\r`, `\n`, caractères de contrôle remplacés), plafonnement de taille et filtrage automatique des clés sensibles (mots de passe, jetons, cookies, secrets MFA, contenu CV/rapport).

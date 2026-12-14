@@ -189,11 +189,15 @@ def valider_compte_entreprise(*, compte_id: int, administrateur):
         cible = User.objects.select_for_update().filter(pk=compte_id).first()
         if cible is None:
             refus = ("compte_introuvable", NotFound)
-        elif cible.role != Role.RESPONSABLE_ENTREPRISE or cible.entreprise_id is None:
+        elif cible.role != Role.RESPONSABLE_ENTREPRISE:
             refus = ("role_ou_entreprise_invalide", EntrepriseNonEligible)
         else:
-            entreprise = Entreprise.objects.select_for_update().get(pk=cible.entreprise_id)
-            if cible.en_attente_confirmation or cible.email_verifie_le is None:
+            entreprise = (
+                Entreprise.objects.select_for_update().filter(responsable_id=cible.pk).first()
+            )
+            if entreprise is None:
+                refus = ("role_ou_entreprise_invalide", EntrepriseNonEligible)
+            elif cible.en_attente_confirmation or cible.email_verifie_le is None:
                 refus = ("email_non_verifie", EmailNonVerifie)
             elif cible.is_active or entreprise.validee_le is not None:
                 refus = ("deja_valide", EntrepriseDejaValidee)

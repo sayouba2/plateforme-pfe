@@ -47,7 +47,6 @@ def _creer_utilisateur(
     actif: bool = True,
     en_attente_confirmation: bool = False,
     email_verifie_le=None,
-    entreprise: Entreprise | None = None,
 ):
     secret = _secret_test()
     compte = User.objects.create_user(
@@ -60,7 +59,6 @@ def _creer_utilisateur(
         is_active=actif,
         en_attente_confirmation=en_attente_confirmation,
         email_verifie_le=email_verifie_le,
-        entreprise=entreprise,
     )
     return compte, secret
 
@@ -73,20 +71,20 @@ def _creer_compte_entreprise(
     validee_par=None,
     actif: bool = False,
 ):
-    entreprise = Entreprise.objects.create(
-        nom=nom_entreprise,
-        secteur="Informatique",
-        ville="Marrakech",
-        validee_le=timezone.now() if validee_par is not None else None,
-        validee_par=validee_par,
-    )
     compte, secret = _creer_utilisateur(
         email=email,
         role=Role.RESPONSABLE_ENTREPRISE,
         actif=actif,
         en_attente_confirmation=not email_verifie,
         email_verifie_le=timezone.now() if email_verifie else None,
-        entreprise=entreprise,
+    )
+    entreprise = Entreprise.objects.create(
+        nom=nom_entreprise,
+        responsable=compte,
+        secteur="Informatique",
+        ville="Marrakech",
+        validee_le=timezone.now() if validee_par is not None else None,
+        validee_par=validee_par,
     )
     return compte, entreprise, secret
 
@@ -368,7 +366,6 @@ def test_as_adm05_refuse_validation_compte_non_eligible(role_cible):
         role=role_cible,
         actif=False,
         email_verifie_le=timezone.now(),
-        entreprise=None,
     )
     client = _client_connecte(admin.email, secret_admin)
 
@@ -463,33 +460,27 @@ def test_as_adm05_rejette_confirmation_absente_ou_champs_forges(charge):
 
 
 @pytest.mark.django_db
-def test_as_adm05_contraintes_sql_entreprise_et_role():
+def test_as_adm05_contraintes_sql_entreprise():
     admin, _ = _creer_utilisateur(email="admin.sql@uca.ac.ma", role=Role.ADMINISTRATEUR)
-
-    # Validation incohérente : validee_le sans validee_par
-    with pytest.raises(IntegrityError), transaction.atomic():
-        Entreprise.objects.create(
-            nom="Entreprise Incohérente 1",
-            validee_le=timezone.now(),
-            validee_par=None,
-        )
+    responsable, _ = _creer_utilisateur(
+        email="rh.sql@atlas-fictif.ma",
+        role=Role.RESPONSABLE_ENTREPRISE,
+        actif=False,
+    )
 
     # Validation incohérente : validee_par sans validee_le
     with pytest.raises(IntegrityError), transaction.atomic():
         Entreprise.objects.create(
-            nom="Entreprise Incohérente 2",
+            nom="Entreprise Incohérente",
+            responsable=responsable,
             validee_le=None,
             validee_par=admin,
         )
 
-    # Un étudiant ne peut pas être rattaché à une entreprise
-    entreprise = Entreprise.objects.create(nom="Entreprise Valide")
+    # Unicité du responsable par entreprise (OneToOneField)
+    Entreprise.objects.create(nom="Entreprise Valide", responsable=responsable)
     with pytest.raises(IntegrityError), transaction.atomic():
-        _creer_utilisateur(
-            email="etudiant.ent@uca.ac.ma",
-            role=Role.ETUDIANT,
-            entreprise=entreprise,
-        )
+        Entreprise.objects.create(nom="Doublon Entreprise", responsable=responsable)
 
 
 @pytest.mark.integration

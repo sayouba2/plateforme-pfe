@@ -5,6 +5,7 @@ from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.models import UserManager as DjangoUserManager
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 
 class Role(models.TextChoices):
@@ -13,41 +14,6 @@ class Role(models.TextChoices):
     TUTEUR_ENTREPRISE = "tuteur_entreprise", "Tuteur entreprise"
     ENCADRANT_ACADEMIQUE = "encadrant_academique", "Encadrant académique"
     ADMINISTRATEUR = "administrateur", "Administrateur"
-
-
-class Entreprise(models.Model):
-    """Entreprise partenaire, soumise à validation administrative (règle R3, F40)."""
-
-    nom = models.CharField(max_length=150)
-    secteur = models.CharField(max_length=150, blank=True, default="")
-    ville = models.CharField(max_length=100, blank=True, default="")
-    validee_le = models.DateTimeField(null=True, blank=True, db_index=True)
-    validee_par = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="entreprises_validees",
-    )
-    creee_le = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.CheckConstraint(
-                condition=(
-                    (models.Q(validee_le__isnull=True) & models.Q(validee_par__isnull=True))
-                    | (models.Q(validee_le__isnull=False) & models.Q(validee_par__isnull=False))
-                ),
-                name="accounts_entreprise_validation_coherente",
-            ),
-        ]
-
-    def __str__(self):
-        return self.nom
-
-    @property
-    def est_validee(self) -> bool:
-        return self.validee_le is not None
 
 
 class UserManager(DjangoUserManager):
@@ -62,13 +28,6 @@ class User(AbstractUser):
     """Un compte porte un rôle métier ; les droits Django restent distincts."""
 
     role = models.CharField(max_length=32, choices=Role.choices, default=Role.ETUDIANT)
-    entreprise = models.ForeignKey(
-        Entreprise,
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="membres",
-    )
 
     # Inscription en deux temps (F01) : le compte reste inactif tant que l'adresse
     # n'est pas confirmée. ``en_attente_confirmation`` distingue ce cas d'un compte
@@ -93,11 +52,6 @@ class User(AbstractUser):
             models.CheckConstraint(
                 condition=models.Q(is_superuser=False) | models.Q(is_staff=True),
                 name="accounts_user_superuser_staff",
-            ),
-            models.CheckConstraint(
-                condition=models.Q(entreprise__isnull=True)
-                | models.Q(role__in=[Role.RESPONSABLE_ENTREPRISE, Role.TUTEUR_ENTREPRISE]),
-                name="accounts_user_entreprise_role",
             ),
             # L'adresse sert d'identifiant de connexion : pas de doublon, même en
             # changeant la casse. Les comptes sans adresse (techniques) restent permis.
@@ -125,3 +79,39 @@ class SessionMobile(models.Model):
 
     def __str__(self):
         return f"Session mobile de l'utilisateur {self.utilisateur_id}"
+
+
+class Entreprise(models.Model):
+    """Entreprise d'un responsable, soumise à validation administrative (règle R3, F40)."""
+
+    nom = models.CharField(max_length=150)
+    responsable = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="entreprise"
+    )
+    secteur = models.CharField(max_length=150, blank=True, default="")
+    ville = models.CharField(max_length=100, blank=True, default="")
+    # Vide tant que l'administrateur n'a pas validé l'entreprise (règle R3).
+    validee_le = models.DateTimeField(null=True, blank=True, db_index=True)
+    validee_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="entreprises_validees",
+    )
+    creee_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(validee_par__isnull=True) | models.Q(validee_le__isnull=False),
+                name="accounts_entreprise_validation_coherente",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nom
+
+    @property
+    def est_validee(self) -> bool:
+        return self.validee_le is not None

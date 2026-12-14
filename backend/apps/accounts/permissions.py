@@ -2,7 +2,7 @@
 
 from rest_framework.permissions import BasePermission
 
-from .models import Role
+from .models import Entreprise, Role
 
 
 class PermissionDeRole(BasePermission):
@@ -38,13 +38,15 @@ class EstResponsableEntreprise(PermissionDeRole):
 
 
 class EstResponsableEntrepriseValidee(EstResponsableEntreprise):
-    """Vérifie en plus que l'entreprise rattachée est validée par l'administrateur (R3)."""
+    """Responsable actif dont l'entreprise a été validée (règle R3)."""
 
     def has_permission(self, request, view):
-        if not super().has_permission(request, view):
-            return False
-        entreprise = getattr(request.user, "entreprise", None)
-        return bool(entreprise is not None and entreprise.est_validee)
+        return (
+            super().has_permission(request, view)
+            and Entreprise.objects.filter(
+                responsable=request.user, validee_le__isnull=False
+            ).exists()
+        )
 
 
 class EstTuteurEntreprise(PermissionDeRole):

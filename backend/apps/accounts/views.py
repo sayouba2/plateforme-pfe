@@ -60,10 +60,11 @@ def identifier_utilisateur(email: str, mot_de_passe: str):
         logger.warning("Connexion refusée : compte inactif.")
         raise CompteInactif
 
+    entreprise = getattr(utilisateur, "entreprise", None)
     if (
         utilisateur.role == Role.RESPONSABLE_ENTREPRISE
-        and utilisateur.entreprise is not None
-        and not utilisateur.entreprise.est_validee
+        and entreprise is not None
+        and not entreprise.est_validee
     ):
         # Défense en profondeur (R3 / AS-ADM05) : aucune session pour une entreprise non validée.
         logger.warning("Connexion refusée : entreprise non validée.")

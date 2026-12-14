@@ -7,13 +7,6 @@ export type RouteGuardDecision =
   | { readonly action: 'redirect'; readonly to: '/connexion' }
   | { readonly action: 'verify' }
 
-export function resolveHomePathForRole(role: Role): '/administration' | '/espace-etudiant' {
-  if (role === 'administrateur') {
-    return '/administration'
-  }
-  return '/espace-etudiant'
-}
-
 export function evaluateRouteAccess(
   status: AuthSessionStatus,
   user: AuthenticatedUser | null,
@@ -25,4 +18,14 @@ export function evaluateRouteAccess(
     return { action: 'redirect', to: '/connexion' }
   }
   return { action: 'verify' }
+}
+
+export function homePathFor(role: Role): '/administration' | '/espace-entreprise' | '/espace-etudiant' {
+  if (role === 'administrateur') {
+    return '/administration'
+  }
+  if (role === 'responsable_entreprise') {
+    return '/espace-entreprise'
+  }
+  return '/espace-etudiant'
 }

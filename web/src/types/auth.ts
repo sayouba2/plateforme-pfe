@@ -64,6 +64,8 @@ export type ApiErrorCode =
   | 'EMAIL_NOT_VERIFIED'
   | 'ALREADY_VALIDATED'
   | 'THROTTLED'
+  | 'NOT_FOUND'
+  | 'INVALID_STATE'
   | 'NETWORK_ERROR'
   | 'UNKNOWN_ERROR'
 

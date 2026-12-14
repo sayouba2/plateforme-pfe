@@ -253,6 +253,7 @@ relecture de la PR qui ajoute ce fichier.
 | D16 | 2026-10-12 | Reporter temporairement le client mobile de D2 ; livrer le socle web/API, conserver le code mobile dans Git | Dépendances transitives mobiles vulnérables sans correctif publié ; réintégration conditionnée aux audits et contrôles complets | Conserver le client vulnérable en désactivant son audit |
 | D17 | 2026-12-09 | Réintégrer le client mobile (fin de D16) ; forcer `minimatch` 11 sous `@expo/fingerprint` par un `overrides` npm | Avis braces et node-forge retirés par GitHub ; minimatch 10 garde deux avis modérés corrigés en 11, empreinte Expo identique et contrôles mobiles verts | Exception OSV-Scanner datée en attendant un correctif d'Expo |
 | D18 | 2026-12-13 | Contrat du parcours étudiant web ([OpenAPI](conception/openapi-etudiant-web.yaml)) : 422 pour une saisie invalide, 401 sans session, erreurs `{detail, code}` | Web et backend avancent en parallèle ; statuts alignés sur le PDF et #93 | Statuts par défaut de DRF (400 et 403) |
+| D19 | 2026-12-14 | Brouillons d'offres sous `/api/v1/company/offers` ; champs et états dans [offres-brouillon.md](conception/offres-brouillon.md) | `GET /offers` reste au catalogue, dont le périmètre d'accès diffère | Une seule route `/offers` pour les deux périmètres |
 
 ## 10. Questions ouvertes
 
