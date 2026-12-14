@@ -1,10 +1,13 @@
 import './App.css'
 import { AuthLayout } from './components/layout/AuthLayout.tsx'
+import { CompanyRoute } from './components/layout/CompanyRoute.tsx'
 import { ProtectedRoute } from './components/layout/ProtectedRoute.tsx'
 import { AuthProvider } from './context/AuthContext.tsx'
+import { CompanyOffersPage } from './pages/CompanyOffersPage.tsx'
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
+import { OfferFormPage } from './pages/OfferFormPage.tsx'
 import { RegisterStudentPage } from './pages/RegisterStudentPage.tsx'
 import { StudentSpacePage } from './pages/StudentSpacePage.tsx'
 import { useAppRouter } from './router/useAppRouter.ts'
@@ -35,6 +38,24 @@ function AppRoutes() {
           <StudentSpacePage user={profile} onRefresh={refresh} onNavigate={navigate} />
         )}
       </ProtectedRoute>
+    )
+  }
+
+  if (pathname === '/espace-entreprise') {
+    return (
+      <CompanyRoute onNavigate={navigate}>
+        <CompanyOffersPage onNavigate={navigate} />
+      </CompanyRoute>
+    )
+  }
+
+  const offerMatch = /^\/espace-entreprise\/offres\/(nouvelle|[1-9]\d*)$/.exec(pathname)
+  if (offerMatch) {
+    const offerId = offerMatch[1] === 'nouvelle' ? null : Number(offerMatch[1])
+    return (
+      <CompanyRoute onNavigate={navigate}>
+        <OfferFormPage offerId={offerId} onNavigate={navigate} />
+      </CompanyRoute>
     )
   }
 
