@@ -24,8 +24,8 @@ export function getAppConfig(overrides?: Partial<AppConfig>): AppConfig {
       : undefined
 
   // Par défaut : API Django réelle (/api/v1 sur la même origine).
-  // Définir VITE_USE_MOCKS=true pour tester sans backend démarré.
-  const useMocksFromEnv = rawUseMocks === 'true'
+  // Le simulateur reste réservé au serveur Vite de développement.
+  const useMocksFromEnv = import.meta.env?.DEV === true && rawUseMocks === 'true'
 
   return {
     apiBaseUrl: overrides?.apiBaseUrl ?? normalizeBaseUrl(rawApiUrl),

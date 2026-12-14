@@ -30,8 +30,10 @@ function AppRoutes() {
 
   if (pathname === '/espace-etudiant') {
     return (
-      <ProtectedRoute requiredRole="etudiant" onNavigate={navigate}>
-        <StudentSpacePage onNavigate={navigate} />
+      <ProtectedRoute onNavigate={navigate}>
+        {(profile, refresh) => (
+          <StudentSpacePage user={profile} onRefresh={refresh} onNavigate={navigate} />
+        )}
       </ProtectedRoute>
     )
   }

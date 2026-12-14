@@ -16,3 +16,13 @@ class SchemaSession(OpenApiAuthenticationExtension):
             "in": "cookie",
             "name": settings.SESSION_COOKIE_NAME,
         }
+
+
+class SchemaSessionMobile(OpenApiAuthenticationExtension):
+    """Décrit le jeton d'accès exclusivement vérifié sur les routes mobiles."""
+
+    target_class = "apps.accounts.mobile.AuthentificationMobile"
+    name = "bearerMobile"
+
+    def get_security_definition(self, auto_schema):
+        return {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}

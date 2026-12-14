@@ -33,7 +33,7 @@ test('validation login : accepte un formulaire valide et rejette les champs manq
   assert.ok(invalidEmailErrors.email)
 })
 
-test('connexion & profil mock : authentifie l’étudiant, lit /me, puis déconnecte proprement', async () => {
+test('connexion & profil mock : restaure avec /me, vérifie le profil étudiant, puis déconnecte', async () => {
   const { service } = createMockService()
 
   assert.equal(await service.restoreSession(), null)
@@ -44,6 +44,7 @@ test('connexion & profil mock : authentifie l’étudiant, lit /me, puis déconn
 
   const restored = await service.restoreSession()
   assert.deepEqual(restored, user)
+  assert.deepEqual(await service.getStudentProfile(), user)
 
   await service.logout()
   assert.equal(await service.restoreSession(), null)
@@ -101,9 +102,9 @@ test('connexion refusée : compte désactivé (403 ACCOUNT_NOT_ACTIVE) et débit
   )
 })
 
-test('protection de route : refuse l’accès sans authentification ou avec un autre rôle', () => {
-  assert.deepEqual(evaluateRouteAccess('loading', null, 'etudiant'), { action: 'loading' })
-  assert.deepEqual(evaluateRouteAccess('unauthenticated', null, 'etudiant'), {
+test('protection de route : redirige sans session et exige une vérification serveur pour tout rôle', () => {
+  assert.deepEqual(evaluateRouteAccess('loading', null), { action: 'loading' })
+  assert.deepEqual(evaluateRouteAccess('unauthenticated', null), {
     action: 'redirect',
     to: '/connexion',
   })
@@ -115,8 +116,8 @@ test('protection de route : refuse l’accès sans authentification ou avec un a
     last_name: 'Tazi',
     role: 'responsable_entreprise',
   }
-  assert.deepEqual(evaluateRouteAccess('authenticated', companyUser, 'etudiant'), {
-    action: 'forbidden',
+  assert.deepEqual(evaluateRouteAccess('authenticated', companyUser), {
+    action: 'verify',
   })
 
   const studentUser: AuthenticatedUser = {
@@ -126,8 +127,8 @@ test('protection de route : refuse l’accès sans authentification ou avec un a
     last_name: 'El Amrani',
     role: 'etudiant',
   }
-  assert.deepEqual(evaluateRouteAccess('authenticated', studentUser, 'etudiant'), {
-    action: 'allow',
+  assert.deepEqual(evaluateRouteAccess('authenticated', studentUser), {
+    action: 'verify',
   })
 })
 
@@ -154,7 +155,7 @@ test('session expirée : getMe en 401 notifie les abonnés pour rediriger vers l
   assert.equal(expiredTriggered, true)
 })
 
-test('API réelle Session/CSRF : gère GET /auth/csrf, X-CSRFToken, /auth/login, /me et /auth/logout', async () => {
+test('client Session/CSRF : distingue la session générique et l’accès à l’espace étudiant', async () => {
   const calls: Array<{
     url: string
     method: string
@@ -220,6 +221,8 @@ test('API réelle Session/CSRF : gère GET /auth/csrf, X-CSRFToken, /auth/login,
   csrfCookie = 'csrftoken=csrf-after-login'
   const me = await service.getMe()
   assert.equal(me.id, 42)
+  const studentProfile = await service.getStudentProfile()
+  assert.deepEqual(studentProfile, me)
 
   await service.logout()
 
@@ -234,9 +237,38 @@ test('API réelle Session/CSRF : gère GET /auth/csrf, X-CSRFToken, /auth/login,
   assert.equal(calls[1]?.cache, 'no-store')
   assert.equal(calls[1]?.redirect, 'error')
   assert.equal(calls[2]?.url, 'http://localhost:5173/api/v1/me')
-  assert.equal(calls[3]?.url, 'http://localhost:5173/api/v1/auth/csrf')
-  assert.equal(calls[4]?.url, 'http://localhost:5173/api/v1/auth/logout')
-  assert.equal(calls[4]?.csrfHeader, 'csrf-after-login')
+  assert.equal(calls[3]?.url, 'http://localhost:5173/api/v1/student/me')
+  assert.equal(calls[3]?.method, 'GET')
+  assert.equal(calls[3]?.credentials, 'same-origin')
+  assert.equal(calls[3]?.cache, 'no-store')
+  assert.equal(calls[4]?.url, 'http://localhost:5173/api/v1/auth/csrf')
+  assert.equal(calls[5]?.url, 'http://localhost:5173/api/v1/auth/logout')
+  assert.equal(calls[5]?.csrfHeader, 'csrf-after-login')
+})
+
+test('accès étudiant : distingue le refus de rôle 403 de la session expirée 401', async () => {
+  let status = 403
+  const httpClient = createHttpClient('/api/v1', {
+    fetchImpl: async (input) => {
+      assert.equal(String(input), 'http://localhost:5173/api/v1/student/me')
+      const code = status === 403 ? 'ROLE_FORBIDDEN' : 'NOT_AUTHENTICATED'
+      return Response.json({ code }, { status })
+    },
+    origin: 'http://localhost:5173',
+  })
+  const service = createAuthService({
+    config: { apiBaseUrl: '/api/v1', useMocks: false },
+    httpClient,
+  })
+  let expired = 0
+  service.subscribeSessionExpired(() => { expired += 1 })
+
+  await assert.rejects(() => service.getStudentProfile(), { status: 403, code: 'ROLE_FORBIDDEN' })
+  assert.equal(expired, 0)
+
+  status = 401
+  await assert.rejects(() => service.getStudentProfile(), { status: 401, code: 'NOT_AUTHENTICATED' })
+  assert.equal(expired, 1)
 })
 
 test('sécurité client HTTP : refuse une requête POST sans cookie csrftoken et une URL cross-origin', async () => {

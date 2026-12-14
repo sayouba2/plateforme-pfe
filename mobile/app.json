@@ -37,8 +37,19 @@
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": false
+            "usesCleartextTraffic": false,
+            "networkInspector": false
+          },
+          "ios": {
+            "networkInspector": false
           }
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true,
+          "faceIDPermission": false
         }
       ]
     ]
