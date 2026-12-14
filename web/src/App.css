@@ -831,3 +831,53 @@ footer { border-top: 1px solid #dce2dc; padding: 26px 0; font-size: 12px; color:
   margin: 4px 0 0;
   white-space: pre-wrap;
 }
+
+.offres-liste-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #52665e;
+}
+
+.offre-actions-statut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #e9ecef;
+}
+
+.offre-transition-aide {
+  margin: 0;
+  font-size: 13px;
+  color: #52665e;
+}
+
+.bouton-fermer-offre {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid #b02a37;
+  background: #b02a37;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bouton-fermer-offre:hover:not(:disabled) {
+  background: #842029;
+  border-color: #842029;
+}
+
+.bouton-fermer-offre:disabled {
+  background: #e9ecef;
+  border-color: #ced4da;
+  color: #6c757d;
+  cursor: not-allowed;
+}

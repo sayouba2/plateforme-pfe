@@ -9,6 +9,7 @@ export function OfferContent({ offer }: { readonly offer: Offer }) {
   const rows: ReadonlyArray<readonly [string, string]> = [
     ['Entreprise', offer.company_name],
     ['État', OFFER_STATUS_LABELS[offer.status]],
+    ...(offer.published_at ? ([['Publiée le', offer.published_at]] as const) : []),
     ['Lieu', offer.location],
     ['Début du stage', offer.start_date],
     ['Date limite de candidature', offer.application_deadline],

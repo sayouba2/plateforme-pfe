@@ -21,9 +21,9 @@ généré par drf-spectacular (`/api/schema/`).
 
 ## États
 
-`DRAFT` → `PUBLISHED` → `CLOSED`. Ce ticket ne livre que le brouillon. Les transitions sont des
-actions dédiées (#131) : aucune écriture générique ne modifie `status`. Seul un brouillon est
-modifiable. La publication doit verrouiller la ligne (`select_for_update`) comme la modification.
+`DRAFT` → `PUBLISHED` → `CLOSED`. Les transitions passent exclusivement par les actions dédiées
+`publish` et `close` (#131) : aucune écriture générique ne modifie `status`. Seul un brouillon est
+modifiable ; les transitions et modifications verrouillent la ligne (`select_for_update`).
 
 ## Routes (`/api/v1`)
 
@@ -35,6 +35,8 @@ Réservées au responsable actif d'une entreprise validée (règle R3), session 
 | `POST /company/offers` | créer un brouillon | 201 |
 | `GET /company/offers/{id}` | consulter | 200 |
 | `PATCH`, `PUT /company/offers/{id}` | modifier un brouillon | 200 |
+| `POST /company/offers/{id}/publish` | publier un brouillon (`DRAFT → PUBLISHED`, corps vide `{}`) | 200 |
+| `POST /company/offers/{id}/close` | fermer une offre publiée (`PUBLISHED → CLOSED`, corps vide `{}`) | 200 |
 
 Erreurs `{detail, code}` : 401 `NOT_AUTHENTICATED`, 403 `ROLE_FORBIDDEN` ou `CSRF_FAILED`,
 404 `NOT_FOUND` (inexistante ou d'une autre entreprise), 405, 409 `INVALID_STATE`,
@@ -65,11 +67,16 @@ Puis se connecter sur le web avec `responsable.demo@example.com`.
 | AS-ENT01 (#137) | lire ou modifier l'offre d'une autre entreprise | requêtes filtrées par entreprise, 404 | `test_offres_brouillon.py` |
 | AS-ENT02 (#138) | imposer l'entreprise ou l'état | serializer strict, 422 ; 409 hors brouillon | `test_offres_brouillon.py` |
 | AS-ENT03 (#139) | XSS stocké | longueurs bornées, JSON + `nosniff`, rendu React échappé | `test_offres_brouillon.py`, `web/tests/offers.test.ts` |
+| AS-ENT04 (#140) | publier/fermer sans validation R3, rôle non autorisé ou offre tierce | `EstResponsableEntrepriseValidee` (403), périmètre entreprise (404), CSRF (403) | `test_offres_publication.py` |
+| AS-ENT05 (#141) | transition interdite, champs forgés ou concurrence | `409 INVALID_STATE`, `422` strict, `select_for_update` PostgreSQL, `CheckConstraint` | `test_offres_publication.py`, `web/tests/offers.test.ts` |
 
-## Preuve de démonstration
+## Preuves de démonstration
 
-Parcours joué le 14 décembre 2026 dans Chromium sur PostgreSQL et Redis, données fictives :
-connexion, création, rechargement, modification, rechargement. Aucune boîte de dialogue ni erreur
-JavaScript ; la balise `<script>` saisie reste affichée en texte.
+- **Brouillon (#130)** — parcours joué le 14 décembre 2026 dans Chromium sur PostgreSQL et Redis,
+  données fictives : connexion, création, rechargement, modification, rechargement. Aucune boîte de
+  dialogue ni erreur JavaScript ; la balise `<script>` saisie reste affichée en texte.
 
 ![Brouillon retrouvé après rechargement](../preuves/05-offres-brouillon/brouillon-apres-rechargement.png)
+
+- **Publication et fermeture (#131)** — rapport complet et 3 captures Chrome (`DRAFT → PUBLISHED → CLOSED`) :
+  [rapport-publication-fermeture.md](../preuves/05-offres-brouillon/rapport-publication-fermeture.md).
