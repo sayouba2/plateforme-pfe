@@ -14,9 +14,15 @@ from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from rest_framework.exceptions import NotFound
 
-from .exceptions import ConfirmationInvalide
-from .models import Role
+from .exceptions import (
+    ConfirmationInvalide,
+    EmailNonVerifie,
+    EntrepriseDejaValidee,
+    EntrepriseNonEligible,
+)
+from .models import Entreprise, Role
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -146,15 +152,79 @@ def confirmer_adresse(jeton: str) -> None:
         ):
             raise ConfirmationInvalide
 
-        utilisateur.is_active = True
+        # R3 : un responsable entreprise reste inactif après confirmation e-mail
+        # jusqu'à la validation administrative dédiée (F40, #45).
+        if utilisateur.role != Role.RESPONSABLE_ENTREPRISE:
+            utilisateur.is_active = True
         utilisateur.en_attente_confirmation = False
+        utilisateur.email_verifie_le = maintenant
         utilisateur.confirmation_token_hash = ""
         utilisateur.confirmation_token_expire_le = None
         utilisateur.save(
             update_fields=[
                 "is_active",
                 "en_attente_confirmation",
+                "email_verifie_le",
                 "confirmation_token_hash",
                 "confirmation_token_expire_le",
             ]
         )
+
+
+def valider_compte_entreprise(*, compte_id: int, administrateur):
+    """Valide atomiquement un compte entreprise et son entreprise (F40, R3, R9, AS-ADM05).
+
+    Le verrouillage ``select_for_update()`` garantit qu'une seule validation
+    concurrente aboutit ; les succès comme les refus sont journalisés.
+    """
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    refus: tuple[str, type[Exception]] | None = None
+    cible_validee = None
+
+    with transaction.atomic():
+        # Ne pas combiner select_for_update() avec un LEFT OUTER JOIN nullable
+        # (refusé par PostgreSQL) : l'entreprise est verrouillée explicitement ensuite.
+        cible = User.objects.select_for_update().filter(pk=compte_id).first()
+        if cible is None:
+            refus = ("compte_introuvable", NotFound)
+        elif cible.role != Role.RESPONSABLE_ENTREPRISE or cible.entreprise_id is None:
+            refus = ("role_ou_entreprise_invalide", EntrepriseNonEligible)
+        else:
+            entreprise = Entreprise.objects.select_for_update().get(pk=cible.entreprise_id)
+            if cible.en_attente_confirmation or cible.email_verifie_le is None:
+                refus = ("email_non_verifie", EmailNonVerifie)
+            elif cible.is_active or entreprise.validee_le is not None:
+                refus = ("deja_valide", EntrepriseDejaValidee)
+            else:
+                maintenant = timezone.now()
+                cible.is_active = True
+                cible.save(update_fields=["is_active"])
+                entreprise.validee_le = maintenant
+                entreprise.validee_par = administrateur
+                entreprise.save(update_fields=["validee_le", "validee_par"])
+                enregistrer_evenement(
+                    action=ActionAudit.VALIDATION_ENTREPRISE,
+                    resultat=ResultatAudit.SUCCES,
+                    acteur=administrateur,
+                    cible_type="compte_entreprise",
+                    cible_id=cible.pk,
+                    details={"entreprise_id": entreprise.pk},
+                )
+                cible.entreprise = entreprise
+                cible_validee = cible
+
+    if refus is not None:
+        motif, classe_erreur = refus
+        enregistrer_evenement(
+            action=ActionAudit.VALIDATION_ENTREPRISE,
+            resultat=ResultatAudit.REFUS,
+            acteur=administrateur,
+            cible_type="compte_entreprise",
+            cible_id=compte_id,
+            details={"motif": motif},
+        )
+        raise classe_erreur
+
+    return cible_validee

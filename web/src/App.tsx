@@ -2,6 +2,7 @@ import './App.css'
 import { AuthLayout } from './components/layout/AuthLayout.tsx'
 import { ProtectedRoute } from './components/layout/ProtectedRoute.tsx'
 import { AuthProvider } from './context/AuthContext.tsx'
+import { AdminSpacePage } from './pages/AdminSpacePage.tsx'
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
@@ -36,6 +37,10 @@ function AppRoutes() {
         )}
       </ProtectedRoute>
     )
+  }
+
+  if (pathname === '/administration') {
+    return <AdminSpacePage onNavigate={navigate} />
   }
 
   return (

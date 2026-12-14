@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .exceptions import CompteInactif, IdentifiantsInvalides
+from .models import Role
 from .permissions import EstCompteActif, EstEtudiant
 from .serializers import (
     ConfirmationSerializer,
@@ -44,7 +45,7 @@ _HACHAGE_FACTICE = make_password(secrets.token_urlsafe(32))
 
 def identifier_utilisateur(email: str, mot_de_passe: str):
     """Identifie un compte actif avec les mêmes refus sur le web et le mobile."""
-    utilisateur = User.objects.filter(email__iexact=email).first()
+    utilisateur = User.objects.select_related("entreprise").filter(email__iexact=email).first()
     if utilisateur is None:
         check_password(mot_de_passe, _HACHAGE_FACTICE)
         logger.warning("Connexion échouée.")
@@ -57,6 +58,15 @@ def identifier_utilisateur(email: str, mot_de_passe: str):
     if not utilisateur.is_active:
         # Le mot de passe est correct : le compte existe, mais il n'est pas actif.
         logger.warning("Connexion refusée : compte inactif.")
+        raise CompteInactif
+
+    if (
+        utilisateur.role == Role.RESPONSABLE_ENTREPRISE
+        and utilisateur.entreprise is not None
+        and not utilisateur.entreprise.est_validee
+    ):
+        # Défense en profondeur (R3 / AS-ADM05) : aucune session pour une entreprise non validée.
+        logger.warning("Connexion refusée : entreprise non validée.")
         raise CompteInactif
     return utilisateur
 

@@ -37,6 +37,16 @@ class EstResponsableEntreprise(PermissionDeRole):
     role = Role.RESPONSABLE_ENTREPRISE
 
 
+class EstResponsableEntrepriseValidee(EstResponsableEntreprise):
+    """Vérifie en plus que l'entreprise rattachée est validée par l'administrateur (R3)."""
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            return False
+        entreprise = getattr(request.user, "entreprise", None)
+        return bool(entreprise is not None and entreprise.est_validee)
+
+
 class EstTuteurEntreprise(PermissionDeRole):
     role = Role.TUTEUR_ENTREPRISE
 

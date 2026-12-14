@@ -9,6 +9,7 @@ export interface AuthContextValue {
   login(email: string, password: string): Promise<AuthenticatedUser>
   logout(): Promise<void>
   getStudentProfile(signal?: AbortSignal): Promise<AuthenticatedUser>
+  markSessionExpired(): void
   clearSessionExpiredNotice(): void
 }
 

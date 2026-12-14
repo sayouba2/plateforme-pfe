@@ -33,6 +33,10 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
   'ROLE_FORBIDDEN',
   'CSRF_FAILED',
   'UNSUPPORTED_MEDIA_TYPE',
+  'NOT_ACCEPTABLE',
+  'COMPANY_VALIDATION_NOT_ELIGIBLE',
+  'EMAIL_NOT_VERIFIED',
+  'ALREADY_VALIDATED',
   'THROTTLED',
   'NETWORK_ERROR',
   'UNKNOWN_ERROR',
@@ -118,6 +122,15 @@ function extractErrorMessage(
   }
   if (code === 'ROLE_FORBIDDEN') {
     return 'Action non autorisée pour ce compte.'
+  }
+  if (code === 'EMAIL_NOT_VERIFIED') {
+    return 'L’adresse e-mail de ce compte doit être confirmée avant validation.'
+  }
+  if (code === 'ALREADY_VALIDATED') {
+    return 'Ce compte entreprise est déjà validé.'
+  }
+  if (code === 'COMPANY_VALIDATION_NOT_ELIGIBLE') {
+    return 'Ce compte n’est pas éligible à la validation administrative d’entreprise.'
   }
   if (body && typeof body.detail === 'string' && body.detail.trim()) {
     return body.detail

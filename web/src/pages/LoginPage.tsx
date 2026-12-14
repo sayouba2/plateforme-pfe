@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { resolveHomePathForRole } from '../auth/routeGuard.ts'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { FormField } from '../components/ui/FormField.tsx'
@@ -33,7 +34,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
   useEffect(() => {
     if (status === 'authenticated' && user) {
-      onNavigate('/espace-etudiant', { replace: true })
+      onNavigate(resolveHomePathForRole(user.role), { replace: true })
     }
   }, [status, user, onNavigate])
 
@@ -74,8 +75,8 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
     setIsLoading(true)
 
     try {
-      await login(values.email, values.password)
-      onNavigate('/espace-etudiant', { replace: true })
+      const authenticatedUser = await login(values.email, values.password)
+      onNavigate(resolveHomePathForRole(authenticatedUser.role), { replace: true })
     } catch (error) {
       if (error instanceof ApiClientError) {
         setSubmitError(error.message)

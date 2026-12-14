@@ -15,6 +15,41 @@ class Role(models.TextChoices):
     ADMINISTRATEUR = "administrateur", "Administrateur"
 
 
+class Entreprise(models.Model):
+    """Entreprise partenaire, soumise à validation administrative (règle R3, F40)."""
+
+    nom = models.CharField(max_length=150)
+    secteur = models.CharField(max_length=150, blank=True, default="")
+    ville = models.CharField(max_length=100, blank=True, default="")
+    validee_le = models.DateTimeField(null=True, blank=True, db_index=True)
+    validee_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="entreprises_validees",
+    )
+    creee_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    (models.Q(validee_le__isnull=True) & models.Q(validee_par__isnull=True))
+                    | (models.Q(validee_le__isnull=False) & models.Q(validee_par__isnull=False))
+                ),
+                name="accounts_entreprise_validation_coherente",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nom
+
+    @property
+    def est_validee(self) -> bool:
+        return self.validee_le is not None
+
+
 class UserManager(DjangoUserManager):
     def create_superuser(self, username, email=None, password=None, **extra_fields):
         extra_fields.setdefault("role", Role.ADMINISTRATEUR)
@@ -27,11 +62,19 @@ class User(AbstractUser):
     """Un compte porte un rôle métier ; les droits Django restent distincts."""
 
     role = models.CharField(max_length=32, choices=Role.choices, default=Role.ETUDIANT)
+    entreprise = models.ForeignKey(
+        Entreprise,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="membres",
+    )
 
     # Inscription en deux temps (F01) : le compte reste inactif tant que l'adresse
     # n'est pas confirmée. ``en_attente_confirmation`` distingue ce cas d'un compte
     # désactivé par un administrateur, qui ne doit jamais être réactivé par un lien.
     en_attente_confirmation = models.BooleanField(default=False)
+    email_verifie_le = models.DateTimeField(null=True, blank=True)
     confirmation_token_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     confirmation_token_expire_le = models.DateTimeField(null=True, blank=True)
 
@@ -50,6 +93,11 @@ class User(AbstractUser):
             models.CheckConstraint(
                 condition=models.Q(is_superuser=False) | models.Q(is_staff=True),
                 name="accounts_user_superuser_staff",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(entreprise__isnull=True)
+                | models.Q(role__in=[Role.RESPONSABLE_ENTREPRISE, Role.TUTEUR_ENTREPRISE]),
+                name="accounts_user_entreprise_role",
             ),
             # L'adresse sert d'identifiant de connexion : pas de doublon, même en
             # changeant la casse. Les comptes sans adresse (techniques) restent permis.

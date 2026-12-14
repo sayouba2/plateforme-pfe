@@ -1,0 +1,78 @@
+import { getAppConfig, type AppConfig } from '../config/env.ts'
+import type {
+  AuditEvent,
+  AuditLogFilters,
+  PaginatedResponse,
+  PendingCompanyAccount,
+} from '../types/admin.ts'
+import { createHttpClient, type HttpClient } from './httpClient.ts'
+
+export interface AdminService {
+  listPendingCompanyAccounts(
+    page?: number,
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<PendingCompanyAccount>>
+  validateCompanyAccount(accountId: number): Promise<PendingCompanyAccount>
+  listAuditLogs(
+    filters?: AuditLogFilters,
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<AuditEvent>>
+}
+
+export interface AdminServiceDeps {
+  readonly config?: AppConfig
+  readonly httpClient?: HttpClient
+}
+
+function buildQuery(params: Record<string, string | number | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && String(value).trim() !== '') {
+      search.set(key, String(value).trim())
+    }
+  }
+  const encoded = search.toString()
+  return encoded ? `?${encoded}` : ''
+}
+
+export function createAdminService(deps: AdminServiceDeps = {}): AdminService {
+  const config = deps.config ?? getAppConfig()
+  const httpClient = deps.httpClient ?? createHttpClient(config.apiBaseUrl)
+
+  return {
+    listPendingCompanyAccounts(page = 1, signal?: AbortSignal) {
+      const query = buildQuery({ page })
+      return httpClient.request<PaginatedResponse<PendingCompanyAccount>>({
+        method: 'GET',
+        path: `/admin/company-accounts/pending${query}`,
+        ...(signal ? { signal } : {}),
+      })
+    },
+
+    validateCompanyAccount(accountId: number) {
+      return httpClient.request<PendingCompanyAccount>({
+        method: 'POST',
+        path: `/admin/company-accounts/${accountId}/validate`,
+        body: { confirmation: true },
+      })
+    },
+
+    listAuditLogs(filters: AuditLogFilters = {}, signal?: AbortSignal) {
+      const query = buildQuery({
+        action: filters.action,
+        resultat: filters.resultat,
+        acteur_id: filters.acteur_id,
+        date_debut: filters.date_debut,
+        date_fin: filters.date_fin,
+        page: filters.page ?? 1,
+      })
+      return httpClient.request<PaginatedResponse<AuditEvent>>({
+        method: 'GET',
+        path: `/admin/audit-logs${query}`,
+        ...(signal ? { signal } : {}),
+      })
+    },
+  }
+}
+
+export const adminService: AdminService = createAdminService()
