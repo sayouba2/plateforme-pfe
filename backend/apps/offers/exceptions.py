@@ -7,3 +7,11 @@ class OffreNonModifiable(exceptions.APIException):
     status_code = 409
     default_detail = "Seul un brouillon peut être modifié."
     default_code = "INVALID_STATE"
+
+
+class TransitionInvalide(exceptions.APIException):
+    """La transition demandée est impossible depuis l'état actuel de l'offre."""
+
+    status_code = 409
+    default_detail = "Cette transition n'est pas autorisée depuis l'état actuel."
+    default_code = "INVALID_STATE"
