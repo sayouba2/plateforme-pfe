@@ -21,7 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .exceptions import CompteInactif, IdentifiantsInvalides
-from .permissions import EstCompteActif
+from .permissions import EstCompteActif, EstEtudiant
 from .serializers import (
     ConfirmationSerializer,
     ConnexionSerializer,
@@ -36,10 +36,29 @@ from .services import (
 from .throttles import LimiteConfirmation, LimiteConnexion, LimiteInscription
 
 User = get_user_model()
-logger = logging.getLogger("django.security")
+logger = logging.getLogger("pfe.audit.authentication")
 
 # Empreinte factice : une adresse inconnue coûte le même temps qu'un mot de passe erroné.
 _HACHAGE_FACTICE = make_password(secrets.token_urlsafe(32))
+
+
+def identifier_utilisateur(email: str, mot_de_passe: str):
+    """Identifie un compte actif avec les mêmes refus sur le web et le mobile."""
+    utilisateur = User.objects.filter(email__iexact=email).first()
+    if utilisateur is None:
+        check_password(mot_de_passe, _HACHAGE_FACTICE)
+        logger.warning("Connexion échouée.")
+        raise IdentifiantsInvalides
+
+    if not utilisateur.check_password(mot_de_passe):
+        logger.warning("Connexion échouée.")
+        raise IdentifiantsInvalides
+
+    if not utilisateur.is_active:
+        # Le mot de passe est correct : le compte existe, mais il n'est pas actif.
+        logger.warning("Connexion refusée : compte inactif.")
+        raise CompteInactif
+    return utilisateur
 
 
 class VuePublique(APIView):
@@ -113,21 +132,7 @@ class ConnexionView(VuePublique):
         email = serializer.validated_data["email"]
         mot_de_passe = serializer.validated_data["password"]
 
-        utilisateur = User.objects.filter(email__iexact=email).first()
-        if utilisateur is None:
-            check_password(mot_de_passe, _HACHAGE_FACTICE)
-            logger.warning("Connexion échouée.")
-            raise IdentifiantsInvalides
-
-        if not utilisateur.check_password(mot_de_passe):
-            logger.warning("Connexion échouée.")
-            raise IdentifiantsInvalides
-
-        if not utilisateur.is_active:
-            # Le mot de passe est correct : le compte existe, mais il n'est pas actif.
-            logger.warning("Connexion refusée : compte inactif.")
-            raise CompteInactif
-
+        utilisateur = identifier_utilisateur(email, mot_de_passe)
         login(
             request,
             utilisateur,
@@ -147,6 +152,10 @@ class MonCompteView(APIView):
         return reponse
 
 
+class MonCompteEtudiantView(MonCompteView):
+    permission_classes = [IsAuthenticated, EstEtudiant]
+
+
 class DeconnexionView(APIView):
     permission_classes = [IsAuthenticated, EstCompteActif]
 
@@ -156,5 +165,7 @@ class DeconnexionView(APIView):
         responses={204: None},
     )
     def post(self, request):
+        utilisateur_id = request.user.pk
         logout(request)
+        logger.info("Déconnexion web (utilisateur %s).", utilisateur_id)
         return Response(status=status.HTTP_204_NO_CONTENT)

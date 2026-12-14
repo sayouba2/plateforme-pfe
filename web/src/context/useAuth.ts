@@ -8,7 +8,7 @@ export interface AuthContextValue {
   readonly sessionExpiredNotice: boolean
   login(email: string, password: string): Promise<AuthenticatedUser>
   logout(): Promise<void>
-  refreshUser(): Promise<AuthenticatedUser>
+  getStudentProfile(signal?: AbortSignal): Promise<AuthenticatedUser>
   clearSessionExpiredNotice(): void
 }
 

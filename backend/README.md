@@ -58,6 +58,7 @@ Session Django par cookie `HttpOnly` ; le web n'utilise ni JWT ni `localStorage`
 | `POST` | `/api/v1/auth/register/student/confirm` | Active le compte avec le jeton reçu par e-mail |
 | `POST` | `/api/v1/auth/login` | Ouvre la session |
 | `GET` | `/api/v1/me` | Compte de la session courante |
+| `GET` | `/api/v1/student/me` | Profil de la session courante réservé à un étudiant actif |
 | `POST` | `/api/v1/auth/logout` | Détruit la session |
 
 - Les `POST` exigent l'en-tête `X-CSRFToken`, y compris l'inscription et la connexion.
@@ -95,6 +96,23 @@ Configurez `PUBLIC_WEB_URL` avec l’origine HTTPS du web et
 avec `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USE_TLS` ou
 `DJANGO_EMAIL_USE_SSL`, et les identifiants fournis par le déploiement. Configurez l’expéditeur avec
 `DJANGO_DEFAULT_FROM_EMAIL`. Le backend mémoire par défaut ne livre aucun e-mail à l’extérieur.
+
+## Authentification étudiante mobile (F02)
+
+Le mobile envoie ses requêtes en HTTPS et utilise les jetons JWT de la décision D10. L’API vérifie
+le rôle et l’état du compte côté serveur. Le web continue à utiliser la session Django et le CSRF.
+
+| Méthode | Route | Comportement |
+| --- | --- | --- |
+| `POST` | `/api/v1/auth/mobile/login` | Reçoit `email` et `password`, puis renvoie une paire `access` et `refresh` |
+| `GET` | `/api/v1/auth/mobile/me` | Renvoie le profil étudiant pour un en-tête `Authorization: Bearer …` valide |
+| `POST` | `/api/v1/auth/mobile/refresh` | Reçoit `refresh`, l’invalide et renvoie une nouvelle paire |
+| `POST` | `/api/v1/auth/mobile/logout` | Reçoit `refresh` et révoque la session mobile côté serveur |
+
+Le jeton d’accès expire après 15 minutes. Le rafraîchissement tourne à chaque utilisation.
+L’API vérifie que la session mobile est toujours active, y compris après la déconnexion. Un compte
+inactif avec les bons identifiants conserve la réponse `403 ACCOUNT_NOT_ACTIVE`. La connexion et
+la déconnexion sont journalisées avec une référence interne au compte.
 
 ## Commandes utiles
 

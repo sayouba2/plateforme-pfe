@@ -1,22 +1,18 @@
 import { useState } from 'react'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { useAuth } from '../context/useAuth.ts'
-import { ApiClientError } from '../types/auth.ts'
+import { ApiClientError, type AuthenticatedUser } from '../types/auth.ts'
 
 interface StudentSpacePageProps {
+  readonly user: AuthenticatedUser
+  readonly onRefresh: () => void
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
 }
 
-export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
-  const { user, logout, refreshUser } = useAuth()
+export function StudentSpacePage({ user, onRefresh, onNavigate }: StudentSpacePageProps) {
+  const { logout } = useAuth()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-
-  if (!user) {
-    return null
-  }
 
   const fullName = `${user.first_name} ${user.last_name}`.trim()
 
@@ -37,27 +33,6 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
       }
     } finally {
       setIsLoggingOut(false)
-    }
-  }
-
-  async function handleVerifySession() {
-    if (isRefreshing) {
-      return
-    }
-    setIsRefreshing(true)
-    setErrorMessage(null)
-    setStatusMessage(null)
-    try {
-      await refreshUser()
-      setStatusMessage('Profil actualisé depuis GET /api/v1/me.')
-    } catch (error) {
-      if (error instanceof ApiClientError && error.status === 401) {
-        onNavigate('/connexion', { replace: true })
-      } else {
-        setErrorMessage('Impossible de vérifier la session pour le moment.')
-      }
-    } finally {
-      setIsRefreshing(false)
     }
   }
 
@@ -84,12 +59,10 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
             Bienvenue, {fullName}.
           </h1>
           <p className="espace-sous-titre">
-            Votre session Django est active. Cet espace vérifie votre authentification via
-            GET /api/v1/me.
+            Retrouvez les informations de votre compte étudiant.
           </p>
 
           {errorMessage ? <AlertBanner variant="error" message={errorMessage} /> : null}
-          {statusMessage ? <AlertBanner variant="success" message={statusMessage} /> : null}
 
           <dl className="profil-grille">
             <div className="profil-item">
@@ -114,10 +87,10 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
             <button
               type="button"
               className="bouton-secondaire-espace"
-              onClick={handleVerifySession}
-              disabled={isRefreshing || isLoggingOut}
+              onClick={onRefresh}
+              disabled={isLoggingOut}
             >
-              {isRefreshing ? 'Vérification…' : 'Actualiser le profil (/me)'}
+              Actualiser le profil
             </button>
             <button
               type="button"

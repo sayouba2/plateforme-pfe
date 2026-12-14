@@ -307,6 +307,28 @@ paths:
         '401': {$ref: '#/components/responses/NotAuthenticated'}
         '429': {$ref: '#/components/responses/Throttled'}
 
+  /student/me:
+    get:
+      tags: [Session]
+      operationId: lireProfilEtudiantConnecte
+      summary: Profil associé à l’espace étudiant
+      security: [{sessionCookie: []}]
+      x-authz: {roles: [ETU], ownership: compte de la session}
+      responses:
+        '200':
+          description: Profil de l’étudiant connecté.
+          headers:
+            Cache-Control:
+              schema: {type: string}
+              example: no-store
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Me'}
+              example: *moi
+        '401': {$ref: '#/components/responses/NotAuthenticated'}
+        '403': {$ref: '#/components/responses/RoleForbidden'}
+        '429': {$ref: '#/components/responses/Throttled'}
+
   /auth/logout:
     post:
       tags: [Session]

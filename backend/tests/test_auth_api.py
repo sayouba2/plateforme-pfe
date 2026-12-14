@@ -4,12 +4,14 @@ Ils couvrent aussi les refus de sécurité de la sous-tâche de Samia (compte
 désactivé, anti-énumération, CSRF, champs forgés, limite de débit).
 """
 
+import logging
 import re
 import secrets
 from datetime import timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.sessions.models import Session
 from django.core import mail
 from django.test import Client
 from django.utils import timezone
@@ -318,6 +320,53 @@ def test_me_refuse_un_anonyme_en_401(client):
 
 
 @pytest.mark.django_db
+def test_profil_etudiant_refuse_un_anonyme(client):
+    reponse = client.get(f"{API}/student/me")
+
+    assert reponse.status_code == 401
+    assert reponse.json()["code"] == "NOT_AUTHENTICATED"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", Role.values)
+def test_profil_etudiant_verifie_le_role_cote_serveur(client, role):
+    utilisateur, mot_de_passe = _creer_etudiant()
+    utilisateur.role = role
+    utilisateur.save(update_fields=["role"])
+    assert _connexion(client, utilisateur.email, mot_de_passe).status_code == 200
+    assert client.get(f"{API}/me").status_code == 200
+
+    reponse = client.get(f"{API}/student/me")
+
+    if role == Role.ETUDIANT:
+        assert reponse.status_code == 200
+        assert reponse.json()["id"] == utilisateur.pk
+        assert reponse["Cache-Control"] == "no-store"
+    else:
+        assert reponse.status_code == 403
+        assert reponse.json() == {
+            "detail": "Action non autorisée.",
+            "code": "ROLE_FORBIDDEN",
+        }
+
+
+@pytest.mark.django_db
+def test_session_etudiante_expiree_exige_une_nouvelle_connexion(client):
+    utilisateur, mot_de_passe = _creer_etudiant()
+    assert _connexion(client, utilisateur.email, mot_de_passe).status_code == 200
+    assert client.get(f"{API}/student/me").status_code == 200
+
+    expiration = timezone.now() - timedelta(seconds=1)
+    assert Session.objects.update(expire_date=expiration) == 1
+
+    reponse = client.get(f"{API}/student/me")
+    assert reponse.status_code == 401
+    assert reponse.json()["code"] == "NOT_AUTHENTICATED"
+    assert _connexion(client, utilisateur.email, mot_de_passe).status_code == 200
+    assert client.get(f"{API}/student/me").status_code == 200
+
+
+@pytest.mark.django_db
 def test_desactivation_revoque_immediatement_lacces(client):
     utilisateur, mot_de_passe = _creer_etudiant()
     assert _connexion(client, utilisateur.email, mot_de_passe).status_code == 200
@@ -330,11 +379,14 @@ def test_desactivation_revoque_immediatement_lacces(client):
 
 
 @pytest.mark.django_db
-def test_deconnexion_detruit_la_session_et_double_logout_reste_une_erreur(client):
+def test_deconnexion_detruit_et_journalise_la_session(client, caplog):
     utilisateur, mot_de_passe = _creer_etudiant()
     assert _connexion(client, utilisateur.email, mot_de_passe).status_code == 200
 
-    assert client.post(f"{API}/auth/logout").status_code == 204
+    assert logging.getLogger("pfe.audit.authentication").isEnabledFor(logging.INFO)
+    with caplog.at_level(logging.INFO):
+        assert client.post(f"{API}/auth/logout").status_code == 204
+    assert f"Déconnexion web (utilisateur {utilisateur.pk})." in caplog.messages
     assert client.get(f"{API}/me").status_code == 401
 
     second = client.post(f"{API}/auth/logout")

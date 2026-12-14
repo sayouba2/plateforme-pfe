@@ -1,3 +1,6 @@
+from uuid import uuid4
+
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.models import UserManager as DjangoUserManager
 from django.db import models
@@ -61,3 +64,16 @@ class User(AbstractUser):
         if self.email:
             self.email = self.email.strip().lower()
         super().save(*args, **kwargs)
+
+
+class SessionMobile(models.Model):
+    """État de révocation par appareil, sans stocker les jetons signés."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    utilisateur = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    jti_rafraichissement = models.CharField(max_length=32)
+    expire_le = models.DateTimeField(db_index=True)
+    revoquee_le = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Session mobile de l'utilisateur {self.utilisateur_id}"
