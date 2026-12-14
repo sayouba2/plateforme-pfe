@@ -15,11 +15,16 @@ Scénarios couverts :
 """
 
 import secrets
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from threading import Barrier
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, connection, connections, transaction
 from django.test import Client
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from apps.accounts.models import Entreprise, Role
 from apps.offers.models import Offre, StatutOffre
@@ -360,3 +365,173 @@ def test_methodes_non_autorisees_sur_close(alice, offre_publiee):
     for methode in ("get", "put", "patch", "delete"):
         reponse = getattr(client, methode)(url, content_type="application/json")
         assert reponse.status_code == 405
+
+
+# ===========================================================================
+# 7. Compléments AS-ENT04 (#140) et AS-ENT05 (#141)
+# ===========================================================================
+
+
+def test_as_ent04_responsable_entreprise_non_validee_ne_peut_publier_ni_fermer_ses_offres(caplog):
+    """R3 : une entreprise non validée ne peut ni publier son brouillon ni fermer son offre."""
+    carl = _responsable("carl-r3", validee=False)
+    propre_brouillon = Offre.objects.create(
+        company=carl.entreprise,
+        title="Brouillon non validé",
+        description="Offre fictive d'une entreprise non validée.",
+        location="Marrakech",
+        start_date=date(2027, 2, 1),
+        application_deadline=date(2027, 1, 15),
+        status=StatutOffre.BROUILLON,
+    )
+    propre_publiee = Offre.objects.create(
+        company=carl.entreprise,
+        title="Offre publiée forcée",
+        description="Offre fictive d'une entreprise non validée.",
+        location="Marrakech",
+        start_date=date(2027, 2, 1),
+        application_deadline=date(2027, 1, 15),
+        status=StatutOffre.PUBLIEE,
+        published_at=timezone.now(),
+    )
+    client = _client(carl)
+
+    rep_pub = _publier(client, propre_brouillon.pk)
+    rep_close = _fermer(client, propre_publiee.pk)
+
+    assert rep_pub.status_code == 403
+    assert rep_pub.json()["code"] == "ROLE_FORBIDDEN"
+    assert rep_close.status_code == 403
+    assert rep_close.json()["code"] == "ROLE_FORBIDDEN"
+    propre_brouillon.refresh_from_db()
+    propre_publiee.refresh_from_db()
+    assert propre_brouillon.status == StatutOffre.BROUILLON
+    assert propre_publiee.status == StatutOffre.PUBLIEE
+    assert "Accès aux offres refusé" in caplog.text
+
+
+def test_as_ent04_responsable_sans_entreprise_refuse_et_compte_desactive_sur_close(
+    alice, offre_publiee, brouillon
+):
+    sans_entreprise = _client(_compte("dina-sans-ent"))
+    assert _publier(sans_entreprise, brouillon.pk).status_code == 403
+    assert _fermer(sans_entreprise, offre_publiee.pk).status_code == 403
+
+    client_alice = _client(alice)
+    User.objects.filter(pk=alice.pk).update(is_active=False)
+    assert _fermer(client_alice, offre_publiee.pk).status_code in (401, 403)
+    offre_publiee.refresh_from_db()
+    assert offre_publiee.status == StatutOffre.PUBLIEE
+
+
+@pytest.mark.parametrize(
+    "charge",
+    [
+        {"status": "CLOSED"},
+        {"published_at": "2026-01-01T00:00:00Z"},
+        {"company_id": 999},
+        {"champ_inconnu": "valeur"},
+    ],
+)
+def test_as_ent05_champs_forges_rejetes_en_422_sur_publish_et_close(
+    alice, brouillon, offre_publiee, charge
+):
+    client = _client(alice)
+    avant_brouillon = _etat(brouillon.pk)
+    avant_publiee = _etat(offre_publiee.pk)
+
+    rep_pub = client.post(f"{URL}/{brouillon.pk}/publish", charge, content_type="application/json")
+    rep_close = client.post(
+        f"{URL}/{offre_publiee.pk}/close", charge, content_type="application/json"
+    )
+
+    assert rep_pub.status_code == 422
+    assert rep_pub.json()["code"] == "VALIDATION_ERROR"
+    assert rep_close.status_code == 422
+    assert rep_close.json()["code"] == "VALIDATION_ERROR"
+    assert _etat(brouillon.pk) == avant_brouillon
+    assert _etat(offre_publiee.pk) == avant_publiee
+
+
+def test_as_ent05_contraintes_sql_statut_et_dates_invalides(alice, brouillon):
+    """AS-ENT05 : la contrainte SQL interdit tout statut inconnu et toute date incohérente."""
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Offre.objects.create(
+            company=alice.entreprise,
+            title="Statut invalide",
+            description="Description fictive d'une offre invalide.",
+            location="Marrakech",
+            start_date=date(2027, 2, 1),
+            application_deadline=date(2027, 1, 15),
+            status="STATUT_FORGE",
+        )
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Offre.objects.filter(pk=brouillon.pk).update(status="STATUT_FORGE")
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Offre.objects.create(
+            company=alice.entreprise,
+            title="Dates inversées",
+            description="Description fictive avec dates invalides.",
+            location="Marrakech",
+            start_date=date(2027, 1, 10),
+            application_deadline=date(2027, 2, 1),
+            status=StatutOffre.BROUILLON,
+        )
+
+
+@pytest.mark.integration
+@pytest.mark.django_db(transaction=True)
+def test_as_ent05_concurrence_postgresql_deux_publications_simultanees():
+    if connection.vendor != "postgresql":
+        pytest.skip("Le verrouillage select_for_update est vérifié sur PostgreSQL.")
+
+    alice = _responsable("alice-conc-pub")
+    brouillon = _creer_brouillon(_client(alice))
+    barriere = Barrier(2)
+
+    def _tenter():
+        api_client = APIClient()
+        api_client.force_authenticate(user=alice)
+        try:
+            barriere.wait(timeout=5)
+            return api_client.post(f"{URL}/{brouillon.pk}/publish", format="json").status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        demandes = [executor.submit(_tenter) for _ in range(2)]
+        assert sorted(demande.result(timeout=10) for demande in demandes) == [200, 409]
+
+    brouillon.refresh_from_db()
+    assert brouillon.status == StatutOffre.PUBLIEE
+    assert brouillon.published_at is not None
+
+
+@pytest.mark.integration
+@pytest.mark.django_db(transaction=True)
+def test_as_ent05_concurrence_postgresql_deux_fermetures_simultanees():
+    if connection.vendor != "postgresql":
+        pytest.skip("Le verrouillage select_for_update est vérifié sur PostgreSQL.")
+
+    alice = _responsable("alice-conc-close")
+    brouillon = _creer_brouillon(_client(alice))
+    assert _publier(_client(alice), brouillon.pk).status_code == 200
+    barriere = Barrier(2)
+
+    def _tenter():
+        api_client = APIClient()
+        api_client.force_authenticate(user=alice)
+        try:
+            barriere.wait(timeout=5)
+            return api_client.post(f"{URL}/{brouillon.pk}/close", format="json").status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        demandes = [executor.submit(_tenter) for _ in range(2)]
+        assert sorted(demande.result(timeout=10) for demande in demandes) == [200, 409]
+
+    brouillon.refresh_from_db()
+    assert brouillon.status == StatutOffre.FERMEE

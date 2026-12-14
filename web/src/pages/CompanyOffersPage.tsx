@@ -84,13 +84,22 @@ export function CompanyOffersPage({ onNavigate }: CompanyOffersPageProps) {
                 <ul className="offres-liste">
                   {page.results.map((offer) => {
                     const path = `/espace-entreprise/offres/${offer.id}`
+                    const badgeClass =
+                      offer.status === 'PUBLISHED'
+                        ? 'admin-statut--succes'
+                        : offer.status === 'CLOSED'
+                          ? 'admin-statut--refus'
+                          : 'admin-statut--attente'
                     return (
                       <li key={offer.id}>
                         <a className="lien-texte" href={path} onClick={follow(path)}>
                           {offer.title}
                         </a>
-                        <span>
-                          {offer.location} · {OFFER_STATUS_LABELS[offer.status]}
+                        <span className="offres-liste-meta">
+                          <span>{offer.location}</span>
+                          <span className={`admin-statut ${badgeClass}`}>
+                            {OFFER_STATUS_LABELS[offer.status]}
+                          </span>
                         </span>
                       </li>
                     )

@@ -15,13 +15,12 @@ from rest_framework.exceptions import NotFound
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from apps.accounts.permissions import EstResponsableEntrepriseValidee
 
 from .exceptions import OffreNonModifiable, TransitionInvalide
 from .models import Offre, StatutOffre
-from .serializers import OffreSerializer, SaisieOffreSerializer
+from .serializers import OffreSerializer, SaisieOffreSerializer, TransitionOffreSerializer
 
 logger = logging.getLogger("pfe.audit.offers")
 
@@ -105,21 +104,51 @@ class OffreEntrepriseView(generics.RetrieveAPIView, VueEspaceEntreprise):
         return Response(OffreSerializer(offre).data)
 
 
-class PublierOffreView(APIView):
+class VueTransitionOffre(VueEspaceEntreprise):
+    """Base des actions dédiées de transition d'état (#131, AS-ENT04, AS-ENT05)."""
+
+    def _executer_transition(
+        self,
+        request,
+        pk: int,
+        *,
+        statut_attendu: str,
+        nouveau_statut: str,
+        action_log: str,
+        resultat_log: str,
+        fixer_published_at: bool = False,
+    ):
+        validation = TransitionOffreSerializer(data=request.data)
+        validation.is_valid(raise_exception=True)
+
+        with transaction.atomic():
+            try:
+                offre = self.get_queryset().select_for_update(of=("self",)).get(pk=pk)
+            except Offre.DoesNotExist:
+                logger.warning(
+                    "%s offre %s refusée : introuvable ou hors périmètre (utilisateur %s).",
+                    action_log,
+                    pk,
+                    request.user.pk,
+                )
+                raise NotFound from None
+
+            if offre.status != statut_attendu:
+                raise TransitionInvalide
+
+            offre.status = nouveau_statut
+            champs = ["status", "updated_at"]
+            if fixer_published_at:
+                offre.published_at = timezone.now()
+                champs.append("published_at")
+            offre.save(update_fields=champs)
+
+        logger.info("Offre %s %s (utilisateur %s).", offre.pk, resultat_log, request.user.pk)
+        return Response(OffreSerializer(offre).data)
+
+
+class PublierOffreView(VueTransitionOffre):
     """POST /company/offers/{id}/publish — Transition DRAFT → PUBLISHED (#131)."""
-
-    permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
-    parser_classes = [JSONParser]
-
-    def get_queryset(self):
-        return Offre.objects.filter(company__responsable_id=self.request.user.pk).select_related(
-            "company"
-        )
-
-    def finalize_response(self, request, response, *args, **kwargs):
-        response = super().finalize_response(request, response, *args, **kwargs)
-        response["Cache-Control"] = "no-store"
-        return response
 
     @extend_schema(
         summary="Publier un brouillon d'offre (DRAFT → PUBLISHED)",
@@ -127,43 +156,19 @@ class PublierOffreView(APIView):
         responses={200: OffreSerializer},
     )
     def post(self, request, pk):
-        with transaction.atomic():
-            try:
-                offre = self.get_queryset().select_for_update(of=("self",)).get(pk=pk)
-            except Offre.DoesNotExist:
-                logger.warning(
-                    "Publication offre %s refusée : hors périmètre (utilisateur %s).",
-                    pk,
-                    request.user.pk,
-                )
-                raise NotFound from None
-
-            if offre.status != StatutOffre.BROUILLON:
-                raise TransitionInvalide
-
-            offre.status = StatutOffre.PUBLIEE
-            offre.published_at = timezone.now()
-            offre.save(update_fields=["status", "published_at", "updated_at"])
-
-        logger.info("Offre %s publiée (utilisateur %s).", offre.pk, request.user.pk)
-        return Response(OffreSerializer(offre).data)
-
-
-class FermerOffreView(APIView):
-    """POST /company/offers/{id}/close — Transition PUBLISHED → CLOSED (#131)."""
-
-    permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
-    parser_classes = [JSONParser]
-
-    def get_queryset(self):
-        return Offre.objects.filter(company__responsable_id=self.request.user.pk).select_related(
-            "company"
+        return self._executer_transition(
+            request,
+            pk,
+            statut_attendu=StatutOffre.BROUILLON,
+            nouveau_statut=StatutOffre.PUBLIEE,
+            action_log="Publication",
+            resultat_log="publiée",
+            fixer_published_at=True,
         )
 
-    def finalize_response(self, request, response, *args, **kwargs):
-        response = super().finalize_response(request, response, *args, **kwargs)
-        response["Cache-Control"] = "no-store"
-        return response
+
+class FermerOffreView(VueTransitionOffre):
+    """POST /company/offers/{id}/close — Transition PUBLISHED → CLOSED (#131)."""
 
     @extend_schema(
         summary="Fermer une offre publiée (PUBLISHED → CLOSED)",
@@ -171,22 +176,11 @@ class FermerOffreView(APIView):
         responses={200: OffreSerializer},
     )
     def post(self, request, pk):
-        with transaction.atomic():
-            try:
-                offre = self.get_queryset().select_for_update(of=("self",)).get(pk=pk)
-            except Offre.DoesNotExist:
-                logger.warning(
-                    "Fermeture offre %s refusée : introuvable ou hors périmètre (utilisateur %s).",
-                    pk,
-                    request.user.pk,
-                )
-                raise NotFound from None
-
-            if offre.status != StatutOffre.PUBLIEE:
-                raise TransitionInvalide
-
-            offre.status = StatutOffre.FERMEE
-            offre.save(update_fields=["status", "updated_at"])
-
-        logger.info("Offre %s fermée (utilisateur %s).", offre.pk, request.user.pk)
-        return Response(OffreSerializer(offre).data)
+        return self._executer_transition(
+            request,
+            pk,
+            statut_attendu=StatutOffre.PUBLIEE,
+            nouveau_statut=StatutOffre.FERMEE,
+            action_log="Fermeture",
+            resultat_log="fermée",
+        )

@@ -38,6 +38,10 @@ class SaisieOffreSerializer(SerializerStrict):
         return instance
 
 
+class TransitionOffreSerializer(SerializerStrict):
+    """Corps vide obligatoire pour les actions de transition ; rejette tout champ forgé (422)."""
+
+
 class OffreSerializer(serializers.ModelSerializer):
     """Représentation en lecture."""
 

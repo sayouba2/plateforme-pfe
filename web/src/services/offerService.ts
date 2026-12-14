@@ -7,6 +7,8 @@ export interface OfferService {
   get(id: number, signal?: AbortSignal): Promise<Offer>
   create(input: OfferInput): Promise<Offer>
   update(id: number, input: OfferInput): Promise<Offer>
+  publish(id: number): Promise<Offer>
+  close(id: number): Promise<Offer>
 }
 
 /** Liste blanche explicite : une offre lue puis renvoyée n'emporte ni état ni entreprise. */
@@ -45,6 +47,18 @@ export function createOfferService(
         method: 'PATCH',
         path: `${base}/${id}`,
         body: toOfferInput(input),
+      }),
+    publish: (id) =>
+      httpClient.request<Offer>({
+        method: 'POST',
+        path: `${base}/${id}/publish`,
+        body: {},
+      }),
+    close: (id) =>
+      httpClient.request<Offer>({
+        method: 'POST',
+        path: `${base}/${id}/close`,
+        body: {},
       }),
   }
 }

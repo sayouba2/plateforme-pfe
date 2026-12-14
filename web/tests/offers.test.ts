@@ -117,3 +117,52 @@ test('chaque rôle arrive dans son espace après connexion', () => {
   assert.equal(homePathFor('responsable_entreprise'), '/espace-entreprise')
   assert.equal(homePathFor('etudiant'), '/espace-etudiant')
 })
+
+test('publication et fermeture (#131) : POST dédié avec CSRF et corps vide, propagation 409 INVALID_STATE', async () => {
+  const publishedOffer: Offer = {
+    ...offer,
+    status: 'PUBLISHED',
+    published_at: '2026-12-14T18:00:00Z',
+  }
+  const closedOffer: Offer = {
+    ...publishedOffer,
+    status: 'CLOSED',
+  }
+  let step = 0
+  const { service, calls } = serviceWith(() => {
+    step += 1
+    if (step === 1) return Response.json(publishedOffer)
+    if (step === 2) return Response.json(closedOffer)
+    return Response.json(
+      { detail: 'Cette transition n’est pas autorisée depuis l’état actuel.', code: 'INVALID_STATE' },
+      { status: 409 },
+    )
+  })
+
+  const afterPublish = await service.publish(offer.id)
+  assert.equal(afterPublish.status, 'PUBLISHED')
+  assert.equal(afterPublish.published_at, '2026-12-14T18:00:00Z')
+
+  const afterClose = await service.close(offer.id)
+  assert.equal(afterClose.status, 'CLOSED')
+
+  await assert.rejects(
+    () => service.publish(offer.id),
+    (error: unknown) =>
+      error instanceof ApiClientError && error.status === 409 && error.code === 'INVALID_STATE',
+  )
+
+  assert.equal(calls[0]?.url, 'http://localhost:5173/api/v1/company/offers/7/publish')
+  assert.equal(calls[0]?.init.method, 'POST')
+  assert.equal(calls[0]?.init.body, '{}')
+  assert.equal((calls[0]?.init.headers as Record<string, string>)['X-CSRFToken'], 'jeton-fictif')
+
+  assert.equal(calls[1]?.url, 'http://localhost:5173/api/v1/company/offers/7/close')
+  assert.equal(calls[1]?.init.method, 'POST')
+  assert.equal(calls[1]?.init.body, '{}')
+  assert.equal((calls[1]?.init.headers as Record<string, string>)['X-CSRFToken'], 'jeton-fictif')
+
+  const html = renderToStaticMarkup(createElement(OfferContent, { offer: publishedOffer }))
+  assert.match(html, /Publiée le/)
+  assert.match(html, /2026-12-14T18:00:00Z/)
+})
