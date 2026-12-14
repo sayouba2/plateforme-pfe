@@ -25,6 +25,7 @@ java -jar plantuml.jar -charset UTF-8 -tpng -tsvg -o images *.puml
 | DFD + threat model STRIDE (OWASP Threat Dragon) | `threat-model.json` | IA & threat model | ☐ |
 | Séquence : score de compatibilité IA | `seq-matching-ia.puml` | IA & threat model | ☐ |
 | Couverture des 4 Top 10 OWASP (40 risques) | [`../OWASP.md`](../OWASP.md) | Tous, coordonné par IA & threat model | ✅ v0.1 (preuves à compléter) |
+| Exigences ASVS 5.0 niveau 2 (17 chapitres) | [`exigences-asvs.md`](exigences-asvs.md) | Backend, Web | ✅ v0.1 (socle + F01/F02 vérifiés, P1–P3 à compléter) |
 
 Maquettes Figma : _lien à ajouter_
 

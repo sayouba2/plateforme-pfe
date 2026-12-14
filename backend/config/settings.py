@@ -162,6 +162,10 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.core.authentication.AuthentificationSession",
     ],
+    # API JSON uniquement (ASVS V4.1 / V13.4) : désactive le BrowsableAPIRenderer HTML.
+    "DEFAULT_RENDERER_CLASSES": [
+        "rest_framework.renderers.JSONRenderer",
+    ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.PaginationStandard",
     "PAGE_SIZE": 20,
     # Limitation de débit (OWASP API4). CACHE_URL active le cache partagé Redis.
@@ -184,9 +188,13 @@ REST_FRAMEWORK = {
 }
 
 # Les vues mobiles déclarent leur authentification JWT séparément des vues web.
+# Algorithme, émetteur et audience épinglés explicitement (ASVS V9.1 / V9.2).
 SIMPLE_JWT = {
+    "ALGORITHM": "HS256",
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "ISSUER": "plateforme-pfe",
+    "AUDIENCE": "plateforme-pfe-mobile",
 }
 
 # Sans CACHE_URL : développement à un seul processus et tests unitaires uniquement.
