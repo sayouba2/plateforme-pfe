@@ -55,7 +55,7 @@ def gestionnaire_exceptions(exc, context):
         reponse.status_code = _CODES_PERSONNALISES[code_personnalise]
         reponse.data = {"detail": str(exc.detail), "code": code_personnalise}
         if code_personnalise == "INVALID_CREDENTIALS":
-            reponse["WWW-Authenticate"] = "Session"
+            reponse.headers.setdefault("WWW-Authenticate", "Session")
         return reponse
 
     if isinstance(exc, exceptions.ValidationError):
@@ -70,7 +70,7 @@ def gestionnaire_exceptions(exc, context):
     if isinstance(exc, (exceptions.NotAuthenticated, exceptions.AuthenticationFailed)):
         reponse.status_code = status.HTTP_401_UNAUTHORIZED
         reponse.data = {"detail": "Authentification requise.", "code": "NOT_AUTHENTICATED"}
-        reponse["WWW-Authenticate"] = "Session"
+        reponse.headers.setdefault("WWW-Authenticate", "Session")
         return reponse
 
     if isinstance(exc, exceptions.PermissionDenied):

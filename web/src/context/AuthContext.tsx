@@ -66,12 +66,10 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
     setSessionExpiredNotice(false)
   }, [service])
 
-  const refreshUser = useCallback(async (): Promise<AuthenticatedUser> => {
-    const currentUser = await service.getMe()
-    setUser(currentUser)
-    setStatus('authenticated')
-    return currentUser
-  }, [service])
+  const getStudentProfile = useCallback(
+    (signal?: AbortSignal) => service.getStudentProfile(signal),
+    [service],
+  )
 
   const clearSessionExpiredNotice = useCallback(() => {
     setSessionExpiredNotice(false)
@@ -84,7 +82,7 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
       sessionExpiredNotice,
       login,
       logout,
-      refreshUser,
+      getStudentProfile,
       clearSessionExpiredNotice,
     }),
     [
@@ -93,7 +91,7 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
       sessionExpiredNotice,
       login,
       logout,
-      refreshUser,
+      getStudentProfile,
       clearSessionExpiredNotice,
     ],
   )

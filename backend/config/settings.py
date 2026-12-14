@@ -6,6 +6,7 @@ Elles viennent de variables d'environnement (fichier .env en local, jamais commi
 variables du conteneur ou de la CI ailleurs). Voir config.local.example à la racine du dépôt.
 """
 
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -160,7 +161,6 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.core.authentication.AuthentificationSession",
-        # À livrer en P1 : authentification par jeton (JWT) pour l'application mobile.
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.PaginationStandard",
     "PAGE_SIZE": 20,
@@ -181,6 +181,12 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "apps.core.exceptions.gestionnaire_exceptions",
     # L'IP cliente vient du proxy de confiance (Nginx), jamais d'un en-tête libre.
     "NUM_PROXIES": env.int("DJANGO_NUM_PROXIES", default=1),
+}
+
+# Les vues mobiles déclarent leur authentification JWT séparément des vues web.
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
 }
 
 # Sans CACHE_URL : développement à un seul processus et tests unitaires uniquement.
@@ -266,5 +272,6 @@ LOGGING = {
     "loggers": {
         # Événements de sécurité (hôte invalide, échec CSRF…) : à centraliser (Loki) en phase 2.
         "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "pfe.audit.authentication": {"level": "INFO", "propagate": True},
     },
 }

@@ -1,8 +1,8 @@
-"""Routes d'authentification du parcours web (contrat ``openapi-etudiant-web.yaml``)."""
+"""Routes de session web et d’authentification étudiante mobile."""
 
 from django.urls import path
 
-from . import views
+from . import mobile, views
 
 urlpatterns = [
     path("auth/csrf", views.CsrfView.as_view(), name="auth-csrf"),
@@ -19,4 +19,9 @@ urlpatterns = [
     path("auth/login", views.ConnexionView.as_view(), name="auth-connexion"),
     path("auth/logout", views.DeconnexionView.as_view(), name="auth-deconnexion"),
     path("me", views.MonCompteView.as_view(), name="mon-compte"),
+    path("student/me", views.MonCompteEtudiantView.as_view(), name="mon-compte-etudiant"),
+    path("auth/mobile/login", mobile.MobileLoginView.as_view(), name="auth-mobile-login"),
+    path("auth/mobile/refresh", mobile.MobileRefreshView.as_view(), name="auth-mobile-refresh"),
+    path("auth/mobile/logout", mobile.MobileLogoutView.as_view(), name="auth-mobile-logout"),
+    path("auth/mobile/me", mobile.MobileMeView.as_view(), name="auth-mobile-me"),
 ]

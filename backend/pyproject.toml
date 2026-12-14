@@ -13,6 +13,7 @@ dependencies = [
     "gunicorn",
     "psycopg[binary]",
     "redis>=8.1.0,<9",
+    "djangorestframework-simplejwt>=5.5.1,<6",
 ]
 
 [dependency-groups]

@@ -16,6 +16,7 @@ export interface AuthService {
   confirmStudentEmail(token: string): Promise<void>
   login(email: string, password: string): Promise<AuthenticatedUser>
   getMe(signal?: AbortSignal): Promise<AuthenticatedUser>
+  getStudentProfile(signal?: AbortSignal): Promise<AuthenticatedUser>
   restoreSession(signal?: AbortSignal): Promise<AuthenticatedUser | null>
   logout(): Promise<void>
   subscribeSessionExpired(listener: () => void): () => void
@@ -48,6 +49,36 @@ export function createAuthService(deps: AuthServiceDeps = {}): AuthService {
   function notifySessionExpired() {
     for (const listener of expiredListeners) {
       listener()
+    }
+  }
+
+  async function requestUser(path: '/me' | '/student/me', signal?: AbortSignal) {
+    if (config.useMocks) {
+      const user = await mockDriver.getMe()
+      if (path === '/student/me' && user.role !== 'etudiant') {
+        throw new ApiClientError({
+          status: 403,
+          code: 'ROLE_FORBIDDEN',
+          message: 'Action non autorisée pour ce compte.',
+        })
+      }
+      return user
+    }
+    return httpClient.request<AuthenticatedUser>({
+      method: 'GET',
+      path,
+      ...(signal ? { signal } : {}),
+    })
+  }
+
+  async function requestAuthenticatedUser(path: '/me' | '/student/me', signal?: AbortSignal) {
+    try {
+      return await requestUser(path, signal)
+    } catch (error) {
+      if (!signal?.aborted && error instanceof ApiClientError && error.status === 401) {
+        notifySessionExpired()
+      }
+      throw error
     }
   }
 
@@ -93,34 +124,13 @@ export function createAuthService(deps: AuthServiceDeps = {}): AuthService {
       })
     },
 
-    async getMe(signal?: AbortSignal): Promise<AuthenticatedUser> {
-      try {
-        if (config.useMocks) {
-          return await mockDriver.getMe()
-        }
-        return await httpClient.request<AuthenticatedUser>({
-          method: 'GET',
-          path: '/me',
-          ...(signal ? { signal } : {}),
-        })
-      } catch (error) {
-        if (error instanceof ApiClientError && error.status === 401) {
-          notifySessionExpired()
-        }
-        throw error
-      }
-    },
+    getMe: (signal) => requestAuthenticatedUser('/me', signal),
+
+    getStudentProfile: (signal) => requestAuthenticatedUser('/student/me', signal),
 
     async restoreSession(signal?: AbortSignal): Promise<AuthenticatedUser | null> {
       try {
-        if (config.useMocks) {
-          return await mockDriver.getMe()
-        }
-        return await httpClient.request<AuthenticatedUser>({
-          method: 'GET',
-          path: '/me',
-          ...(signal ? { signal } : {}),
-        })
+        return await requestUser('/me', signal)
       } catch {
         return null
       }
