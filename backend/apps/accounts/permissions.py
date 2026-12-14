@@ -2,7 +2,7 @@
 
 from rest_framework.permissions import BasePermission
 
-from .models import Role
+from .models import Entreprise, Role
 
 
 class PermissionDeRole(BasePermission):
@@ -35,6 +35,18 @@ class EstEtudiant(PermissionDeRole):
 
 class EstResponsableEntreprise(PermissionDeRole):
     role = Role.RESPONSABLE_ENTREPRISE
+
+
+class EstResponsableEntrepriseValidee(EstResponsableEntreprise):
+    """Responsable actif dont l'entreprise a été validée (règle R3)."""
+
+    def has_permission(self, request, view):
+        return (
+            super().has_permission(request, view)
+            and Entreprise.objects.filter(
+                responsable=request.user, validee_le__isnull=False
+            ).exists()
+        )
 
 
 class EstTuteurEntreprise(PermissionDeRole):

@@ -19,3 +19,7 @@ export function evaluateRouteAccess(
   }
   return { action: 'verify' }
 }
+
+export function homePathFor(role: AuthenticatedUser['role']): string {
+  return role === 'responsable_entreprise' ? '/espace-entreprise' : '/espace-etudiant'
+}

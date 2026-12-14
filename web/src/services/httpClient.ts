@@ -34,6 +34,8 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
   'CSRF_FAILED',
   'UNSUPPORTED_MEDIA_TYPE',
   'THROTTLED',
+  'NOT_FOUND',
+  'INVALID_STATE',
   'NETWORK_ERROR',
   'UNKNOWN_ERROR',
 ])

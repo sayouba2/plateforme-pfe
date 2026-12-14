@@ -77,3 +77,21 @@ class SessionMobile(models.Model):
 
     def __str__(self):
         return f"Session mobile de l'utilisateur {self.utilisateur_id}"
+
+
+class Entreprise(models.Model):
+    """Entreprise d'un responsable.
+
+    Modèle minimal requis par les offres (#130). L'inscription (#129) et la validation
+    administrative (#45) l'enrichiront.
+    """
+
+    nom = models.CharField(max_length=150)
+    responsable = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="entreprise"
+    )
+    # Vide tant que l'administrateur n'a pas validé l'entreprise (règle R3).
+    validee_le = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return self.nom

@@ -39,8 +39,9 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "apps.core",
     "apps.accounts",
+    "apps.offers",
     # Applications métier à créer après le diagramme de classes :
-    # "apps.offers", "apps.applications", "apps.agreements",
+    # "apps.applications", "apps.agreements",
     # "apps.internships", "apps.evaluations", "apps.assistant", "apps.audit",
 ]
 
@@ -281,5 +282,6 @@ LOGGING = {
         # Événements de sécurité (hôte invalide, échec CSRF…) : à centraliser (Loki) en phase 2.
         "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},
         "pfe.audit.authentication": {"level": "INFO", "propagate": True},
+        "pfe.audit.offers": {"level": "INFO", "propagate": True},
     },
 }
