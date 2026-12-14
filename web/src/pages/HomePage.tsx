@@ -55,7 +55,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 onNavigate(spacePath)
               }}
             >
-              {user?.role === 'responsable_entreprise' ? 'Espace entreprise' : 'Espace étudiant'}
+              {user?.role === 'administrateur'
+                ? 'Espace administration'
+                : user?.role === 'responsable_entreprise'
+                  ? 'Espace entreprise'
+                  : 'Espace étudiant'}
             </a>
           ) : (
             <>

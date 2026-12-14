@@ -3,6 +3,7 @@ import { AuthLayout } from './components/layout/AuthLayout.tsx'
 import { CompanyRoute } from './components/layout/CompanyRoute.tsx'
 import { ProtectedRoute } from './components/layout/ProtectedRoute.tsx'
 import { AuthProvider } from './context/AuthContext.tsx'
+import { AdminSpacePage } from './pages/AdminSpacePage.tsx'
 import { CompanyOffersPage } from './pages/CompanyOffersPage.tsx'
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
@@ -41,6 +42,10 @@ function AppRoutes() {
     )
   }
 
+  if (pathname === '/administration') {
+    return <AdminSpacePage onNavigate={navigate} />
+  }
+
   if (pathname === '/espace-entreprise') {
     return (
       <CompanyRoute onNavigate={navigate}>
@@ -54,7 +59,7 @@ function AppRoutes() {
     const offerId = offerMatch[1] === 'nouvelle' ? null : Number(offerMatch[1])
     return (
       <CompanyRoute onNavigate={navigate}>
-        <OfferFormPage offerId={offerId} onNavigate={navigate} />
+        <OfferFormPage key={offerId ?? 'new'} offerId={offerId} onNavigate={navigate} />
       </CompanyRoute>
     )
   }

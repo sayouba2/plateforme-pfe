@@ -5,9 +5,10 @@ L'application web (React / Vite) et l'API (Django 5.2 LTS + DRF) visent la confo
 conformément au [PRD](../PRD.md#8-exigences-non-fonctionnelles). Ce document complète
 [OWASP.md](../OWASP.md) (risques des 4 Top 10) et la matrice mobile MASVS 2.1.
 
-Version 0.1 — 14 décembre 2026. État mesuré sur le périmètre livré à cette date : socle backend/web/mobile,
-parcours d'inscription et d'authentification étudiant web (session + CSRF, F01/F02) et authentification
-mobile JWT avec rotation/révocation serveur.
+Version 0.2 — 14 décembre 2026. État mesuré sur le périmètre livré à cette date : socle backend/web/mobile,
+parcours d'inscription et d'authentification étudiant web (session + CSRF, F01/F02), authentification
+mobile JWT avec rotation/révocation serveur, validation administrative des comptes entreprise (F40)
+et journal d'audit immuable en lecture seule (`apps.audit`, F45).
 
 ## Mode d'emploi
 
@@ -20,8 +21,9 @@ mobile JWT avec rotation/révocation serveur.
   - `Non applicable` : toujours justifié explicitement et à réévaluer si l'architecture évolue.
 - Les tests automatisés dédiés au socle et à l'authentification sont regroupés dans
   `backend/tests/test_asvs.py`, en complément de `test_securite_socle.py`, `test_comptes.py`,
-  `test_auth_api.py`, `test_auth_mobile.py`, `test_pagination.py`, `test_configuration_deploiement.py`,
-  `test_cache_integration.py` et `web/tests/login.test.ts`.
+  `test_auth_api.py`, `test_auth_mobile.py`, `test_admin_validation_entreprise.py`, `test_audit.py`,
+  `test_pagination.py`, `test_configuration_deploiement.py`, `test_cache_integration.py`,
+  `web/tests/login.test.ts` et `web/tests/admin.test.ts`.
 
 ## Synthèse des 17 chapitres ASVS 5.0
 
@@ -42,7 +44,7 @@ mobile JWT avec rotation/révocation serveur.
 | V13 | Configuration | Oui | Partiel | P2 (`/admin/` restreint) et préprod |
 | V14 | Data Protection | Oui | Partiel | Préprod (rétention loi 09-08, sauvegardes) |
 | V15 | Secure Coding and Architecture | Oui | Partiel | P1–P3 (concurrence métier) |
-| V16 | Security Logging and Error Handling | Oui | Partiel | P1 (`apps.audit`) et préprod (Loki/Grafana) |
+| V16 | Security Logging and Error Handling | Oui | Partiel | P1 (`apps.audit` livré) et préprod (Loki/Grafana) |
 | V17 | WebRTC | Non | Non applicable | — |
 
 ---
@@ -61,7 +63,7 @@ mobile JWT avec rotation/révocation serveur.
 | --- | --- | --- | --- | --- |
 | v5.0.0-V2.1 | Règles de validation et de logique métier documentées | Couvert | [PRD](../PRD.md#6-règles-métier), [matrice d'autorisations](matrice-autorisations.md), [contrat OpenAPI](openapi-etudiant-web.yaml) | Revue documentaire |
 | v5.0.0-V2.2 | Validation stricte des entrées côté serveur | Couvert (F01/F02) | `SerializerStrict` refuse tout champ inconnu ou protégé (`additionalProperties: false`) ; validation stricte du domaine `@uca.ac.ma` ; normalisation e-mail ; bornes de longueur | `test_asvs.py` (`V2.2`), `test_auth_api.py` |
-| v5.0.0-V2.3 | Intégrité des règles et transitions métier | À livrer (P1/P2) | Actions dédiées par transition, contraintes SQL d'unicité (R1), plafond de 10 candidatures en transaction (R2), validation entreprise (R3) | Tests métier P1–P2 sur PostgreSQL |
+| v5.0.0-V2.3 | Intégrité des règles et transitions métier | Partiel | Livré pour R3 / F40 : action dédiée atomique `POST /admin/company-accounts/<id>/validate`, confirmation explicite, verrou `select_for_update()` et contraintes SQL. Reste : contraintes R1 (unicité), plafond R2 (10 candidatures) et transitions conventions/stages (P1–P2) | `test_admin_validation_entreprise.py` (PostgreSQL), tests métier P1–P2 |
 | v5.0.0-V2.4 | Contrôles anti-automatisation et anti-abus | Couvert (socle/F01/F02) | Limitation de débit DRF (global + `inscription` 5/h, `confirmation` 10/min, `connexion` 5/min par IP+e-mail haché), `NUM_PROXIES=1` contre l'usurpation `X-Forwarded-For`, Redis partagé, pagination bornée à 100 | `test_asvs.py` (`V2.4`), `test_auth_api.py`, `test_auth_mobile.py`, `test_pagination.py`, `test_cache_integration.py` |
 
 ## V3 — Web Frontend Security
@@ -117,7 +119,7 @@ mobile JWT avec rotation/révocation serveur.
 | --- | --- | --- | --- | --- |
 | v5.0.0-V8.1 | Matrice d'autorisations documentée | Couvert | [matrice-autorisations.md](matrice-autorisations.md) (5 rôles × ressources × actions) | Revue |
 | v5.0.0-V8.2 | Conception générale du contrôle d'accès | Couvert | Refus par défaut DRF (`IsAuthenticated`), permissions par rôle (`apps.accounts.permissions`) vérifiant `is_active`, séparation stricte session web / Bearer mobile, contraintes SQL sur `role`/`is_staff`/`is_superuser`, durcissement de `CompteAdmin` | `test_securite_socle.py`, `test_comptes.py`, `test_asvs.py` (`V8.2`), Opengrep (`drf-allowany-a-justifier`) |
-| v5.0.0-V8.3 | Contrôle d'accès par opération et par objet | Partiel | Vérifié sur `/api/v1/student/me`, `/api/v1/auth/mobile/*` et `CompteAdmin`. Reste : contrôles BOLA/BOPLA (`get_queryset` filtré par propriétaire/affectation) pour offres, candidatures, conventions, stages, évaluations et RAG (P1–P3) | `test_auth_api.py`, `test_auth_mobile.py`, `test_comptes.py`, `test_asvs.py` (`V8.3`) |
+| v5.0.0-V8.3 | Contrôle d'accès par opération et par objet | Partiel | Vérifié sur `/api/v1/student/me`, `/api/v1/auth/mobile/*`, `CompteAdmin`, `/api/v1/admin/company-accounts/*` (F40) et `/api/v1/admin/audit-logs*` (F45, matrice 5 rôles). Reste : contrôles BOLA/BOPLA (`get_queryset` filtré par propriétaire/affectation) pour offres, candidatures, conventions, stages, évaluations et RAG (P1–P3) | `test_auth_api.py`, `test_auth_mobile.py`, `test_comptes.py`, `test_admin_validation_entreprise.py`, `test_audit.py`, `test_asvs.py` (`V8.3`) |
 
 ## V9 — Self-contained Tokens
 
@@ -169,15 +171,15 @@ mobile JWT avec rotation/révocation serveur.
 | --- | --- | --- | --- | --- |
 | v5.0.0-V15.1–V15.2 | Architecture sûre et chaîne d'approvisionnement | Couvert | `uv.lock` haché, `package-lock.json`, Dependabot, OSV-Scanner, SBOM CycloneDX (Syft) + Grype, actions GitHub épinglées par SHA + audit zizmor, images outils épinglées par digest SHA-256 | Pipeline [devsecops.yml](../../.github/workflows/devsecops.yml) |
 | v5.0.0-V15.3 | Codage défensif | Couvert | [RULES.md](../RULES.md), Ruff (`S`, `DJ`), Opengrep, SonarQube Cloud (quality gate bloquante), TypeScript strict + ESLint (`--max-warnings 0`) | CI (`tests`, `opengrep`, `sonarqube`, `frontend`) |
-| v5.0.0-V15.4 | Concurrence sûre | Partiel | Transactions atomiques avec `select_for_update()` sur inscription, confirmation d'adresse et renouvellement/révocation mobile (test concurrent PostgreSQL). Reste : tests de concurrence métier R1/R2, conventions et évaluations (P1–P2) | `test_auth_mobile.py` (PostgreSQL), `apps/accounts/services.py` |
+| v5.0.0-V15.4 | Concurrence sûre | Partiel | Transactions atomiques avec `select_for_update()` sur inscription, confirmation d'adresse, renouvellement/révocation mobile et validation entreprise F40 (tests concurrents PostgreSQL). Reste : tests de concurrence métier R1/R2, conventions et évaluations (P1–P2) | `test_auth_mobile.py`, `test_admin_validation_entreprise.py` (PostgreSQL), `apps/accounts/services.py` |
 
 ## V16 — Security Logging and Error Handling
 
 | Sous-section | Exigence clé (ASVS 5.0 L2) | Statut | Mise en œuvre | Vérification |
 | --- | --- | --- | --- | --- |
-| v5.0.0-V16.1–V16.2 | Politique et contenu de journalisation | Partiel | Loggers `django.security` et `pfe.audit.authentication` sans données sensibles (aucun mot de passe, e-mail, jeton ou cookie). Reste : journal d'audit métier `apps.audit` (P1) et centralisation/rétention (Loki/Grafana) | `test_asvs.py` (`V16.2`), `test_auth_api.py`, `test_auth_mobile.py` |
-| v5.0.0-V16.3 | Journalisation des événements de sécurité | Partiel | Succès, échecs, refus de compte inactif, refus de rôle mobile et déconnexions journalisés. Reste : journalisation des actions administratives, téléchargements de fichiers et alertes Grafana (P1–P2) | `test_asvs.py` (`V16.2`), `test_auth_mobile.py` |
-| v5.0.0-V16.4 | Protection des journaux (intégrité et anti-injection) | Partiel | Aucune chaîne contrôlée par l'utilisateur interpolée dans les messages d'audit d'authentification (immunisé contre l'injection CRLF). Reste : journal d'audit en lecture seule / immuable en base (AS-ADM13, P1) | `test_asvs.py` (`V16.2`) |
+| v5.0.0-V16.1–V16.2 | Politique et contenu de journalisation | Partiel | Loggers `django.security` / `pfe.audit.authentication` et journal métier `apps.audit` (`EvenementAudit`, filtrage automatique des clés sensibles : mots de passe, jetons, cookies, secrets MFA, contenu CV/rapport ; rétention configurée 5 ans R9). Reste : centralisation et alertes préprod (Loki/Grafana) | `test_asvs.py` (`V16.2`), `test_audit.py`, `test_auth_api.py`, `test_auth_mobile.py` |
+| v5.0.0-V16.3 | Journalisation des événements de sécurité | Partiel | Succès, échecs, refus de compte inactif, refus de rôle mobile, déconnexions, validation entreprise (F40), consultations et refus administratifs (F40/F45) journalisés sans boucle récursive. Reste : téléchargements de fichiers, réinitialisations de mot de passe et alertes Grafana (P1–P2) | `test_asvs.py` (`V16.2`), `test_admin_validation_entreprise.py`, `test_audit.py`, `test_auth_mobile.py` |
+| v5.0.0-V16.4 | Protection des journaux (intégrité et anti-injection) | Couvert (périmètre actuel) | Journal `apps.audit` strictement en lecture seule (API `405`, ORM `PermissionError`, Django Admin lecture seule, `on_delete=PROTECT` sur `acteur`, déclencheur PostgreSQL `BEFORE UPDATE OR DELETE`), assainissement anti-CRLF et rendu texte brut côté web | `test_asvs.py` (`V16.2`), `test_audit.py` (dont déclencheur PostgreSQL) |
 | v5.0.0-V16.5 | Gestion sûre des erreurs | Couvert | Gestionnaire unique `apps.core.exceptions.gestionnaire_exceptions` (`{"detail", "code"}`), `csrf_failure` sans `reason`, erreurs `404`/`500` génériques sans stack trace ni fuite interne, échec fermé sur panne SMTP | `test_asvs.py` (`V3.5`, `V16.5`), `test_auth_api.py` |
 
 ## V17 — WebRTC

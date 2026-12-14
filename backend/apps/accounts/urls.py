@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import mobile, views
+from . import admin_views, mobile, views
 
 urlpatterns = [
     path("auth/csrf", views.CsrfView.as_view(), name="auth-csrf"),
@@ -20,6 +20,16 @@ urlpatterns = [
     path("auth/logout", views.DeconnexionView.as_view(), name="auth-deconnexion"),
     path("me", views.MonCompteView.as_view(), name="mon-compte"),
     path("student/me", views.MonCompteEtudiantView.as_view(), name="mon-compte-etudiant"),
+    path(
+        "admin/company-accounts/pending",
+        admin_views.ComptesEntrepriseEnAttenteView.as_view(),
+        name="admin-company-accounts-pending",
+    ),
+    path(
+        "admin/company-accounts/<int:pk>/validate",
+        admin_views.ValiderCompteEntrepriseView.as_view(),
+        name="admin-company-account-validate",
+    ),
     path("auth/mobile/login", mobile.MobileLoginView.as_view(), name="auth-mobile-login"),
     path("auth/mobile/refresh", mobile.MobileRefreshView.as_view(), name="auth-mobile-refresh"),
     path("auth/mobile/logout", mobile.MobileLogoutView.as_view(), name="auth-mobile-logout"),

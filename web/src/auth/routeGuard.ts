@@ -1,4 +1,4 @@
-import type { AuthenticatedUser } from '../types/auth.ts'
+import type { AuthenticatedUser, Role } from '../types/auth.ts'
 
 export type AuthSessionStatus = 'loading' | 'authenticated' | 'unauthenticated'
 
@@ -20,6 +20,12 @@ export function evaluateRouteAccess(
   return { action: 'verify' }
 }
 
-export function homePathFor(role: AuthenticatedUser['role']): string {
-  return role === 'responsable_entreprise' ? '/espace-entreprise' : '/espace-etudiant'
+export function homePathFor(role: Role): '/administration' | '/espace-entreprise' | '/espace-etudiant' {
+  if (role === 'administrateur') {
+    return '/administration'
+  }
+  if (role === 'responsable_entreprise') {
+    return '/espace-entreprise'
+  }
+  return '/espace-etudiant'
 }

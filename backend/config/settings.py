@@ -39,10 +39,11 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "apps.core",
     "apps.accounts",
+    "apps.audit",
     "apps.offers",
-    # Applications métier à créer après le diagramme de classes :
+    # Applications métier à créer au fil des phases :
     # "apps.applications", "apps.agreements",
-    # "apps.internships", "apps.evaluations", "apps.assistant", "apps.audit",
+    # "apps.internships", "apps.evaluations", "apps.assistant",
 ]
 
 MIDDLEWARE = [
@@ -265,6 +266,9 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Conservation cible du journal d'audit (PRD §12, loi 09-08, AS-ADM13).
+AUDIT_RETENTION_YEARS = env.int("DJANGO_AUDIT_RETENTION_YEARS", default=5)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

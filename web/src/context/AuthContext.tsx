@@ -71,6 +71,12 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
     [service],
   )
 
+  const markSessionExpired = useCallback(() => {
+    setUser(null)
+    setStatus('unauthenticated')
+    setSessionExpiredNotice(true)
+  }, [])
+
   const clearSessionExpiredNotice = useCallback(() => {
     setSessionExpiredNotice(false)
   }, [])
@@ -83,6 +89,7 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
       login,
       logout,
       getStudentProfile,
+      markSessionExpired,
       clearSessionExpiredNotice,
     }),
     [
@@ -92,6 +99,7 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
       login,
       logout,
       getStudentProfile,
+      markSessionExpired,
       clearSessionExpiredNotice,
     ],
   )
