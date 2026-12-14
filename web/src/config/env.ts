@@ -1,17 +1,6 @@
-interface ViteEnvShape {
-  readonly DEV?: boolean
-  readonly VITE_API_URL?: string
-  readonly VITE_USE_MOCKS?: string
-}
-
 export interface AppConfig {
   readonly apiBaseUrl: string
   readonly useMocks: boolean
-}
-
-function readMetaEnv(): ViteEnvShape {
-  const meta = import.meta as ImportMeta & { env?: ViteEnvShape }
-  return meta.env ?? {}
 }
 
 function normalizeBaseUrl(rawUrl: string | undefined): string {
@@ -23,12 +12,18 @@ function normalizeBaseUrl(rawUrl: string | undefined): string {
 }
 
 export function getAppConfig(overrides?: Partial<AppConfig>): AppConfig {
-  const env = readMetaEnv()
-  const useMocksFromEnv =
-    env.VITE_USE_MOCKS !== undefined ? env.VITE_USE_MOCKS === 'true' : Boolean(env.DEV)
+  const rawApiUrl =
+    typeof import.meta.env?.VITE_API_URL === 'string' ? import.meta.env.VITE_API_URL : undefined
+  const rawUseMocks =
+    typeof import.meta.env?.VITE_USE_MOCKS === 'string'
+      ? import.meta.env.VITE_USE_MOCKS
+      : undefined
+  const isDev = Boolean(import.meta.env?.DEV)
+
+  const useMocksFromEnv = rawUseMocks !== undefined ? rawUseMocks === 'true' : isDev
 
   return {
-    apiBaseUrl: overrides?.apiBaseUrl ?? normalizeBaseUrl(env.VITE_API_URL),
+    apiBaseUrl: overrides?.apiBaseUrl ?? normalizeBaseUrl(rawApiUrl),
     useMocks: overrides?.useMocks ?? useMocksFromEnv,
   }
 }

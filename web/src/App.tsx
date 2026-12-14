@@ -25,22 +25,12 @@ function AppRoutes() {
   if (pathname === '/register') {
     return (
       <AuthLayout
-        surtitre="Inscription étudiant"
-        titre="Écran d’inscription."
-        description="La vue d’inscription étudiant est développée sur la branche dédiée feat/student-registration."
-        onNavigate={navigate}
-        headerAction={{ label: 'Se connecter', path: '/login' }}
+        titre="Inscription"
+        sousTitre="L’écran d’inscription sera intégré après le lot connexion."
       >
-        <div className="carte-entete">
-          <h2>Inscription en cours d’intégration</h2>
-          <p>
-            Vous pouvez tester la connexion étudiant ou revenir à l’accueil en attendant la fusion
-            de la branche d’inscription.
-          </p>
-        </div>
-        <div className="actions-accueil">
+        <div className="auth-actions-centre">
           <a
-            className="bouton-principal bouton-lien"
+            className="bouton-auth-principal"
             href="/login"
             onClick={(event) => {
               event.preventDefault()

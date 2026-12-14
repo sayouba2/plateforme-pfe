@@ -29,10 +29,8 @@ export function ProtectedRoute({
   if (decision.action === 'loading') {
     return (
       <AuthLayout
-        surtitre="Vérification de session"
-        titre="Chargement de votre espace…"
-        description="Restauration sécurisée de votre session en cours."
-        onNavigate={onNavigate}
+        titre="Vérification"
+        sousTitre="Restauration sécurisée de votre session en cours."
       >
         <AlertBanner variant="info" message="Vérification de votre authentification en cours…" />
       </AuthLayout>
@@ -46,19 +44,17 @@ export function ProtectedRoute({
   if (decision.action === 'forbidden') {
     return (
       <AuthLayout
-        surtitre="Accès restreint"
-        titre="Espace réservé aux étudiants."
-        description="Votre compte est authentifié mais ne dispose pas du rôle étudiant requis pour consulter cet espace."
-        onNavigate={onNavigate}
+        titre="Accès restreint"
+        sousTitre="Votre compte ne dispose pas du rôle étudiant requis pour accéder à cet espace."
       >
         <AlertBanner
           variant="error"
           message="Accès refusé : cette section est réservée au rôle étudiant."
         />
-        <div className="actions-accueil">
+        <div className="auth-actions-centre">
           <button
             type="button"
-            className="bouton-secondaire"
+            className="bouton-auth-principal"
             onClick={() => {
               void logout().then(() => onNavigate('/login', { replace: true }))
             }}

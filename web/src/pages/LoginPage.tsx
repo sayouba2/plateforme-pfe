@@ -86,18 +86,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
   }
 
   return (
-    <AuthLayout
-      surtitre="Connexion étudiant · FST Marrakech"
-      titre="Accédez à votre espace."
-      description="Connectez-vous avec votre adresse e-mail et votre mot de passe pour vérifier votre session sécurisée."
-      onNavigate={onNavigate}
-      headerAction={{ label: 'Pas encore inscrit ? Créer un compte', path: '/register' }}
-    >
-      <div className="carte-entete">
-        <h2>Connexion</h2>
-        <p>Saisissez vos identifiants pour ouvrir votre session étudiant.</p>
-      </div>
-
+    <AuthLayout titre="Connexion">
       {sessionExpiredNotice && !submitError ? (
         <AlertBanner
           variant="info"
@@ -144,7 +133,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
       </form>
 
       <p className="auth-pied-carte">
-        Vous n’avez pas encore de compte ?{' '}
+        Pas encore de compte ?{' '}
         <a
           className="lien-texte"
           href="/register"
@@ -153,7 +142,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
             onNavigate('/register')
           }}
         >
-          Créer un compte étudiant
+          S’inscrire
         </a>
       </p>
     </AuthLayout>

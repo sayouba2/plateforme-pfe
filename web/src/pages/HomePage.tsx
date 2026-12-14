@@ -29,24 +29,16 @@ export function HomePage({ onNavigate }: HomePageProps) {
   return (
     <div className="page">
       <header className="entete">
-        <a
-          className="marque"
-          href="/"
-          aria-label="Plateforme PFE, accueil"
-          onClick={(event) => {
-            event.preventDefault()
-            onNavigate('/')
-          }}
-        >
+        <a className="marque" href="#accueil" aria-label="Plateforme PFE, accueil">
           <span className="monogramme" aria-hidden="true">
             P
           </span>
           Plateforme PFE
         </a>
-        <nav className="nav-actions" aria-label="Navigation principale">
+        <nav className="nav-accueil" aria-label="Navigation">
           {isAuthenticated ? (
             <a
-              className="bouton-entete"
+              className="statut-lien statut-lien--principal"
               href="/espace-etudiant"
               onClick={(event) => {
                 event.preventDefault()
@@ -58,17 +50,17 @@ export function HomePage({ onNavigate }: HomePageProps) {
           ) : (
             <>
               <a
-                className="lien-entete"
+                className="statut-lien"
                 href="/register"
                 onClick={(event) => {
                   event.preventDefault()
                   onNavigate('/register')
                 }}
               >
-                Créer un compte
+                Inscription étudiant
               </a>
               <a
-                className="bouton-entete"
+                className="statut-lien statut-lien--principal"
                 href="/login"
                 onClick={(event) => {
                   event.preventDefault()
@@ -93,43 +85,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
             Un espace commun pour les étudiants, les entreprises et les encadrants. De la première
             candidature à l’évaluation finale.
           </p>
-          <div className="actions-accueil">
-            {isAuthenticated ? (
-              <a
-                className="bouton-principal bouton-lien"
-                href="/espace-etudiant"
-                onClick={(event) => {
-                  event.preventDefault()
-                  onNavigate('/espace-etudiant')
-                }}
-              >
-                Accéder à mon espace étudiant
-              </a>
-            ) : (
-              <>
-                <a
-                  className="bouton-principal bouton-lien"
-                  href="/login"
-                  onClick={(event) => {
-                    event.preventDefault()
-                    onNavigate('/login')
-                  }}
-                >
-                  Se connecter
-                </a>
-                <a
-                  className="bouton-secondaire bouton-lien"
-                  href="/register"
-                  onClick={(event) => {
-                    event.preventDefault()
-                    onNavigate('/register')
-                  }}
-                >
-                  Inscription étudiant
-                </a>
-              </>
-            )}
-          </div>
+          <p className="information">Votre espace de gestion des stages est en préparation.</p>
         </section>
         <section aria-labelledby="parcours">
           <h2 id="parcours" className="titre-parcours">

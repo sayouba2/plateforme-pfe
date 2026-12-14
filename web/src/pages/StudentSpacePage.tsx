@@ -52,47 +52,29 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
   }
 
   return (
-    <div className="page">
-      <header className="entete">
-        <a
-          className="marque"
-          href="/"
-          aria-label="Plateforme PFE, accueil"
-          onClick={(event) => {
-            event.preventDefault()
-            onNavigate('/')
-          }}
-        >
-          <span className="monogramme" aria-hidden="true">
-            P
-          </span>
-          Plateforme PFE
-        </a>
-
-        <div className="nav-actions">
-          <span className="badge-session" role="status">
-            <span className="badge-point" aria-hidden="true" />
-            Connecté
-          </span>
-          <button
-            type="button"
-            className="bouton-secondaire bouton-compact"
-            onClick={handleLogout}
-            disabled={isLoggingOut}
-          >
-            {isLoggingOut ? 'Déconnexion…' : 'Se déconnecter'}
-          </button>
-        </div>
-      </header>
-
-      <main className="espace-principal">
+    <div className="espace-ecran">
+      <main className="espace-centreur">
         <section className="espace-carte" aria-labelledby="espace-titre">
-          <p className="surtitre">Espace étudiant · Vérification de session</p>
+          <div className="espace-barre-haut">
+            <span className="badge-session" role="status">
+              <span className="badge-point" aria-hidden="true" />
+              Connecté
+            </span>
+            <button
+              type="button"
+              className="bouton-secondaire-espace"
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+            >
+              {isLoggingOut ? 'Déconnexion…' : 'Se déconnecter'}
+            </button>
+          </div>
+
           <h1 id="espace-titre" className="espace-titre">
             Bienvenue, {fullName}.
           </h1>
           <p className="espace-sous-titre">
-            Vous êtes connecté(e) avec un jeton d’accès conservé uniquement en mémoire.
+            Votre session étudiant est active (jeton d’accès conservé uniquement en mémoire).
           </p>
 
           {errorMessage ? <AlertBanner variant="error" message={errorMessage} /> : null}
@@ -117,18 +99,18 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
             </div>
           </dl>
 
-          <div className="actions-accueil">
+          <div className="espace-actions">
             <button
               type="button"
-              className="bouton-secondaire"
+              className="bouton-secondaire-espace"
               onClick={handleVerifySession}
               disabled={isRefreshing || isLoggingOut}
             >
-              {isRefreshing ? 'Vérification…' : 'Actualiser mon profil (/me)'}
+              {isRefreshing ? 'Vérification…' : 'Actualiser le profil (/me)'}
             </button>
             <button
               type="button"
-              className="bouton-principal"
+              className="bouton-auth-principal"
               onClick={handleLogout}
               disabled={isLoggingOut}
             >
@@ -137,8 +119,6 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
           </div>
         </section>
       </main>
-
-      <footer>FST Marrakech · Stages et projets de fin d’études</footer>
     </div>
   )
 }
