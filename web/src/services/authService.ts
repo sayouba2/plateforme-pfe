@@ -1,39 +1,49 @@
-import { createTokenStore, type TokenStore } from '../auth/tokenStore.ts'
 import { getAppConfig, type AppConfig } from '../config/env.ts'
 import { createAuthMockDriver, type AuthMockDriver } from '../mocks/authMock.ts'
 import {
   ApiClientError,
-  type AuthTokenResponse,
   type AuthenticatedUser,
+  type EmailConfirmationPayload,
   type LoginPayload,
+  type StudentRegistrationPayload,
+  type StudentRegistrationResponse,
 } from '../types/auth.ts'
 import { normalizeEmail } from '../validation/authValidation.ts'
 import { createHttpClient, type HttpClient } from './httpClient.ts'
 
 export interface AuthService {
+  registerStudent(payload: StudentRegistrationPayload): Promise<StudentRegistrationResponse>
+  confirmStudentEmail(token: string): Promise<void>
   login(email: string, password: string): Promise<AuthenticatedUser>
-  refresh(): Promise<AuthTokenResponse>
-  getMe(): Promise<AuthenticatedUser>
-  restoreSession(): Promise<AuthenticatedUser | null>
+  getMe(signal?: AbortSignal): Promise<AuthenticatedUser>
+  restoreSession(signal?: AbortSignal): Promise<AuthenticatedUser | null>
   logout(): Promise<void>
-  getAccessToken(): string | null
   subscribeSessionExpired(listener: () => void): () => void
 }
 
 export interface AuthServiceDeps {
   readonly config?: AppConfig
   readonly httpClient?: HttpClient
-  readonly tokenStore?: TokenStore
   readonly mockDriver?: AuthMockDriver
+}
+
+function sanitizeRegistrationPayload(
+  payload: StudentRegistrationPayload,
+): StudentRegistrationPayload {
+  // Whitelist explicite (additionalProperties: false côté serveur).
+  return {
+    email: normalizeEmail(payload.email),
+    first_name: payload.first_name.trim(),
+    last_name: payload.last_name.trim(),
+    password: payload.password,
+  }
 }
 
 export function createAuthService(deps: AuthServiceDeps = {}): AuthService {
   const config = deps.config ?? getAppConfig()
   const httpClient = deps.httpClient ?? createHttpClient(config.apiBaseUrl)
-  const tokenStore = deps.tokenStore ?? createTokenStore()
   const mockDriver = deps.mockDriver ?? createAuthMockDriver()
   const expiredListeners = new Set<() => void>()
-  let refreshPromise: Promise<AuthTokenResponse> | null = null
 
   function notifySessionExpired() {
     for (const listener of expiredListeners) {
@@ -41,137 +51,97 @@ export function createAuthService(deps: AuthServiceDeps = {}): AuthService {
     }
   }
 
-  async function executeRefresh(): Promise<AuthTokenResponse> {
-    if (refreshPromise) {
-      return refreshPromise
-    }
-
-    const run = async (): Promise<AuthTokenResponse> => {
-      try {
-        const tokens = config.useMocks
-          ? await mockDriver.refresh()
-          : await httpClient.request<AuthTokenResponse>({
-              method: 'POST',
-              path: '/auth/refresh',
-            })
-        tokenStore.setAccessToken(tokens.access_token)
-        return tokens
-      } catch (error) {
-        tokenStore.clear()
-        throw error
-      } finally {
-        refreshPromise = null
-      }
-    }
-
-    refreshPromise = run()
-    return refreshPromise
-  }
-
-  async function fetchCurrentUser(): Promise<AuthenticatedUser> {
-    const token = tokenStore.getAccessToken()
-    if (!token) {
-      throw new ApiClientError({
-        status: 401,
-        code: 'TOKEN_INVALID_OR_EXPIRED',
-        message: 'Votre session a expiré. Veuillez vous reconnecter.',
-      })
-    }
-
-    if (config.useMocks) {
-      return mockDriver.getMe(token)
-    }
-
-    return httpClient.request<AuthenticatedUser>({
-      method: 'GET',
-      path: '/me',
-      accessToken: token,
-    })
-  }
-
-  async function requestWithTokenRefresh<T>(operation: () => Promise<T>): Promise<T> {
-    try {
-      return await operation()
-    } catch (error) {
-      if (error instanceof ApiClientError && error.status === 401) {
-        try {
-          await executeRefresh()
-          return await operation()
-        } catch (refreshError) {
-          tokenStore.clear()
-          notifySessionExpired()
-          throw refreshError
-        }
-      }
-      throw error
-    }
-  }
-
   return {
+    async registerStudent(
+      payload: StudentRegistrationPayload,
+    ): Promise<StudentRegistrationResponse> {
+      const sanitized = sanitizeRegistrationPayload(payload)
+      if (config.useMocks) {
+        return mockDriver.registerStudent(sanitized)
+      }
+      return httpClient.request<StudentRegistrationResponse>({
+        method: 'POST',
+        path: '/auth/register/student',
+        body: sanitized,
+      })
+    },
+
+    async confirmStudentEmail(token: string): Promise<void> {
+      const payload: EmailConfirmationPayload = { token }
+      if (config.useMocks) {
+        return mockDriver.confirmStudentEmail(token)
+      }
+      await httpClient.request<void>({
+        method: 'POST',
+        path: '/auth/register/student/confirm',
+        body: payload,
+      })
+    },
+
     async login(email: string, password: string): Promise<AuthenticatedUser> {
       const payload: LoginPayload = {
         email: normalizeEmail(email),
         password,
-        client_type: 'web',
       }
+      if (config.useMocks) {
+        return mockDriver.login(payload)
+      }
+      return httpClient.request<AuthenticatedUser>({
+        method: 'POST',
+        path: '/auth/login',
+        body: payload,
+      })
+    },
 
-      const tokens = config.useMocks
-        ? await mockDriver.login(payload)
-        : await httpClient.request<AuthTokenResponse>({
-            method: 'POST',
-            path: '/auth/login',
-            body: payload,
-          })
-
-      tokenStore.setAccessToken(tokens.access_token)
-
+    async getMe(signal?: AbortSignal): Promise<AuthenticatedUser> {
       try {
-        return await fetchCurrentUser()
+        if (config.useMocks) {
+          return await mockDriver.getMe()
+        }
+        return await httpClient.request<AuthenticatedUser>({
+          method: 'GET',
+          path: '/me',
+          ...(signal ? { signal } : {}),
+        })
       } catch (error) {
-        tokenStore.clear()
+        if (error instanceof ApiClientError && error.status === 401) {
+          notifySessionExpired()
+        }
         throw error
       }
     },
 
-    async refresh(): Promise<AuthTokenResponse> {
-      return executeRefresh()
-    },
-
-    async getMe(): Promise<AuthenticatedUser> {
-      return requestWithTokenRefresh(() => fetchCurrentUser())
-    },
-
-    async restoreSession(): Promise<AuthenticatedUser | null> {
+    async restoreSession(signal?: AbortSignal): Promise<AuthenticatedUser | null> {
       try {
-        await executeRefresh()
-        return await fetchCurrentUser()
+        if (config.useMocks) {
+          return await mockDriver.getMe()
+        }
+        return await httpClient.request<AuthenticatedUser>({
+          method: 'GET',
+          path: '/me',
+          ...(signal ? { signal } : {}),
+        })
       } catch {
-        tokenStore.clear()
         return null
       }
     },
 
     async logout(): Promise<void> {
-      const token = tokenStore.getAccessToken()
       try {
         if (config.useMocks) {
-          if (token) {
-            await mockDriver.logout(token)
-          }
-        } else if (token) {
+          await mockDriver.logout()
+        } else {
           await httpClient.request<void>({
             method: 'POST',
             path: '/auth/logout',
-            accessToken: token,
           })
         }
-      } finally {
-        tokenStore.clear()
+      } catch (error) {
+        // Si la session était déjà expirée côté serveur (401), la déconnexion locale reste valide.
+        if (!(error instanceof ApiClientError && error.status === 401)) {
+          throw error
+        }
       }
-    },
-
-    getAccessToken(): string | null {
-      return tokenStore.getAccessToken()
     },
 
     subscribeSessionExpired(listener: () => void): () => void {

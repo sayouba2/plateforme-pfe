@@ -1,10 +1,16 @@
 import {
   ApiClientError,
-  type AuthTokenResponse,
   type AuthenticatedUser,
   type LoginPayload,
+  type StudentRegistrationPayload,
+  type StudentRegistrationResponse,
 } from '../types/auth.ts'
-import { isValidEmailSyntax, normalizeEmail } from '../validation/authValidation.ts'
+import {
+  isInstitutionalStudentEmail,
+  isValidEmailSyntax,
+  normalizeEmail,
+  validatePasswordLength,
+} from '../validation/authValidation.ts'
 
 export interface AuthMockOptions {
   readonly latencyMs?: number
@@ -12,49 +18,33 @@ export interface AuthMockOptions {
 }
 
 const DEMO_SESSION_KEY = 'pfe_mock_session_email'
+const FORBIDDEN_CLIENT_KEYS = new Set(['role', 'status', 'owner', 'company_id', 'grade'])
 
-const MOCK_USERS: Readonly<Record<string, AuthenticatedUser>> = {
+const MOCK_USERS: Readonly<Record<string, AuthenticatedUser & { readonly active: boolean }>> = {
   'etudiant.test@uca.ac.ma': {
-    id: 1,
+    id: 42,
     email: 'etudiant.test@uca.ac.ma',
     first_name: 'Salma',
     last_name: 'El Amrani',
-    role: 'STUDENT',
-    status: 'ACTIVE',
-    created_at: '2026-10-10T09:00:00Z',
+    role: 'etudiant',
+    active: true,
   },
   'etudiant.desactive@uca.ac.ma': {
-    id: 2,
+    id: 43,
     email: 'etudiant.desactive@uca.ac.ma',
     first_name: 'Youssef',
     last_name: 'Bennani',
-    role: 'STUDENT',
-    status: 'DISABLED',
-    created_at: '2026-10-10T09:00:00Z',
+    role: 'etudiant',
+    active: false,
   },
   'responsable.test@example.ma': {
-    id: 3,
+    id: 44,
     email: 'responsable.test@example.ma',
     first_name: 'Nadia',
     last_name: 'Tazi',
-    role: 'COMPANY_MANAGER',
-    status: 'ACTIVE',
-    created_at: '2026-10-10T09:00:00Z',
+    role: 'responsable_entreprise',
+    active: true,
   },
-}
-
-interface MockServerState {
-  activeEmail: string | null
-  activeAccessToken: string | null
-  tokenCounter: number
-}
-
-function createInitialState(): MockServerState {
-  return {
-    activeEmail: null,
-    activeAccessToken: null,
-    tokenCounter: 0,
-  }
 }
 
 function readPersistedDemoEmail(persistDemoSession: boolean): string | null {
@@ -79,7 +69,7 @@ function writePersistedDemoEmail(persistDemoSession: boolean, email: string | nu
       window.sessionStorage.removeItem(DEMO_SESSION_KEY)
     }
   } catch {
-    // Ignore storage unavailability in restricted browser contexts.
+    // Ignore storage unavailability in restricted contexts.
   }
 }
 
@@ -93,36 +83,106 @@ function wait(ms: number): Promise<void> {
 }
 
 export interface AuthMockDriver {
-  login(payload: LoginPayload): Promise<AuthTokenResponse>
-  refresh(): Promise<AuthTokenResponse>
-  getMe(accessToken: string | null): Promise<AuthenticatedUser>
-  logout(accessToken: string | null): Promise<void>
-  expireAccessTokenForTest(): void
+  registerStudent(payload: StudentRegistrationPayload): Promise<StudentRegistrationResponse>
+  confirmStudentEmail(token: string): Promise<void>
+  login(payload: LoginPayload): Promise<AuthenticatedUser>
+  getMe(): Promise<AuthenticatedUser>
+  logout(): Promise<void>
   resetForTest(): void
 }
 
 /**
- * Couche mock isolée pour POST /auth/login, /auth/refresh, /auth/logout et GET /me.
- * Compte étudiant actif fictif : etudiant.test@uca.ac.ma (tout secret d'essai >= 12 car.).
+ * Couche mock isolée reproduisant fidèlement le contrat Session Django + CSRF
+ * (openapi-etudiant-web.yaml) pour les tests sans backend démarré.
  */
 export function createAuthMockDriver(options: AuthMockOptions = {}): AuthMockDriver {
-  const latencyMs = options.latencyMs ?? 250
+  const latencyMs = options.latencyMs ?? 200
   const persistDemoSession = options.persistDemoSession ?? true
-  const state = createInitialState()
+  let activeEmail: string | null = null
 
-  function issueAccessToken(email: string): AuthTokenResponse {
-    state.tokenCounter += 1
-    state.activeEmail = email
-    state.activeAccessToken = `mock-jwt-${state.tokenCounter}`
-    writePersistedDemoEmail(persistDemoSession, email)
+  function currentEmail(): string | null {
+    return activeEmail ?? readPersistedDemoEmail(persistDemoSession)
+  }
+
+  function toPublicUser(account: AuthenticatedUser & { readonly active: boolean }): AuthenticatedUser {
     return {
-      access_token: state.activeAccessToken,
-      expires_in: 900,
+      id: account.id,
+      email: account.email,
+      first_name: account.first_name,
+      last_name: account.last_name,
+      role: account.role,
     }
   }
 
   return {
-    async login(payload: LoginPayload): Promise<AuthTokenResponse> {
+    async registerStudent(
+      payload: StudentRegistrationPayload,
+    ): Promise<StudentRegistrationResponse> {
+      await wait(latencyMs)
+
+      for (const key of Object.keys(payload)) {
+        if (FORBIDDEN_CLIENT_KEYS.has(key)) {
+          throw new ApiClientError({
+            status: 422,
+            code: 'VALIDATION_ERROR',
+            message: 'Champ non autorisé.',
+            fieldErrors: { [key]: ['Champ non autorisé.'] },
+          })
+        }
+      }
+
+      const fieldErrors: Record<string, string[]> = {}
+      const email = normalizeEmail(payload.email)
+      if (!payload.first_name.trim()) {
+        fieldErrors.first_name = ['Ce champ est obligatoire.']
+      }
+      if (!payload.last_name.trim()) {
+        fieldErrors.last_name = ['Ce champ est obligatoire.']
+      }
+      if (!isInstitutionalStudentEmail(email)) {
+        fieldErrors.email = ['Utilisez votre adresse institutionnelle.']
+      }
+      const passwordError = validatePasswordLength(payload.password)
+      if (passwordError) {
+        fieldErrors.password = [passwordError]
+      }
+
+      if (Object.keys(fieldErrors).length > 0) {
+        throw new ApiClientError({
+          status: 422,
+          code: 'VALIDATION_ERROR',
+          message: 'Certains champs sont invalides.',
+          fieldErrors,
+        })
+      }
+
+      return {
+        detail: 'Si l’adresse est admissible, un e-mail vient d’être envoyé.',
+      }
+    },
+
+    async confirmStudentEmail(token: string): Promise<void> {
+      await wait(latencyMs)
+
+      if (!token.trim()) {
+        throw new ApiClientError({
+          status: 422,
+          code: 'VALIDATION_ERROR',
+          message: 'Certains champs sont invalides.',
+          fieldErrors: { token: ['Ce champ est obligatoire.'] },
+        })
+      }
+
+      if (token === 'jeton-invalide') {
+        throw new ApiClientError({
+          status: 422,
+          code: 'CONFIRMATION_LINK_INVALID',
+          message: 'Ce lien est invalide, expiré ou déjà utilisé.',
+        })
+      }
+    },
+
+    async login(payload: LoginPayload): Promise<AuthenticatedUser> {
       await wait(latencyMs)
 
       const email = normalizeEmail(payload.email)
@@ -130,113 +190,74 @@ export function createAuthMockDriver(options: AuthMockOptions = {}): AuthMockDri
         throw new ApiClientError({
           status: 422,
           code: 'VALIDATION_ERROR',
-          message: 'Veuillez renseigner une adresse e-mail et un mot de passe valides.',
+          message: 'Certains champs sont invalides.',
         })
       }
 
       if (email === 'limite.test@uca.ac.ma') {
         throw new ApiClientError({
           status: 429,
-          code: 'TOO_MANY_ATTEMPTS',
-          message: 'Trop de tentatives de connexion. Veuillez réessayer dans 60 secondes.',
+          code: 'THROTTLED',
+          message: 'Trop de demandes. Veuillez réessayer dans 60 secondes.',
           retryAfterSeconds: 60,
         })
       }
 
       const account = MOCK_USERS[email]
       if (!account || payload.password.length < 12) {
-        // Réponse générique identique si l'e-mail est inconnu ou le secret erroné (PDF §3.1).
         throw new ApiClientError({
           status: 401,
           code: 'INVALID_CREDENTIALS',
-          message: 'Identifiants invalides. Vérifiez votre adresse e-mail et votre mot de passe.',
+          message: 'Adresse e-mail ou mot de passe incorrect.',
         })
       }
 
-      if (account.status !== 'ACTIVE') {
+      if (!account.active) {
         throw new ApiClientError({
           status: 403,
           code: 'ACCOUNT_NOT_ACTIVE',
-          message:
-            'Votre compte est désactivé ou en attente d’activation. Contactez l’administration.',
+          message: 'Votre compte est inactif ou en attente de confirmation par e-mail.',
         })
       }
 
-      return issueAccessToken(account.email)
+      activeEmail = account.email
+      writePersistedDemoEmail(persistDemoSession, account.email)
+      return toPublicUser(account)
     },
 
-    async refresh(): Promise<AuthTokenResponse> {
+    async getMe(): Promise<AuthenticatedUser> {
       await wait(latencyMs)
 
-      const candidateEmail = state.activeEmail ?? readPersistedDemoEmail(persistDemoSession)
-      if (!candidateEmail) {
-        throw new ApiClientError({
-          status: 401,
-          code: 'TOKEN_INVALID_OR_EXPIRED',
-          message: 'Votre session a expiré. Veuillez vous reconnecter.',
-        })
-      }
-
-      const account = MOCK_USERS[candidateEmail]
-      if (!account || account.status !== 'ACTIVE') {
-        state.activeEmail = null
-        state.activeAccessToken = null
+      const email = currentEmail()
+      const account = email ? MOCK_USERS[email] : undefined
+      if (!account || !account.active) {
+        activeEmail = null
         writePersistedDemoEmail(persistDemoSession, null)
         throw new ApiClientError({
           status: 401,
-          code: 'TOKEN_INVALID_OR_EXPIRED',
-          message: 'Votre session a expiré. Veuillez vous reconnecter.',
+          code: 'NOT_AUTHENTICATED',
+          message: 'Authentification requise. Veuillez vous reconnecter.',
         })
       }
 
-      return issueAccessToken(account.email)
+      return toPublicUser(account)
     },
 
-    async getMe(accessToken: string | null): Promise<AuthenticatedUser> {
+    async logout(): Promise<void> {
       await wait(latencyMs)
-
-      if (!accessToken || accessToken !== state.activeAccessToken || !state.activeEmail) {
+      if (!currentEmail()) {
         throw new ApiClientError({
           status: 401,
-          code: 'TOKEN_INVALID_OR_EXPIRED',
-          message: 'Votre session a expiré. Veuillez vous reconnecter.',
+          code: 'NOT_AUTHENTICATED',
+          message: 'Authentification requise. Veuillez vous reconnecter.',
         })
       }
-
-      const account = MOCK_USERS[state.activeEmail]
-      if (!account || account.status !== 'ACTIVE') {
-        throw new ApiClientError({
-          status: 403,
-          code: 'ACCOUNT_NOT_ACTIVE',
-          message: 'Votre compte est désactivé.',
-        })
-      }
-
-      return account
-    },
-
-    async logout(accessToken: string | null): Promise<void> {
-      await wait(latencyMs)
-      if (!accessToken) {
-        throw new ApiClientError({
-          status: 401,
-          code: 'TOKEN_INVALID_OR_EXPIRED',
-          message: 'Session non authentifiée.',
-        })
-      }
-      state.activeEmail = null
-      state.activeAccessToken = null
+      activeEmail = null
       writePersistedDemoEmail(persistDemoSession, null)
     },
 
-    expireAccessTokenForTest(): void {
-      state.activeAccessToken = null
-    },
-
     resetForTest(): void {
-      state.activeEmail = null
-      state.activeAccessToken = null
-      state.tokenCounter = 0
+      activeEmail = null
       writePersistedDemoEmail(persistDemoSession, null)
     },
   }

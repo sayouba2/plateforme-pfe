@@ -29,45 +29,52 @@ export function HomePage({ onNavigate }: HomePageProps) {
   return (
     <div className="page">
       <header className="entete">
-        <a className="marque" href="#accueil" aria-label="Plateforme PFE, accueil">
+        <a
+          className="marque"
+          href="/"
+          aria-label="Plateforme PFE, accueil"
+          onClick={(event) => {
+            event.preventDefault()
+            onNavigate('/')
+          }}
+        >
           <span className="monogramme" aria-hidden="true">
             P
           </span>
           Plateforme PFE
         </a>
-        <nav className="nav-accueil" aria-label="Navigation">
+        <nav className="liens-entete" aria-label="Compte">
           {isAuthenticated ? (
             <a
-              className="statut-lien statut-lien--principal"
+              className="bouton"
               href="/espace-etudiant"
               onClick={(event) => {
                 event.preventDefault()
                 onNavigate('/espace-etudiant')
               }}
             >
-              Mon espace étudiant
+              Espace étudiant
             </a>
           ) : (
             <>
               <a
-                className="statut-lien"
-                href="/register"
+                href="/connexion"
                 onClick={(event) => {
                   event.preventDefault()
-                  onNavigate('/register')
-                }}
-              >
-                Inscription étudiant
-              </a>
-              <a
-                className="statut-lien statut-lien--principal"
-                href="/login"
-                onClick={(event) => {
-                  event.preventDefault()
-                  onNavigate('/login')
+                  onNavigate('/connexion')
                 }}
               >
                 Se connecter
+              </a>
+              <a
+                className="bouton"
+                href="/inscription"
+                onClick={(event) => {
+                  event.preventDefault()
+                  onNavigate('/inscription')
+                }}
+              >
+                S’inscrire
               </a>
             </>
           )}

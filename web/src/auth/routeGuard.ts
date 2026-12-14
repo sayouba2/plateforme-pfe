@@ -4,7 +4,7 @@ export type AuthSessionStatus = 'loading' | 'authenticated' | 'unauthenticated'
 
 export type RouteGuardDecision =
   | { readonly action: 'loading' }
-  | { readonly action: 'redirect'; readonly to: '/login' }
+  | { readonly action: 'redirect'; readonly to: '/connexion' }
   | { readonly action: 'forbidden' }
   | { readonly action: 'allow' }
 
@@ -17,7 +17,7 @@ export function evaluateRouteAccess(
     return { action: 'loading' }
   }
   if (status !== 'authenticated' || !user) {
-    return { action: 'redirect', to: '/login' }
+    return { action: 'redirect', to: '/connexion' }
   }
   if (requiredRole && user.role !== requiredRole) {
     return { action: 'forbidden' }

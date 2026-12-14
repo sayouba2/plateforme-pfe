@@ -15,11 +15,11 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState(false)
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
 
     async function bootstrapSession() {
-      const restoredUser = await service.restoreSession()
-      if (!active) {
+      const restoredUser = await service.restoreSession(controller.signal)
+      if (controller.signal.aborted) {
         return
       }
       if (restoredUser) {
@@ -34,7 +34,7 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
     void bootstrapSession()
 
     const unsubscribe = service.subscribeSessionExpired(() => {
-      if (!active) {
+      if (controller.signal.aborted) {
         return
       }
       setUser(null)
@@ -43,7 +43,7 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
     })
 
     return () => {
-      active = false
+      controller.abort()
       unsubscribe()
     }
   }, [service])
@@ -60,13 +60,10 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
   )
 
   const logout = useCallback(async (): Promise<void> => {
-    try {
-      await service.logout()
-    } finally {
-      setUser(null)
-      setStatus('unauthenticated')
-      setSessionExpiredNotice(false)
-    }
+    await service.logout()
+    setUser(null)
+    setStatus('unauthenticated')
+    setSessionExpiredNotice(false)
   }, [service])
 
   const refreshUser = useCallback(async (): Promise<AuthenticatedUser> => {

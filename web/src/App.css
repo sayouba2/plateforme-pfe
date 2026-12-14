@@ -3,10 +3,27 @@
 .entete { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 30px 0; border-bottom: 1px solid #dce2dc; }
 .marque { display: flex; align-items: center; gap: 12px; font-weight: 700; text-decoration: none; }
 .monogramme { display: grid; place-items: center; width: 38px; height: 38px; background: #176653; color: white; border-radius: 12px; font-size: 24px; }
-.nav-accueil { display: flex; align-items: center; gap: 18px; }
-.statut-lien { font-size: 13px; color: #416159; text-decoration: none; font-weight: 500; }
-.statut-lien:hover { text-decoration: underline; }
-.statut-lien--principal { color: #176653; font-weight: 600; }
+.liens-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; font-size: 14px; font-weight: 600; }
+.liens-entete a:not(.bouton) { color: #176653; text-underline-offset: 3px; text-decoration: none; }
+.liens-entete a:not(.bouton):hover { text-decoration: underline; }
+.bouton {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: fit-content;
+  min-height: 44px;
+  padding: 10px 17px;
+  background: #176653;
+  color: white;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+.bouton:hover { background: #114e40; }
 .introduction { padding: 90px 0 72px; max-width: 840px; }
 .surtitre { color: #176653; font-weight: 600; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
 .page h1 { font-size: clamp(36px, 5.5vw, 64px); line-height: 1.1; letter-spacing: -.045em; margin: 24px 0; font-weight: 650; }
@@ -42,7 +59,7 @@ footer { border-top: 1px solid #dce2dc; padding: 26px 0; font-size: 12px; color:
 
 .auth-carte-simple {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   background: #ffffff;
   border: 1px solid #ebedf0;
   border-radius: 8px;
@@ -71,6 +88,12 @@ footer { border-top: 1px solid #dce2dc; padding: 26px 0; font-size: 12px; color:
 .formulaire {
   display: grid;
   gap: 16px;
+}
+
+.champs-doubles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
 
 .champ {
@@ -166,6 +189,24 @@ footer { border-top: 1px solid #dce2dc; padding: 26px 0; font-size: 12px; color:
   font-size: 13px;
   color: #dc3545;
   line-height: 1.4;
+}
+
+.case-a-cocher {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  color: #495057;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.case-a-cocher input {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  accent-color: #0d6efd;
+  flex-shrink: 0;
 }
 
 .auth-carte-simple .bouton-principal,
@@ -375,6 +416,7 @@ footer { border-top: 1px solid #dce2dc; padding: 26px 0; font-size: 12px; color:
   .etapes { grid-template-columns: 1fr; gap: 28px; margin-bottom: 40px; }
   .auth-carte-simple,
   .espace-carte { padding: 24px 18px; }
+  .champs-doubles,
   .profil-grille,
   .espace-actions { grid-template-columns: 1fr; }
 }

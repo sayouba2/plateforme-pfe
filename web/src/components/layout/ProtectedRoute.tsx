@@ -30,9 +30,9 @@ export function ProtectedRoute({
     return (
       <AuthLayout
         titre="Vérification"
-        sousTitre="Restauration sécurisée de votre session en cours."
+        sousTitre="Vérification de votre session en cours."
       >
-        <AlertBanner variant="info" message="Vérification de votre authentification en cours…" />
+        <AlertBanner variant="info" message="Vérification de la session…" />
       </AuthLayout>
     )
   }
@@ -45,7 +45,7 @@ export function ProtectedRoute({
     return (
       <AuthLayout
         titre="Accès restreint"
-        sousTitre="Votre compte ne dispose pas du rôle étudiant requis pour accéder à cet espace."
+        sousTitre="Votre compte est connecté mais ne dispose pas du rôle étudiant requis pour accéder à cet espace."
       >
         <AlertBanner
           variant="error"
@@ -56,7 +56,7 @@ export function ProtectedRoute({
             type="button"
             className="bouton-auth-principal"
             onClick={() => {
-              void logout().then(() => onNavigate('/login', { replace: true }))
+              void logout().then(() => onNavigate('/connexion', { replace: true }))
             }}
           >
             Se déconnecter

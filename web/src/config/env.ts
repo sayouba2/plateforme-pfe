@@ -8,7 +8,11 @@ function normalizeBaseUrl(rawUrl: string | undefined): string {
   if (!trimmed) {
     return '/api/v1'
   }
-  return trimmed.endsWith('/') ? trimmed.slice(0, -1) : trimmed
+  let end = trimmed.length
+  while (end > 0 && trimmed[end - 1] === '/') {
+    end -= 1
+  }
+  return end === 0 ? '/api/v1' : trimmed.slice(0, end)
 }
 
 export function getAppConfig(overrides?: Partial<AppConfig>): AppConfig {
@@ -18,9 +22,10 @@ export function getAppConfig(overrides?: Partial<AppConfig>): AppConfig {
     typeof import.meta.env?.VITE_USE_MOCKS === 'string'
       ? import.meta.env.VITE_USE_MOCKS
       : undefined
-  const isDev = Boolean(import.meta.env?.DEV)
 
-  const useMocksFromEnv = rawUseMocks !== undefined ? rawUseMocks === 'true' : isDev
+  // Par défaut : API Django réelle (/api/v1 sur la même origine).
+  // Définir VITE_USE_MOCKS=true pour tester sans backend démarré.
+  const useMocksFromEnv = rawUseMocks === 'true'
 
   return {
     apiBaseUrl: overrides?.apiBaseUrl ?? normalizeBaseUrl(rawApiUrl),

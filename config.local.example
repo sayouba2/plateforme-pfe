@@ -7,6 +7,11 @@ DJANGO_DEBUG=True
 DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,testserver
 DJANGO_API_DOCS_ENABLED=True
 
+# Inscription (F01) : page web qui reçoit le lien de confirmation.
+PUBLIC_WEB_URL=http://localhost:5173
+# Les tests utilisent une boîte mémoire. Pour une démo locale, voir backend/README.md.
+DJANGO_EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend
+
 # PostgreSQL Docker. Utiliser un mot de passe URL-safe dans DATABASE_URL.
 POSTGRES_DB=pfe
 POSTGRES_USER=pfe

@@ -46,6 +46,56 @@ Compose impose Redis pour les trois workers et `check --deploy` refuse le cache 
 La pagination utilise 20 éléments par défaut et
 plafonne `page_size` à 100.
 
+## Authentification web (F01, F02)
+
+Contrat de référence : [`docs/conception/openapi-etudiant-web.yaml`](../docs/conception/openapi-etudiant-web.yaml).
+Session Django par cookie `HttpOnly` ; le web n'utilise ni JWT ni `localStorage`.
+
+| Méthode | Route | Rôle |
+| --- | --- | --- |
+| `GET` | `/api/v1/auth/csrf` | Pose le cookie `csrftoken` (préalable à tout `POST`) |
+| `POST` | `/api/v1/auth/register/student` | Inscription étudiante, domaine `@uca.ac.ma` |
+| `POST` | `/api/v1/auth/register/student/confirm` | Active le compte avec le jeton reçu par e-mail |
+| `POST` | `/api/v1/auth/login` | Ouvre la session |
+| `GET` | `/api/v1/me` | Compte de la session courante |
+| `POST` | `/api/v1/auth/logout` | Détruit la session |
+
+- Les `POST` exigent l'en-tête `X-CSRFToken`, y compris l'inscription et la connexion.
+- Le rôle `etudiant` est fixé côté serveur ; tout champ inconnu (`role`, `status`…) est refusé en `422`.
+- L'inscription renvoie toujours le même message, que l'adresse existe ou non.
+- Le mot de passe doit faire au moins 12 caractères (validateurs Django, hachage Argon2).
+- Le jeton de confirmation est stocké haché, expire après 24 h et ne sert qu'une fois.
+- Limites de débit : inscription 5/h/IP, confirmation 10/min/IP, connexion 5/min par IP et adresse.
+- Erreurs : `{"detail": "...", "code": "..."}` ; `422` avec `errors` pour une saisie invalide.
+
+Un compte en attente de confirmation ou désactivé reçoit `403 ACCOUNT_NOT_ACTIVE` si ses
+identifiants sont corrects.
+
+### Démo locale de l’inscription
+
+Depuis `backend/`, une fois la base locale migrée, démarrez Django avec une boîte fictive dans
+un dossier privé. Le serveur Vite utilise cette API à travers le proxy `/api/`.
+
+```bash
+pfe_demo_mailbox=$(mktemp -d /tmp/pfe-mails.XXXXXX)
+DJANGO_DEBUG=1 \
+DJANGO_EMAIL_BACKEND=django.core.mail.backends.filebased.EmailBackend \
+DJANGO_EMAIL_FILE_PATH="$pfe_demo_mailbox" \
+uv run --locked python manage.py runserver localhost:8000
+```
+
+Sur `http://localhost:5173/inscription`, inscrivez un compte fictif avec une adresse du domaine
+institutionnel. Ouvrez le message de confirmation dans la boîte de démo, suivez le lien et
+confirmez l’adresse. La connexion devient alors possible.
+
+### Envoi des e-mails en production
+
+Configurez `PUBLIC_WEB_URL` avec l’origine HTTPS du web et
+`DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`. Le serveur SMTP se règle
+avec `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USE_TLS` ou
+`DJANGO_EMAIL_USE_SSL`, et les identifiants fournis par le déploiement. Configurez l’expéditeur avec
+`DJANGO_DEFAULT_FROM_EMAIL`. Le backend mémoire par défaut ne livre aucun e-mail à l’extérieur.
+
 ## Commandes utiles
 
 | Action | Commande |
@@ -103,7 +153,7 @@ de cas d'utilisation, seront implémentés après leur modèle de classes et leu
 
 | Application | Contenu |
 | --- | --- |
-| `accounts` | Utilisateur et 5 rôles présents ; inscription, validation des comptes entreprise et tuteurs à livrer |
+| `accounts` | Utilisateur et 5 rôles ; inscription étudiante, connexion/déconnexion (F01/F02) livrées ; validation des comptes entreprise et tuteurs à livrer |
 | `offers` | Offres de stage |
 | `applications` | Candidatures, téléversement des CV |
 | `agreements` | Conventions (approbation entreprise, validation admin) |

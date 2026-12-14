@@ -1,60 +1,65 @@
 export type Role =
-  | 'STUDENT'
-  | 'COMPANY_MANAGER'
-  | 'COMPANY_TUTOR'
-  | 'ACADEMIC_SUPERVISOR'
-  | 'ADMIN'
-
-export type AccountStatus =
-  | 'PENDING_ACTIVATION'
-  | 'PENDING_VALIDATION'
-  | 'ACTIVE'
-  | 'DISABLED'
+  | 'etudiant'
+  | 'responsable_entreprise'
+  | 'tuteur_entreprise'
+  | 'encadrant_academique'
+  | 'administrateur'
 
 /**
- * Requête de connexion (PDF §3.1, §5.2 et seq-auth.png).
- * client_type = "web" indique au backend de placer le refresh token dans un cookie HttpOnly.
- * À confirmer avec Hamza si client_type est requis dans le corps final.
+ * Corps envoyé à POST /api/v1/auth/register/student (openapi-etudiant-web.yaml).
+ * additionalProperties: false -> role et status sont strictement interdits côté client.
+ */
+export interface StudentRegistrationPayload {
+  readonly email: string
+  readonly first_name: string
+  readonly last_name: string
+  readonly password: string
+}
+
+/**
+ * Réponse 201 de POST /api/v1/auth/register/student (schéma Message).
+ */
+export interface StudentRegistrationResponse {
+  readonly detail: string
+}
+
+/**
+ * Corps envoyé à POST /api/v1/auth/register/student/confirm.
+ */
+export interface EmailConfirmationPayload {
+  readonly token: string
+}
+
+/**
+ * Corps envoyé à POST /api/v1/auth/login (Session Django + CSRF).
  */
 export interface LoginPayload {
   readonly email: string
   readonly password: string
-  readonly client_type?: 'web'
 }
 
 /**
- * Réponse attendue de POST /api/v1/auth/login et POST /api/v1/auth/refresh (seq-auth.png).
- * Structure exacte à confirmer avec Hamza et mosap20.
- */
-export interface AuthTokenResponse {
-  readonly access_token: string
-  readonly expires_in: number
-}
-
-/**
- * Profil connecté renvoyé par GET /api/v1/me (PDF §6.2).
+ * Réponse 200 de POST /api/v1/auth/login et GET /api/v1/me (schéma Me).
  */
 export interface AuthenticatedUser {
-  readonly id: string | number
+  readonly id: number
   readonly email: string
   readonly first_name: string
   readonly last_name: string
   readonly role: Role
-  readonly status: AccountStatus
-  readonly created_at?: string
-  readonly program?: string | null
-  readonly phone?: string | null
 }
 
 export type ApiErrorCode =
+  | 'MALFORMED_REQUEST'
+  | 'VALIDATION_ERROR'
+  | 'CONFIRMATION_LINK_INVALID'
   | 'INVALID_CREDENTIALS'
   | 'ACCOUNT_NOT_ACTIVE'
-  | 'VALIDATION_ERROR'
-  | 'RATE_LIMITED'
-  | 'TOO_MANY_ATTEMPTS'
-  | 'TOKEN_INVALID_OR_EXPIRED'
-  | 'FORBIDDEN'
-  | 'NOT_FOUND'
+  | 'NOT_AUTHENTICATED'
+  | 'ROLE_FORBIDDEN'
+  | 'CSRF_FAILED'
+  | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'THROTTLED'
   | 'NETWORK_ERROR'
   | 'UNKNOWN_ERROR'
 

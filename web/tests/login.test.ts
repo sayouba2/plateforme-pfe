@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { evaluateRouteAccess } from '../src/auth/routeGuard.ts'
-import { createTokenStore } from '../src/auth/tokenStore.ts'
 import { createAuthMockDriver } from '../src/mocks/authMock.ts'
 import { createAuthService } from '../src/services/authService.ts'
 import { createHttpClient } from '../src/services/httpClient.ts'
@@ -12,13 +11,11 @@ const VALID_TEST_SECRET = 'x'.repeat(16)
 
 function createMockService() {
   const mockDriver = createAuthMockDriver({ latencyMs: 0, persistDemoSession: false })
-  const tokenStore = createTokenStore()
   const service = createAuthService({
     config: { apiBaseUrl: '/api/v1', useMocks: true },
-    tokenStore,
     mockDriver,
   })
-  return { service, mockDriver, tokenStore }
+  return { service, mockDriver }
 }
 
 test('validation login : accepte un formulaire valide et rejette les champs manquants', () => {
@@ -36,16 +33,20 @@ test('validation login : accepte un formulaire valide et rejette les champs manq
   assert.ok(invalidEmailErrors.email)
 })
 
-test('connexion réussie : stocke l’access token uniquement en mémoire et récupère /me', async () => {
-  const { service, tokenStore } = createMockService()
+test('connexion & profil mock : authentifie l’étudiant, lit /me, puis déconnecte proprement', async () => {
+  const { service } = createMockService()
+
+  assert.equal(await service.restoreSession(), null)
 
   const user = await service.login('etudiant.test@uca.ac.ma', VALID_TEST_SECRET)
-
   assert.equal(user.email, 'etudiant.test@uca.ac.ma')
-  assert.equal(user.role, 'STUDENT')
-  assert.equal(user.status, 'ACTIVE')
-  assert.ok(tokenStore.getAccessToken())
-  assert.equal(service.getAccessToken(), tokenStore.getAccessToken())
+  assert.equal(user.role, 'etudiant')
+
+  const restored = await service.restoreSession()
+  assert.deepEqual(restored, user)
+
+  await service.logout()
+  assert.equal(await service.restoreSession(), null)
 })
 
 test('connexion échouée : erreur générique 401 identique pour e-mail inconnu et mot de passe erroné', async () => {
@@ -75,7 +76,7 @@ test('connexion échouée : erreur générique 401 identique pour e-mail inconnu
   )
 })
 
-test('connexion refusée : compte désactivé (403 ACCOUNT_NOT_ACTIVE) et débit limité (429)', async () => {
+test('connexion refusée : compte désactivé (403 ACCOUNT_NOT_ACTIVE) et débit limité (429 THROTTLED)', async () => {
   const { service } = createMockService()
 
   await assert.rejects(
@@ -93,6 +94,7 @@ test('connexion refusée : compte désactivé (403 ACCOUNT_NOT_ACTIVE) et débit
     (error: unknown) => {
       assert.ok(error instanceof ApiClientError)
       assert.equal(error.status, 429)
+      assert.equal(error.code, 'THROTTLED')
       assert.equal(error.retryAfterSeconds, 60)
       return true
     },
@@ -100,61 +102,37 @@ test('connexion refusée : compte désactivé (403 ACCOUNT_NOT_ACTIVE) et débit
 })
 
 test('protection de route : refuse l’accès sans authentification ou avec un autre rôle', () => {
-  assert.deepEqual(evaluateRouteAccess('loading', null, 'STUDENT'), { action: 'loading' })
-  assert.deepEqual(evaluateRouteAccess('unauthenticated', null, 'STUDENT'), {
+  assert.deepEqual(evaluateRouteAccess('loading', null, 'etudiant'), { action: 'loading' })
+  assert.deepEqual(evaluateRouteAccess('unauthenticated', null, 'etudiant'), {
     action: 'redirect',
-    to: '/login',
+    to: '/connexion',
   })
 
   const companyUser: AuthenticatedUser = {
-    id: 3,
+    id: 44,
     email: 'responsable.test@example.ma',
     first_name: 'Nadia',
     last_name: 'Tazi',
-    role: 'COMPANY_MANAGER',
-    status: 'ACTIVE',
+    role: 'responsable_entreprise',
   }
-  assert.deepEqual(evaluateRouteAccess('authenticated', companyUser, 'STUDENT'), {
+  assert.deepEqual(evaluateRouteAccess('authenticated', companyUser, 'etudiant'), {
     action: 'forbidden',
   })
 
   const studentUser: AuthenticatedUser = {
-    id: 1,
+    id: 42,
     email: 'etudiant.test@uca.ac.ma',
     first_name: 'Salma',
     last_name: 'El Amrani',
-    role: 'STUDENT',
-    status: 'ACTIVE',
+    role: 'etudiant',
   }
-  assert.deepEqual(evaluateRouteAccess('authenticated', studentUser, 'STUDENT'), {
+  assert.deepEqual(evaluateRouteAccess('authenticated', studentUser, 'etudiant'), {
     action: 'allow',
   })
 })
 
-test('renouvellement et expiration de session : restaure via refresh, puis déconnecte proprement', async () => {
-  const { service, mockDriver, tokenStore } = createMockService()
-
-  // Sans session active, restoreSession() retourne null (redirection vers /login).
-  assert.equal(await service.restoreSession(), null)
-
-  await service.login('etudiant.test@uca.ac.ma', VALID_TEST_SECRET)
-  const initialToken = tokenStore.getAccessToken()
-  assert.ok(initialToken)
-
-  // Simule une expiration de l'access token : getMe() déclenche refresh() automatiquement.
-  mockDriver.expireAccessTokenForTest()
-  const refreshedProfile = await service.getMe()
-  assert.equal(refreshedProfile.email, 'etudiant.test@uca.ac.ma')
-  assert.notEqual(tokenStore.getAccessToken(), initialToken)
-
-  // Déconnexion : révoque côté mock et efface le token en mémoire.
-  await service.logout()
-  assert.equal(tokenStore.getAccessToken(), null)
-  assert.equal(await service.restoreSession(), null)
-})
-
-test('expiration complète : si refresh échoue sur 401, notifie les abonnés et vide le jeton', async () => {
-  const { service, mockDriver, tokenStore } = createMockService()
+test('session expirée : getMe en 401 notifie les abonnés pour rediriger vers la connexion', async () => {
+  const { service, mockDriver } = createMockService()
   let expiredTriggered = false
   service.subscribeSessionExpired(() => {
     expiredTriggered = true
@@ -168,84 +146,128 @@ test('expiration complète : si refresh échoue sur 401, notifie les abonnés et
     (error: unknown) => {
       assert.ok(error instanceof ApiClientError)
       assert.equal(error.status, 401)
+      assert.equal(error.code, 'NOT_AUTHENTICATED')
       return true
     },
   )
 
   assert.equal(expiredTriggered, true)
-  assert.equal(tokenStore.getAccessToken(), null)
 })
 
-test('mode HTTP réel : envoie credentials include, Authorization Bearer, refresh et logout sur /api/v1', async () => {
-  const calls: Array<{ url: string; method: string; authHeader: string | null; credentials?: RequestCredentials }> = []
-  let meAttempts = 0
+test('API réelle Session/CSRF : gère GET /auth/csrf, X-CSRFToken, /auth/login, /me et /auth/logout', async () => {
+  const calls: Array<{
+    url: string
+    method: string
+    csrfHeader: string | null
+    body: Record<string, unknown> | null
+    credentials: RequestCredentials | undefined
+    cache: RequestCache | undefined
+    redirect: RequestRedirect | undefined
+  }> = []
 
   const fakeFetch: typeof fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input.toString()
     const headers = (init?.headers ?? {}) as Record<string, string>
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null
+
     calls.push({
       url,
       method: init?.method ?? 'GET',
-      authHeader: headers.Authorization ?? null,
-      ...(init?.credentials !== undefined ? { credentials: init.credentials } : {}),
+      csrfHeader: headers['X-CSRFToken'] ?? null,
+      body,
+      credentials: init?.credentials,
+      cache: init?.cache,
+      redirect: init?.redirect,
     })
 
-    if (url === '/api/v1/auth/login') {
-      return new Response(JSON.stringify({ access_token: 'jwt-1', expires_in: 900 }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
+    if (url.endsWith('/auth/csrf')) {
+      return new Response(null, { status: 204 })
     }
-    if (url === '/api/v1/me') {
-      meAttempts += 1
-      if (meAttempts === 2) {
-        return new Response(JSON.stringify({ code: 'TOKEN_INVALID_OR_EXPIRED' }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
+    if (url.endsWith('/auth/login') || url.endsWith('/me')) {
       return new Response(
         JSON.stringify({
-          id: 1,
+          id: 42,
           email: 'etudiant.test@uca.ac.ma',
           first_name: 'Salma',
           last_name: 'El Amrani',
-          role: 'STUDENT',
-          status: 'ACTIVE',
+          role: 'etudiant',
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )
     }
-    if (url === '/api/v1/auth/refresh') {
-      return new Response(JSON.stringify({ access_token: 'jwt-2', expires_in: 900 }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    }
-    if (url === '/api/v1/auth/logout') {
+    if (url.endsWith('/auth/logout')) {
       return new Response(null, { status: 204 })
     }
     return new Response(null, { status: 404 })
   }
 
-  const service = createAuthService({
-    config: { apiBaseUrl: '/api/v1', useMocks: false },
-    httpClient: createHttpClient('/api/v1', fakeFetch),
+  let csrfCookie = 'csrftoken=csrf-before-login'
+  const httpClient = createHttpClient('/api/v1', {
+    fetchImpl: fakeFetch,
+    getCookieString: () => csrfCookie,
+    origin: 'http://localhost:5173',
   })
 
-  await service.login('etudiant.test@uca.ac.ma', VALID_TEST_SECRET)
-  const refreshedMe = await service.getMe()
-  assert.equal(refreshedMe.email, 'etudiant.test@uca.ac.ma')
+  const service = createAuthService({
+    config: { apiBaseUrl: '/api/v1', useMocks: false },
+    httpClient,
+  })
+
+  const loggedUser = await service.login('Etudiant.Test@uca.ac.ma', VALID_TEST_SECRET)
+  assert.equal(loggedUser.role, 'etudiant')
+
+  // Django renouvelle le csrftoken à la connexion ; le client doit relire le cookie avant logout.
+  csrfCookie = 'csrftoken=csrf-after-login'
+  const me = await service.getMe()
+  assert.equal(me.id, 42)
+
   await service.logout()
 
-  assert.equal(calls[0]?.url, '/api/v1/auth/login')
-  assert.equal(calls[0]?.credentials, 'include')
-  assert.equal(calls[1]?.url, '/api/v1/me')
-  assert.equal(calls[1]?.authHeader, 'Bearer jwt-1')
-  assert.equal(calls[2]?.url, '/api/v1/me')
-  assert.equal(calls[3]?.url, '/api/v1/auth/refresh')
-  assert.equal(calls[4]?.url, '/api/v1/me')
-  assert.equal(calls[4]?.authHeader, 'Bearer jwt-2')
-  assert.equal(calls[5]?.url, '/api/v1/auth/logout')
-  assert.equal(calls[5]?.authHeader, 'Bearer jwt-2')
+  assert.equal(calls[0]?.url, 'http://localhost:5173/api/v1/auth/csrf')
+  assert.equal(calls[1]?.url, 'http://localhost:5173/api/v1/auth/login')
+  assert.equal(calls[1]?.csrfHeader, 'csrf-before-login')
+  assert.deepEqual(calls[1]?.body, {
+    email: 'etudiant.test@uca.ac.ma',
+    password: VALID_TEST_SECRET,
+  })
+  assert.equal(calls[1]?.credentials, 'same-origin')
+  assert.equal(calls[1]?.cache, 'no-store')
+  assert.equal(calls[1]?.redirect, 'error')
+  assert.equal(calls[2]?.url, 'http://localhost:5173/api/v1/me')
+  assert.equal(calls[3]?.url, 'http://localhost:5173/api/v1/auth/csrf')
+  assert.equal(calls[4]?.url, 'http://localhost:5173/api/v1/auth/logout')
+  assert.equal(calls[4]?.csrfHeader, 'csrf-after-login')
+})
+
+test('sécurité client HTTP : refuse une requête POST sans cookie csrftoken et une URL cross-origin', async () => {
+  const noCookieClient = createHttpClient('/api/v1', {
+    fetchImpl: async () => new Response(null, { status: 204 }),
+    getCookieString: () => '',
+    origin: 'http://localhost:5173',
+  })
+
+  await assert.rejects(
+    () => noCookieClient.request({ method: 'POST', path: '/auth/logout' }),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiClientError)
+      assert.equal(error.status, 403)
+      assert.equal(error.code, 'CSRF_FAILED')
+      return true
+    },
+  )
+
+  const crossOriginClient = createHttpClient('https://evil.example/api/v1', {
+    fetchImpl: async () => new Response(null, { status: 200 }),
+    getCookieString: () => 'csrftoken=abc',
+    origin: 'http://localhost:5173',
+  })
+
+  await assert.rejects(
+    () => crossOriginClient.request({ method: 'GET', path: '/me' }),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiClientError)
+      assert.equal(error.code, 'NETWORK_ERROR')
+      return true
+    },
+  )
 })

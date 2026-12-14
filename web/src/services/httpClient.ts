@@ -4,7 +4,6 @@ export interface HttpRequestOptions {
   readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   readonly path: string
   readonly body?: unknown
-  readonly accessToken?: string | null
   readonly signal?: AbortSignal
 }
 
@@ -12,12 +11,32 @@ export interface HttpClient {
   request<T>(options: HttpRequestOptions): Promise<T>
 }
 
+export interface HttpClientOptions {
+  readonly fetchImpl?: typeof fetch
+  readonly getCookieString?: () => string
+  readonly origin?: string
+}
+
 interface RawApiErrorBody {
   readonly code?: unknown
   readonly detail?: unknown
-  readonly message?: unknown
-  readonly details?: unknown
+  readonly errors?: unknown
 }
+
+const KNOWN_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
+  'MALFORMED_REQUEST',
+  'VALIDATION_ERROR',
+  'CONFIRMATION_LINK_INVALID',
+  'INVALID_CREDENTIALS',
+  'ACCOUNT_NOT_ACTIVE',
+  'NOT_AUTHENTICATED',
+  'ROLE_FORBIDDEN',
+  'CSRF_FAILED',
+  'UNSUPPORTED_MEDIA_TYPE',
+  'THROTTLED',
+  'NETWORK_ERROR',
+  'UNKNOWN_ERROR',
+])
 
 function parseRetryAfter(headerValue: string | null): number | undefined {
   if (!headerValue) {
@@ -29,48 +48,36 @@ function parseRetryAfter(headerValue: string | null): number | undefined {
 
 function mapStatusToDefaultCode(status: number): ApiErrorCode {
   switch (status) {
-    case 401:
-      return 'INVALID_CREDENTIALS'
-    case 403:
-      return 'FORBIDDEN'
-    case 404:
-      return 'NOT_FOUND'
-    case 422:
     case 400:
+      return 'MALFORMED_REQUEST'
+    case 401:
+      return 'NOT_AUTHENTICATED'
+    case 403:
+      return 'ROLE_FORBIDDEN'
+    case 415:
+      return 'UNSUPPORTED_MEDIA_TYPE'
+    case 422:
       return 'VALIDATION_ERROR'
     case 429:
-      return 'RATE_LIMITED'
+      return 'THROTTLED'
     default:
       return 'UNKNOWN_ERROR'
   }
 }
 
 function parseErrorCode(rawCode: unknown, status: number): ApiErrorCode {
-  const knownCodes: ReadonlySet<string> = new Set<ApiErrorCode>([
-    'INVALID_CREDENTIALS',
-    'ACCOUNT_NOT_ACTIVE',
-    'VALIDATION_ERROR',
-    'RATE_LIMITED',
-    'TOO_MANY_ATTEMPTS',
-    'TOKEN_INVALID_OR_EXPIRED',
-    'FORBIDDEN',
-    'NOT_FOUND',
-    'NETWORK_ERROR',
-    'UNKNOWN_ERROR',
-  ])
-
-  if (typeof rawCode === 'string' && knownCodes.has(rawCode)) {
+  if (typeof rawCode === 'string' && KNOWN_CODES.has(rawCode)) {
     return rawCode as ApiErrorCode
   }
   return mapStatusToDefaultCode(status)
 }
 
-function extractFieldErrors(details: unknown): FieldErrorMap {
-  if (!details || typeof details !== 'object' || Array.isArray(details)) {
+function extractFieldErrors(rawErrors: unknown): FieldErrorMap {
+  if (!rawErrors || typeof rawErrors !== 'object' || Array.isArray(rawErrors)) {
     return {}
   }
   const result: Record<string, string[]> = {}
-  for (const [key, value] of Object.entries(details)) {
+  for (const [key, value] of Object.entries(rawErrors)) {
     if (typeof value === 'string') {
       result[key] = [value]
     } else if (Array.isArray(value)) {
@@ -89,36 +96,36 @@ function extractErrorMessage(
   body: RawApiErrorBody | null,
   retryAfter?: number,
 ): string {
-  if (status === 429 || code === 'RATE_LIMITED' || code === 'TOO_MANY_ATTEMPTS') {
+  if (status === 429 || code === 'THROTTLED') {
     return retryAfter
-      ? `Trop de tentatives de connexion. Veuillez réessayer dans ${retryAfter} secondes.`
-      : 'Trop de tentatives de connexion. Veuillez patienter avant de réessayer.'
+      ? `Trop de demandes. Veuillez réessayer dans ${retryAfter} secondes.`
+      : 'Trop de demandes. Veuillez patienter avant de réessayer.'
   }
-  if (code === 'ACCOUNT_NOT_ACTIVE') {
-    return 'Votre compte est désactivé ou en attente d’activation. Contactez l’administration.'
+  if (code === 'CSRF_FAILED') {
+    return 'La vérification de sécurité a échoué. Actualisez la page puis réessayez.'
   }
   if (code === 'INVALID_CREDENTIALS') {
-    return 'Identifiants invalides. Vérifiez votre adresse e-mail et votre mot de passe.'
+    return 'Adresse e-mail ou mot de passe incorrect.'
   }
-  if (code === 'TOKEN_INVALID_OR_EXPIRED') {
-    return 'Votre session a expiré. Veuillez vous reconnecter.'
+  if (code === 'ACCOUNT_NOT_ACTIVE') {
+    return 'Votre compte est inactif ou en attente de confirmation par e-mail.'
+  }
+  if (code === 'CONFIRMATION_LINK_INVALID') {
+    return 'Ce lien de confirmation est invalide, expiré ou déjà utilisé.'
+  }
+  if (code === 'NOT_AUTHENTICATED') {
+    return 'Authentification requise. Veuillez vous reconnecter.'
+  }
+  if (code === 'ROLE_FORBIDDEN') {
+    return 'Action non autorisée pour ce compte.'
   }
   if (body && typeof body.detail === 'string' && body.detail.trim()) {
     return body.detail
   }
-  if (body && typeof body.message === 'string' && body.message.trim()) {
-    return body.message
-  }
-  if (status === 401) {
-    return 'Authentification requise. Veuillez vous reconnecter.'
-  }
-  if (status === 403) {
-    return 'Accès refusé pour ce compte.'
-  }
-  if (status === 422 || status === 400) {
+  if (status === 422) {
     return 'Certains champs sont invalides. Veuillez vérifier votre saisie.'
   }
-  return 'Une erreur est survenue lors de la communication avec le serveur.'
+  return 'Le service est momentanément indisponible. Réessayez dans un instant.'
 }
 
 async function parseJsonSafely(response: Response): Promise<RawApiErrorBody | null> {
@@ -134,57 +141,122 @@ async function parseJsonSafely(response: Response): Promise<RawApiErrorBody | nu
   }
 }
 
+function readCsrfCookie(cookieString: string): string | null {
+  const parts = cookieString.split(';')
+  for (const part of parts) {
+    const trimmed = part.trim()
+    if (trimmed.startsWith('csrftoken=')) {
+      const value = trimmed.slice('csrftoken='.length)
+      return value || null
+    }
+  }
+  return null
+}
+
+function resolveRequestUrl(baseUrl: string, path: string, expectedOrigin?: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  const target = `${baseUrl}${normalizedPath}`
+
+  if (expectedOrigin) {
+    const resolved = new URL(target, expectedOrigin)
+    if (resolved.origin !== expectedOrigin) {
+      throw new ApiClientError({
+        status: 0,
+        code: 'NETWORK_ERROR',
+        message: 'L’API doit être accessible sur la même origine.',
+      })
+    }
+    return resolved.toString()
+  }
+
+  return target
+}
+
+function defaultGetCookieString(): string {
+  return typeof document !== 'undefined' ? document.cookie : ''
+}
+
+function defaultGetOrigin(): string | undefined {
+  return typeof window !== 'undefined' ? window.location.origin : undefined
+}
+
 export function createHttpClient(
   baseUrl: string,
-  fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis),
+  options: HttpClientOptions = {},
 ): HttpClient {
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const getCookieString = options.getCookieString ?? defaultGetCookieString
+  const expectedOrigin = options.origin ?? defaultGetOrigin()
+
+  async function executeFetch(requestOptions: HttpRequestOptions, extraHeaders?: Record<string, string>) {
+    const url = resolveRequestUrl(baseUrl, requestOptions.path, expectedOrigin)
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...extraHeaders,
+    }
+    if (requestOptions.body !== undefined) {
+      headers['Content-Type'] = 'application/json'
+    }
+
+    const init: RequestInit = {
+      method: requestOptions.method,
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+    }
+    if (requestOptions.body !== undefined) {
+      init.body = JSON.stringify(requestOptions.body)
+    }
+    if (requestOptions.signal !== undefined) {
+      init.signal = requestOptions.signal
+    }
+
+    let response: Response
+    try {
+      response = await fetchImpl(url, init)
+    } catch {
+      throw new ApiClientError({
+        status: 0,
+        code: 'NETWORK_ERROR',
+        message: 'Impossible de joindre le serveur. Vérifiez votre connexion.',
+      })
+    }
+
+    if (!response.ok) {
+      const body = await parseJsonSafely(response)
+      const code = parseErrorCode(body?.code, response.status)
+      const retryAfter = parseRetryAfter(response.headers.get('retry-after'))
+      throw new ApiClientError({
+        status: response.status,
+        code,
+        message: extractErrorMessage(response.status, code, body, retryAfter),
+        fieldErrors: extractFieldErrors(body?.errors),
+        ...(retryAfter !== undefined ? { retryAfterSeconds: retryAfter } : {}),
+      })
+    }
+
+    return response
+  }
+
   return {
-    async request<T>(options: HttpRequestOptions): Promise<T> {
-      const headers: Record<string, string> = {
-        Accept: 'application/json',
-      }
-      if (options.body !== undefined) {
-        headers['Content-Type'] = 'application/json'
-      }
-      if (options.accessToken) {
-        headers.Authorization = `Bearer ${options.accessToken}`
+    async request<T>(requestOptions: HttpRequestOptions): Promise<T> {
+      const extraHeaders: Record<string, string> = {}
+
+      if (requestOptions.method !== 'GET') {
+        await executeFetch({ method: 'GET', path: '/auth/csrf' })
+        const csrfToken = readCsrfCookie(getCookieString())
+        if (!csrfToken) {
+          throw new ApiClientError({
+            status: 403,
+            code: 'CSRF_FAILED',
+            message: 'La vérification de sécurité a échoué. Actualisez la page puis réessayez.',
+          })
+        }
+        extraHeaders['X-CSRFToken'] = csrfToken
       }
 
-      const init: RequestInit = {
-        method: options.method,
-        headers,
-        credentials: 'include',
-      }
-      if (options.body !== undefined) {
-        init.body = JSON.stringify(options.body)
-      }
-      if (options.signal !== undefined) {
-        init.signal = options.signal
-      }
-
-      let response: Response
-      try {
-        response = await fetchImpl(`${baseUrl}${options.path}`, init)
-      } catch {
-        throw new ApiClientError({
-          status: 0,
-          code: 'NETWORK_ERROR',
-          message: 'Impossible de joindre le serveur. Vérifiez votre connexion.',
-        })
-      }
-
-      if (!response.ok) {
-        const body = await parseJsonSafely(response)
-        const code = parseErrorCode(body?.code, response.status)
-        const retryAfter = parseRetryAfter(response.headers.get('retry-after'))
-        throw new ApiClientError({
-          status: response.status,
-          code,
-          message: extractErrorMessage(response.status, code, body, retryAfter),
-          fieldErrors: extractFieldErrors(body?.details),
-          ...(retryAfter !== undefined ? { retryAfterSeconds: retryAfter } : {}),
-        })
-      }
+      const response = await executeFetch(requestOptions, extraHeaders)
 
       if (response.status === 204) {
         return undefined as T

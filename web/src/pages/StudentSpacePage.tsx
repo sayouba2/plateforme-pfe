@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { useAuth } from '../context/useAuth.ts'
+import { ApiClientError } from '../types/auth.ts'
 
 interface StudentSpacePageProps {
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
@@ -27,7 +28,13 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
     setErrorMessage(null)
     try {
       await logout()
-      onNavigate('/login', { replace: true })
+      onNavigate('/connexion', { replace: true })
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        setErrorMessage(error.message)
+      } else {
+        setErrorMessage('La déconnexion a échoué. Réessayez dans un instant.')
+      }
     } finally {
       setIsLoggingOut(false)
     }
@@ -42,10 +49,13 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
     setStatusMessage(null)
     try {
       await refreshUser()
-      setStatusMessage('Profil actualisé avec succès depuis GET /api/v1/me.')
-    } catch {
-      setErrorMessage('Votre session n’est plus valide. Redirection vers la connexion.')
-      onNavigate('/login', { replace: true })
+      setStatusMessage('Profil actualisé depuis GET /api/v1/me.')
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 401) {
+        onNavigate('/connexion', { replace: true })
+      } else {
+        setErrorMessage('Impossible de vérifier la session pour le moment.')
+      }
     } finally {
       setIsRefreshing(false)
     }
@@ -74,7 +84,8 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
             Bienvenue, {fullName}.
           </h1>
           <p className="espace-sous-titre">
-            Votre session étudiant est active (jeton d’accès conservé uniquement en mémoire).
+            Votre session Django est active. Cet espace vérifie votre authentification via
+            GET /api/v1/me.
           </p>
 
           {errorMessage ? <AlertBanner variant="error" message={errorMessage} /> : null}
@@ -94,8 +105,8 @@ export function StudentSpacePage({ onNavigate }: StudentSpacePageProps) {
               <dd>{user.role}</dd>
             </div>
             <div className="profil-item">
-              <dt>Statut du compte</dt>
-              <dd>{user.status}</dd>
+              <dt>Identifiant</dt>
+              <dd>#{user.id}</dd>
             </div>
           </dl>
 

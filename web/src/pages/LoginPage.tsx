@@ -8,6 +8,8 @@ import { useAuth } from '../context/useAuth.ts'
 import { ApiClientError } from '../types/auth.ts'
 import {
   hasFormErrors,
+  LOGIN_EMAIL_MAX_LENGTH,
+  PASSWORD_MAX_LENGTH,
   validateLoginForm,
   type LoginFormErrors,
   type LoginFormValues,
@@ -30,7 +32,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
-    if (status === 'authenticated' && user?.role === 'STUDENT') {
+    if (status === 'authenticated' && user) {
       onNavigate('/espace-etudiant', { replace: true })
     }
   }, [status, user, onNavigate])
@@ -78,7 +80,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
       if (error instanceof ApiClientError) {
         setSubmitError(error.message)
       } else {
-        setSubmitError('Une erreur inattendue est survenue. Veuillez réessayer.')
+        setSubmitError('La connexion a échoué. Vérifiez les informations saisies.')
       }
     } finally {
       setIsLoading(false)
@@ -109,7 +111,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
           error={errors.email}
           required
           disabled={isLoading}
-          maxLength={254}
+          maxLength={LOGIN_EMAIL_MAX_LENGTH}
         />
 
         <PasswordField
@@ -122,7 +124,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
           error={errors.password}
           required
           disabled={isLoading}
-          maxLength={128}
+          maxLength={PASSWORD_MAX_LENGTH}
         />
 
         <SubmitButton
@@ -133,13 +135,13 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
       </form>
 
       <p className="auth-pied-carte">
-        Pas encore de compte ?{' '}
+        Pas encore de compte étudiant ?{' '}
         <a
           className="lien-texte"
-          href="/register"
+          href="/inscription"
           onClick={(event) => {
             event.preventDefault()
-            onNavigate('/register')
+            onNavigate('/inscription')
           }}
         >
           S’inscrire
