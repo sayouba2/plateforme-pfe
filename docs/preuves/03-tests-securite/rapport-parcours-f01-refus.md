@@ -1,35 +1,27 @@
-# Rapport de tests de sécurité — Parcours F01/F02 : refus attendus
+# Rapport de tests de sécurité et preuve web — Parcours F01/F02 (#117)
 
-**Auteure :** Samia Rouigui  
-**Date initiale :** 10 décembre 2026  
-**Date de finalisation :** 14 décembre 2026  
-**Issue :** #93 / #117 (parcours complet F01/F02 web)  
-**Branche :** `test/93-parcours-f01-refus` (rebasée sur `develop` après livraison des endpoints)  
-**Fichier testé :** `backend/tests/test_parcours_f01_refus.py`  
-**Pratique DevSecOps :** Tier 1 — Tests de sécurité automatisés
+- **Base initiale :** Samia Rouigui (`test/93-parcours-f01-refus`, 10 décembre 2026)
+- **Finalisation et consolidation sur `develop` :** 14 décembre 2026 (PR `#135`, `#146` et consolidation)
+- **Tickets :** [#117](https://github.com/sayouba2/plateforme-pfe/issues/117) (sous-tâche de [#93](https://github.com/sayouba2/plateforme-pfe/issues/93), s'appuyant sur [#115](https://github.com/sayouba2/plateforme-pfe/issues/115) et [#116](https://github.com/sayouba2/plateforme-pfe/issues/116))
+- **Fichier de tests :** [`backend/tests/test_parcours_f01_refus.py`](../../../backend/tests/test_parcours_f01_refus.py)
+- **Pratique DevSecOps :** Tier 1 — Automated Security Testing
 
 ---
 
-## 1. Objectif
+## 1. Objectif et traçabilité du ticket #117
 
-Vérifier que le parcours d'authentification F01/F02 applique correctement les trois refus de
-sécurité définis dans la matrice d'autorisations, et que le parcours complet fonctionne de bout
-en bout avec CSRF réel.
+Valider de bout en bout le parcours web d'inscription étudiante (F01) et de gestion de session (F02) avec des données et une boîte de réception fictives, ainsi que les refus de sécurité attendus selon le contrat [#115](../../conception/openapi-etudiant-web.yaml) et la [matrice d'autorisations](../../conception/matrice-autorisations.md) :
 
-| Scénario | Référence |
-| --- | --- |
-| Compte désactivé (`is_active=False`) | RULES.md §12 — AUT-02 |
-| Session terminée (logout révoque l'accès, rejeu de cookie bloqué) | ARCHITECTURE.md §3 — D10 |
-| Accès à une ressource réservée à un autre rôle (BFLA) | OWASP API5:2023 |
-| Parcours complet inscription → confirmation → connexion → espace → déconnexion | PRD F01/F02 |
+| Scénario (#117) | Exigence vérifiée | Classe dans `test_parcours_f01_refus.py` | Statut |
+| --- | --- | --- | --- |
+| 1. Parcours complet F01 → F02 | Inscription `@uca.ac.ma`, refus avant confirmation (`403`), confirmation (`204`), connexion (`200`), accès `/me` et `/student/me`, déconnexion (`204`) avec CSRF réel | `TestParcoursCompletWeb` | ✅ `PASSED` |
+| 2. Domaine & anti-énumération | Adresses hors domaine/sous-domaines refusées (`422`) ; doublon sur compte actif ou en attente → même réponse publique `201` sans altérer le compte existant | `TestInscriptionEtudiant` | ✅ `PASSED` |
+| 3. Liens invalides & compte désactivé | Lien expiré, déjà utilisé ou inconnu (`422 CONFIRMATION_LINK_INVALID`) sans changer l'état ; compte désactivé refusé (`403`/`401`) et révocation immédiate (AUT-02) | `TestConfirmationAdresse`, `TestConnexionEtLimitationDebit`, `TestAccesCompteDesactive` | ✅ `PASSED` |
+| 4. Identifiants invalides & débit | Réponse générique identique (`401 INVALID_CREDENTIALS`) ; dépassement du seuil connexion/inscription → `429 THROTTLED` + `Retry-After` | `TestConnexionEtLimitationDebit`, `TestInscriptionEtudiant` | ✅ `PASSED` |
+| 5. CSRF & cycle de vie session | `403 CSRF_FAILED` sans jeton sur toutes les écritures web ; session expirée ou révoquée à la déconnexion → `401 NOT_AUTHENTICATED` (rejeu cookie bloqué, double logout sans `500`) | `TestCsrfEtSessionWeb` | ✅ `PASSED` |
+| 6. Contrôle d'accès & champs interdits | Étudiant autorisé (`200`), visiteur (`401`), 4 autres rôles en `403 ROLE_FORBIDDEN` sans révéler le rôle attendu (API5) ; champs forgés/inconnus rejetés en `422` (API3) | `TestControleAccesEspaceEtudiant`, `TestChampsInterditsParcoursWeb` | ✅ `PASSED` |
 
-Ces tests couvrent également :
-- L'anti-énumération des comptes (401 identique que l'email existe ou non)
-- La validation du domaine institutionnel `@uca.ac.ma` (PRD F01)
-- Le rejet des champs interdits côté client (`role`, `status`, `owner`, champs inconnus)
-- La limitation de débit sur inscription et connexion (429 + `Retry-After`)
-- La vérification CSRF sur toutes les écritures web
-- L'expiration de session et le blocage du rejeu de cookie
+> **Évolution depuis le brouillon `test/93-parcours-f01-refus`** : tous les marqueurs `@pytest.mark.xfail` sur les endpoints F01/F02 ont été levés (`0 xfail`, `0 xpass`). Les anciens cas exploratoires portant sur des endpoints métier hors périmètre de #117 (phases P1/P2 ultérieures) ont été retirés de ce fichier pour éviter des `XPASS` trompeurs sur routes inexistantes et sont traités avec leurs stories dédiées.
 
 ---
 
@@ -37,162 +29,122 @@ Ces tests couvrent également :
 
 ### 2.1 Vérification de `is_active` à chaque requête
 
-La classe `PermissionDeRole` dans `apps/accounts/permissions.py` vérifie explicitement
-`user.is_active` à chaque appel API, indépendamment de l'existence d'une session :
+La classe `PermissionDeRole` dans `backend/apps/accounts/permissions.py` vérifie explicitement `user.is_active` à chaque appel API, indépendamment de l'existence d'une session :
 
 ```python
-def has_permission(self, request, view):
-    return bool(
-        user.is_authenticated
-        and user.is_active          # ← vérifié à chaque requête
-        and user.role == self.role
-    )
+class PermissionDeRole(BasePermission):
+    role = None
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and self.role is not None
+            and user.role == self.role
+        )
 ```
 
-La classe `EstCompteActif` applique le même contrôle pour les routes non liées à un rôle :
+La classe `EstCompteActif` applique le même contrôle pour les routes authentifiées indépendantes d'un rôle (`/api/v1/me`) :
 
 ```python
 class EstCompteActif(BasePermission):
     def has_permission(self, request, view):
+        user = request.user
         return bool(user and user.is_authenticated and user.is_active)
 ```
 
-Conséquence : désactiver un compte depuis l'interface admin révoque l'accès immédiatement,
-sans attendre l'expiration de la session.
+Conséquence : la désactivation d'un compte révoque l'accès immédiatement, sans attendre l'expiration de la session (AUT-02).
 
 ### 2.2 Séparation 401 / 403 pour les comptes désactivés
 
 | Situation | Code retourné | Raison |
 | --- | --- | --- |
-| Email inexistant ou mauvais mot de passe | `401 INVALID_CREDENTIALS` | Anti-énumération : réponse identique |
-| Compte désactivé + bon mot de passe | `403 ACCOUNT_NOT_ACTIVE` | Distingue l'état du compte sans le révéler si le mdp est faux |
-| Compte désactivé + mauvais mot de passe | `401 INVALID_CREDENTIALS` | Ne révèle pas que le compte est désactivé |
+| E-mail inexistant ou mauvais mot de passe | `401 INVALID_CREDENTIALS` | Anti-énumération : réponse identique |
+| Compte désactivé + bon mot de passe | `403 ACCOUNT_NOT_ACTIVE` | Distingue l'état du compte uniquement après preuve du secret |
+| Compte désactivé + mauvais mot de passe | `401 INVALID_CREDENTIALS` | Ne révèle pas que le compte existe ou est désactivé |
 
-### 2.3 Hachage anti-timing pour les adresses inconnues
+### 2.3 Hachage anti-timing et contrôle R3
 
-`views.py` utilise un hachage factice pour que le temps de réponse soit identique
-qu'une adresse existe ou non, évitant les attaques par timing :
+`identifier_utilisateur()` dans `backend/apps/accounts/views.py` exécute un hachage Argon2id factice lorsque l'adresse est inconnue afin de limiter l'écart temporel, et vérifie l'état de validation de l'entreprise (règle R3) en défense en profondeur :
 
 ```python
 _HACHAGE_FACTICE = make_password(secrets.token_urlsafe(32))
 
-def identifier_utilisateur(email, mot_de_passe):
-    utilisateur = User.objects.filter(email__iexact=email).first()
+def identifier_utilisateur(email: str, mot_de_passe: str):
+    utilisateur = User.objects.select_related("entreprise").filter(email__iexact=email).first()
     if utilisateur is None:
-        check_password(mot_de_passe, _HACHAGE_FACTICE)  # même coût même si inexistant
+        check_password(mot_de_passe, _HACHAGE_FACTICE)
+        logger.warning("Connexion échouée.")
         raise IdentifiantsInvalides
 ```
 
-### 2.4 CSRF obligatoire sur toutes les écritures web
+### 2.4 CSRF obligatoire et révocation de session
 
-Toutes les vues d'écriture (`InscriptionEtudiantView`, `ConnexionView`, `DeconnexionView`) sont
-décorées avec `@method_decorator(csrf_protect, name="dispatch")`. Une écriture sans jeton CSRF
-valide retourne `403 CSRF_FAILED`.
-
-### 2.5 Révocation de session à la déconnexion
-
-`logout(request)` détruit la session en base. Un client qui rejoue l'ancien cookie de session
-après déconnexion reçoit `401 NOT_AUTHENTICATED`.
+- Toutes les vues d'écriture web (`InscriptionEtudiantView`, `ConfirmationAdresseView`, `ConnexionView`, `DeconnexionView`) appliquent `@method_decorator(csrf_protect, name="dispatch")` : une écriture sans jeton CSRF valide renvoie `403 CSRF_FAILED`.
+- `logout(request)` détruit la session côté serveur : tout rejeu de l'ancien cookie de session renvoie `401 NOT_AUTHENTICATED`.
 
 ---
 
-## 3. Résultats des vérifications locales
+## 3. Résultats des vérifications automatisées
 
-### 3.1 Exécution des tests du fichier (après livraison des endpoints)
+### 3.1 Suite dédiée au ticket #117
 
-**Commande :**
 ```bash
-uv run pytest tests/test_parcours_f01_refus.py -v
+uv run --locked pytest tests/test_parcours_f01_refus.py -v
 ```
 
-**Résultat :**
-```
-platform win32 -- Python 3.13.5, pytest-9.2.0
-django: version: 5.2.20, settings: config.settings
+- **Résultat :** **`43 passed`** (`0 failed`, `0 xfailed`, `0 xpassed`), couvrant les 8 classes de tests (`TestParcoursCompletWeb`, `TestInscriptionEtudiant`, `TestConfirmationAdresse`, `TestConnexionEtLimitationDebit`, `TestAccesCompteDesactive`, `TestCsrfEtSessionWeb`, `TestControleAccesEspaceEtudiant`, `TestChampsInterditsParcoursWeb`).
 
-collected 43 items
+### 3.2 Suite complète et contrôles statiques
 
-TestParcoursCompletWeb::test_parcours_inscription_...avec_csrf                          PASSED
-TestInscriptionEtudiant::test_inscription_valide_retourne_201                           PASSED
-TestInscriptionEtudiant::test_adresse_hors_domaine_...422 [x4 variantes]                PASSED
-TestInscriptionEtudiant::test_inscription_compte_existant_meme_reponse_...              PASSED
-TestInscriptionEtudiant::test_inscription_compte_en_attente_...renouvelle_le_lien       PASSED
-TestInscriptionEtudiant::test_champs_reserves_ou_inconnus_rejetes_422 [x7 variantes]    PASSED
-TestInscriptionEtudiant::test_mot_de_passe_trop_court_rejete_422                        PASSED
-TestInscriptionEtudiant::test_limite_de_debit_inscription_retourne_429_avec_retry_after PASSED
-TestConfirmationAdresse::test_lien_confirmation_expire_...                               PASSED
-TestConfirmationAdresse::test_lien_confirmation_deja_utilise_...                        PASSED
-TestConfirmationAdresse::test_lien_confirmation_inconnu_retourne_422                    PASSED
-TestConfirmationAdresse::test_confirmation_ne_reactive_pas_un_compte_desactive          PASSED
-TestConnexionEtLimitationDebit::test_connexion_valide_retourne_200                      PASSED
-TestConnexionEtLimitationDebit::test_identifiants_invalides_...meme_401                 PASSED
-TestConnexionEtLimitationDebit::test_compte_desactive_mot_de_passe_correct_retourne_403 PASSED
-TestConnexionEtLimitationDebit::test_compte_desactive_mauvais_mot_de_passe_retourne_401 PASSED
-TestConnexionEtLimitationDebit::test_depassement_seuil_...429_avec_retry_after          PASSED
-TestAccesCompteDesactive::test_compte_desactive_ne_peut_pas_acceder_aux_routes          PASSED
-TestAccesCompteDesactive::test_desactivation_revoque_acces_immediat                     PASSED
-TestCsrfEtSessionWeb::test_csrf_verifie_sur_toutes_les_ecritures_web                   PASSED
-TestCsrfEtSessionWeb::test_session_expiree_refuse_acces_espace_etudiant                PASSED
-TestCsrfEtSessionWeb::test_logout_invalide_la_session_et_bloque_rejeu_cookie           PASSED
-TestCsrfEtSessionWeb::test_double_logout_retourne_401_sans_erreur_serveur               PASSED
-TestControleAccesEspaceEtudiant::test_etudiant_authentifie_accede_a_son_espace          PASSED
-TestControleAccesEspaceEtudiant::test_visiteur_anonyme_recoit_401_...                   PASSED
-TestControleAccesEspaceEtudiant::test_autres_roles_refuses_403_... [x4 rôles]           PASSED
-TestChampsInterditsParcoursWeb::test_champs_interdits_rejetes_422_... [x5 variantes]    PASSED
-
-43 passed in 5.67s
-```
-
-### 3.2 Suite complète unitaire (après intégration)
-
-**Commande :**
-```bash
-uv run pytest -m "not integration" -v
-```
-
-**Résultat :**
-```
-337 passed, 1 skipped, 3 deselected, 1 warning in 31.88s
-```
-
-- **337 passed** : tous les tests unitaires du projet passent, aucune régression
-- **1 skipped** : test de concurrence PostgreSQL (`test_deux_renouvellements_simultanes`)
-  — nécessite un vrai serveur PostgreSQL, exclu des tests unitaires par conception
-- **1 warning** : clé HMAC courte dans un test de sécurité JWT qui teste volontairement
-  une clé faible ; comportement attendu et documenté
-
-### 3.3 Analyse statique — Ruff (lint + sécurité)
-
-**Commande :**
-```bash
-uv run ruff check tests/test_parcours_f01_refus.py
-```
-
-**Résultat :** `All checks passed!`
-
-### 3.4 Analyse statique — Bandit (SAST)
-
-**Commande :**
-```bash
-uv run bandit -c pyproject.toml -r tests/test_parcours_f01_refus.py -ll -ii
-```
-
-**Résultat :** `No issues identified.`
-
----
-
-## 4. Couverture des scénarios
-
-| Classe de test | Scénarios couverts | Statut final |
+| Contrôle | Commande / outil | Résultat |
 | --- | --- | --- |
-| `TestParcoursCompletWeb` | Parcours complet F01→F02 avec CSRF réel (inscription, confirmation, connexion, espace, déconnexion) | ✅ PASSED |
-| `TestInscriptionEtudiant` | Domaine `@uca.ac.ma`, anti-énumération doublon, champs interdits, mot de passe court, débit | ✅ PASSED |
-| `TestConfirmationAdresse` | Lien expiré, déjà utilisé, inconnu, réactivation impossible d'un compte désactivé | ✅ PASSED |
-| `TestConnexionEtLimitationDebit` | Connexion valide, anti-énumération 401, compte désactivé 403/401, débit 429 | ✅ PASSED |
-| `TestAccesCompteDesactive` | Session active bloquée après désactivation (AUT-02), révocation immédiate | ✅ PASSED |
-| `TestCsrfEtSessionWeb` | CSRF obligatoire sur toutes les écritures, expiration session, révocation logout, blocage rejeu cookie | ✅ PASSED |
-| `TestControleAccesEspaceEtudiant` | Étudiant autorisé, visiteur 401, autres rôles 403 sans révéler le rôle (BFLA) | ✅ PASSED |
-| `TestChampsInterditsParcoursWeb` | Champs `role`, `status`, `owner`, `company_id`, inconnus → 422 | ✅ PASSED |
+| Suite unitaire backend (hors services PostgreSQL/Redis) | `uv run --locked pytest -m "not integration" --cov` | ✅ **337 passed**, 1 skipped (concurrence JWT PostgreSQL), 3 deselected (tests d'intégration Redis/PostgreSQL) — **98 % de couverture** |
+| Lint + règles de sécurité Python | `uv run --locked ruff check .` (règles `S` et `DJ`) | ✅ `All checks passed!` |
+| SAST & qualité en CI | Opengrep (`security/opengrep/`) + SonarQube Cloud + OSV-Scanner + OWASP ZAP | ✅ Vert sur `develop` |
+| Tests unitaires web | `cd web && npm test` | ✅ **23 / 23 passed** (`login.test.ts`, `registration.test.ts`, `offers.test.ts`, `admin.test.ts`) |
+
+*(Note : les 3 tests marqués `@pytest.mark.integration` — cache Redis, concurrence validation entreprise PostgreSQL et déclencheur SQL d'immuabilité d'audit — ainsi que le test concurrent PostgreSQL JWT s'exécutent dans le job CI `Tests et contrôles Django` connecté à PostgreSQL et Redis.)*
+
+---
+
+## 4. Preuve du parcours web de bout en bout (données fictives)
+
+Le parcours complet a été exécuté dans **Google Chrome** contre le client web React (Vite) et l'API Django réels, sur une même origine locale (`http://localhost:5174`, proxy `/api` → `http://127.0.0.1:8001`), avec une base SQLite temporaire, une boîte e-mail locale fictive (`filebased.EmailBackend`) et un compte fictif (`Lina Exemple`, `lina.exemple@uca.ac.ma`).
+
+### 4.1 Déroulé et réponses observées
+
+| Étape | Action dans le navigateur | Requêtes réseau observées | Résultat UI & sécurité |
+| --- | --- | --- | --- |
+| 1 | Soumission du formulaire `/inscription` (`Lina Exemple`, `lina.exemple@uca.ac.ma`, CGU cochées) | `GET /api/v1/auth/csrf` → `204`, `POST /api/v1/auth/register/student` → `201` | Écran « Vérifiez votre boîte de réception », message générique anti-énumération, e-mail généré dans la boîte fictive avec lien `/confirmation#token=...` |
+| 2 | Tentative de connexion sur `/connexion` **avant** confirmation | `GET /api/v1/auth/csrf` → `204`, `POST /api/v1/auth/login` → **`403 ACCOUNT_NOT_ACTIVE`** | Refus affiché : « Votre compte est inactif ou en attente de confirmation par e-mail. » |
+| 3 | Ouverture du lien reçu `/confirmation#token=...` puis clic sur « Confirmer mon adresse » | `GET /api/v1/auth/csrf` → `204`, `POST /api/v1/auth/register/student/confirm` → **`204`** | Fragment `#token=` retiré de la barre d'adresse par `history.replaceState` ; écran « Compte activé » |
+| 4 | Connexion sur `/connexion` **après** confirmation, redirection vers `/espace-etudiant` puis **rechargement complet** | `POST /api/v1/auth/login` → **`200`** (`Set-Cookie: sessionid=...; HttpOnly; Max-Age=28800; SameSite=Lax`, `Cache-Control: no-store`, rotation `csrftoken`) ; après reload : `GET /api/v1/me` → `200`, `GET /api/v1/student/me` → `200` | Espace étudiant affiché (`Lina Exemple`, rôle `etudiant`, `#1`) ; session conservée après actualisation ; `document.cookie` ne voit pas `sessionid` (`HttpOnly`) et aucun jeton dans `localStorage` ni `sessionStorage` |
+| 5 | Clic sur « Se déconnecter », puis accès direct à `/espace-etudiant` | `POST /api/v1/auth/logout` → **`204`** (`sessionid=""; Max-Age=0`) ; accès direct : `GET /api/v1/me` → **`401`** | Redirection immédiate vers `/connexion` (session révoquée côté serveur) |
+
+### 4.2 Captures d'écran du parcours
+
+**1. Inscription soumise (compte en attente, réponse générique `201`)**
+
+![Confirmation d'envoi d'e-mail après inscription](parcours-117-01-inscription-envoyee.png)
+
+**2. Connexion refusée avant confirmation (`403 ACCOUNT_NOT_ACTIVE`)**
+
+![Refus de connexion avant confirmation de l'adresse e-mail](parcours-117-02-refus-avant-confirmation.png)
+
+**3. Compte activé après validation du lien reçu dans la boîte fictive (`204`)**
+
+![Écran Compte activé après confirmation](parcours-117-03-compte-active.png)
+
+**4. Espace étudiant ouvert après connexion et conservé après actualisation (`200`, cookie `HttpOnly`)**
+
+![Espace étudiant authentifié de Lina Exemple](parcours-117-04-espace-etudiant-connecte.png)
+
+**5. Retour sur `/connexion` après déconnexion (`204`) et rejet d'un accès direct à `/espace-etudiant` (`401`)**
+
+![Redirection vers la connexion après déconnexion](parcours-117-05-deconnexion-et-redirection.png)
 
 ---
 
@@ -200,19 +152,18 @@ uv run bandit -c pyproject.toml -r tests/test_parcours_f01_refus.py -ll -ii
 
 | Date | Action |
 | --- | --- |
-| 10 décembre 2026 | Fichier de tests initial créé avec marqueurs `xfail` en attente des endpoints |
-| 10 décembre 2026 | PR `test/93-parcours-f01-refus` ouverte, rapport de preuve initial créé |
-| 14 décembre 2026 | Endpoints livrés par Hamza (#115, #116, #126, #133) ; rebase sur `develop` |
-| 14 décembre 2026 | 43/43 tests passent — tous les `xfail` retirés par Hamza dans sa livraison |
-| 14 décembre 2026 | Suite complète : 337 passed, 0 failed — rapport finalisé |
+| 10 décembre 2026 | Création initiale de `test_parcours_f01_refus.py` (Samia Rouigui, branche `test/93-parcours-f01-refus`) avec marqueurs `xfail` en attente des endpoints F01/F02 |
+| 13–14 décembre 2026 | Livraison des endpoints F01/F02 (`#115`, `#116`, PR `#126`, `#127`, `#133`) |
+| 14 décembre 2026 | Finalisation des 43 tests (retrait des `xfail`), exécution E2E Chrome et captures de preuve dans la PR `#135` (`#117`) |
+| 14 décembre 2026 | Enrichissement explicatif des mécanismes dans la PR `#146`, puis consolidation finale restaurant la preuve E2E Chrome et corrigeant les extraits techniques |
 
 ---
 
 ## 6. Références
 
-- `docs/RULES.md` §12 — Tests de sécurité obligatoires
-- `docs/conception/matrice-autorisations.md` — Cas AUT-02, OBJ-01, PROP-01
-- `docs/OWASP.md` — API1:2023 (BOLA), API5:2023 (BFLA), A07:2025 (Authentication Failures)
-- `backend/apps/accounts/permissions.py` — `PermissionDeRole`, `EstCompteActif`
-- `backend/apps/accounts/views.py` — `identifier_utilisateur()`, hachage anti-timing
-- `backend/config/settings.py` — `DEFAULT_PERMISSION_CLASSES`
+- [`docs/conception/openapi-etudiant-web.yaml`](../../conception/openapi-etudiant-web.yaml) — Contrat API web F01/F02 (#115)
+- [`docs/conception/matrice-autorisations.md`](../../conception/matrice-autorisations.md) — Cas AUT-01, AUT-02, AUT-03, OBJ-01, PROP-01
+- [`docs/conception/exigences-asvs.md`](../../conception/exigences-asvs.md) — Couverture ASVS 5.0 niveau 2
+- [`docs/preuves/03-tests-securite/parcours-inscription-f01.md`](parcours-inscription-f01.md) — Preuve complémentaire F01 (#116)
+- [`docs/RULES.md`](../../RULES.md) — Règles de développement sécurisé
+- [`docs/OWASP.md`](../../OWASP.md) — Risques OWASP couverts (API1, API3, API5, A07)
