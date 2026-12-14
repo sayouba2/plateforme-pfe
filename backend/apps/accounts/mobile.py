@@ -160,7 +160,7 @@ class MobileLogoutView(VueMobilePublique):
             session.revoquee_le = timezone.now()
             session.save(update_fields=["revoquee_le"])
         logger.info("Déconnexion mobile (utilisateur %s).", session.utilisateur_id)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(status=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
 
 
 class MobileMeView(APIView):

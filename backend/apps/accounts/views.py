@@ -78,7 +78,7 @@ class CsrfView(VuePublique):
 
     @extend_schema(summary="Obtenir le cookie CSRF", responses={204: None})
     def get(self, request):
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(status=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -96,7 +96,11 @@ class InscriptionEtudiantView(VuePublique):
         serializer.is_valid(raise_exception=True)
         inscrire_etudiant(serializer.validated_data)
         # Réponse identique que l'adresse soit nouvelle ou déjà enregistrée.
-        return Response({"detail": MESSAGE_INSCRIPTION}, status=status.HTTP_201_CREATED)
+        return Response(
+            {"detail": MESSAGE_INSCRIPTION},
+            status=status.HTTP_201_CREATED,
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -113,7 +117,7 @@ class ConfirmationEtudiantView(VuePublique):
         serializer = ConfirmationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         confirmer_adresse(serializer.validated_data["token"])
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(status=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -139,7 +143,7 @@ class ConnexionView(VuePublique):
             backend="django.contrib.auth.backends.ModelBackend",
         )
         logger.info("Connexion réussie (utilisateur %s).", utilisateur.pk)
-        return Response(MeSerializer(utilisateur).data)
+        return Response(MeSerializer(utilisateur).data, headers={"Cache-Control": "no-store"})
 
 
 class MonCompteView(APIView):
@@ -168,4 +172,4 @@ class DeconnexionView(APIView):
         utilisateur_id = request.user.pk
         logout(request)
         logger.info("Déconnexion web (utilisateur %s).", utilisateur_id)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(status=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})

@@ -23,6 +23,7 @@ _CODES_PAR_TYPE = {
         "UNSUPPORTED_MEDIA_TYPE",
         "Type de contenu non pris en charge.",
     ),
+    exceptions.NotAcceptable: ("NOT_ACCEPTABLE", "Format de réponse non pris en charge."),
     exceptions.MethodNotAllowed: ("METHOD_NOT_ALLOWED", "Méthode non autorisée."),
     exceptions.NotFound: ("NOT_FOUND", "Ressource introuvable."),
 }
