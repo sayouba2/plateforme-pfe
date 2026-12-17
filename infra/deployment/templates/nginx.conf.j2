@@ -1,3 +1,4 @@
+server_names_hash_bucket_size 256;
 limit_req_zone $binary_remote_addr zone=pfe_api:10m rate=10r/s;
 log_format pfe_access '$time_iso8601 $request_method $status $body_bytes_sent $request_time';
 
