@@ -122,6 +122,11 @@
             tls_enabled: false
           when: not certificate.stat.exists
 
+        - name: Vérifier la configuration HTTP de Nginx
+          ansible.builtin.command: nginx -t -q
+          changed_when: false
+          when: not certificate.stat.exists
+
         - name: Servir le défi HTTP avec Nginx
           ansible.builtin.systemd_service:
             name: nginx

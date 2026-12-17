@@ -502,7 +502,15 @@ jobs:
             depot="ghcr.io/${GITHUB_REPOSITORY,,}-$composant"
             etiquette="$depot:$GITHUB_SHA"
             docker tag "pfe-$composant:ci" "$etiquette"
-            docker push "$etiquette"
+            for tentative in 1 2 3; do
+              if docker push "$etiquette"; then
+                break
+              fi
+              if (( tentative == 3 )); then
+                exit 1
+              fi
+              sleep 5
+            done
             empreintes=$(docker image inspect "$etiquette" --format '{{json .RepoDigests}}')
             reference=$(jq -er --arg prefixe "$depot@" \
               'map(select(startswith($prefixe))) | if length == 1 then .[0] else error("empreinte ambiguë") end' \
