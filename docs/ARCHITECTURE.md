@@ -192,9 +192,9 @@ fragments = (
 
 ## 7. Déploiement et durcissement
 
-Docker Compose fournit l'environnement de développement local. La préproduction et la production
-reprennent les mêmes versions d'images avec leurs paramètres d'exploitation ; l'hébergement reste
-à arrêter. Le fichier Compose actuel n'est pas la configuration de production complète.
+Docker Compose fournit l'environnement de développement local. La préproduction Azure utilise
+son propre fichier Compose, rendu par Ansible. Les critères d'exploitation et l'hébergement
+de la production restent à définir.
 
 L'installation des paquets reste dans l'étape de construction du Dockerfile. L'image d'exécution
 reçoit le virtualenv de production ; `pip`, ses bibliothèques embarquées et le bootstrap
@@ -211,10 +211,11 @@ reconstruction et les audits CI, sans installation de paquets dans un conteneur 
 | Secrets | `.env` en local (jamais commité), secrets GitHub en CI |
 | Ressources | Prévoir au moins 8 Go de RAM libres pour un modèle de 7-8 milliards de paramètres quantifié |
 
-**CI/CD** : la pipeline est décrite dans le [README](../README.md#pipeline-devsecops). Reste à ajouter
-le déploiement continu : images publiées sur GitHub Container Registry, signées (Cosign), puis
-déployées en préproduction, puis en production lorsque les critères de livraison sont satisfaits,
-avec vérification de santé et retour arrière documenté. L'assistance IA au diagnostic suit le
+Après les contrôles [DevSecOps](../README.md#pipeline-devsecops), GitHub Actions publie et signe
+avec Cosign les artefacts permettant de déployer le web et l'API sur la VM de préproduction.
+Terraform provisionne Azure et Ansible configure Nginx, le certificat TLS et les services
+Docker Compose. Le [guide Azure](../infra/README.md) décrit l'accès OIDC, les vérifications
+de santé et le retour arrière. L'assistance IA au diagnostic suit le
 [protocole DevSecOps IA](DEVSECOPS_IA.md) et ne décide jamais de la réussite d'un contrôle.
 
 ## 8. Supervision
@@ -254,10 +255,11 @@ relecture de la PR qui ajoute ce fichier.
 | D17 | 2026-12-09 | Réintégrer le client mobile (fin de D16) ; forcer `minimatch` 11 sous `@expo/fingerprint` par un `overrides` npm | Avis braces et node-forge retirés par GitHub ; minimatch 10 garde deux avis modérés corrigés en 11, empreinte Expo identique et contrôles mobiles verts | Exception OSV-Scanner datée en attendant un correctif d'Expo |
 | D18 | 2026-12-13 | Contrat du parcours étudiant web ([OpenAPI](conception/openapi-etudiant-web.yaml)) : 422 pour une saisie invalide, 401 sans session, erreurs `{detail, code}` | Web et backend avancent en parallèle ; statuts alignés sur le PDF et #93 | Statuts par défaut de DRF (400 et 403) |
 | D19 | 2026-12-14 | Brouillons d'offres sous `/api/v1/company/offers` ; champs et états dans [offres-brouillon.md](conception/offres-brouillon.md) | `GET /offers` reste au catalogue, dont le périmètre d'accès diffère | Une seule route `/offers` pour les deux périmètres |
+| D20 | 2026-12-17 | Préproduction sur une VM Azure, provisionnée par Terraform et configurée par Ansible depuis GitHub Actions | Cible de livraison à faible complexité, mêmes artefacts qu'en CI, accès via identité fédérée avec approbation GitHub | Orchestration multi-VM à l'étape de préproduction |
 
 ## 10. Questions ouvertes
 
-- [ ] Hébergement de préproduction et de production, domaine et ressources pour Ollama.
+- [ ] Valider un déploiement Azure de bout en bout et choisir l'hébergement de production, le domaine et les ressources pour Ollama.
 - [ ] Choix du modèle LLM et du modèle d'embedding, selon la RAM disponible.
 - [ ] Traitement asynchrone du score IA : nécessaire ? (à mesurer)
 - [ ] MFA des administrateurs : TOTP ?

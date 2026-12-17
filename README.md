@@ -38,7 +38,7 @@ plateforme-pfe/
 │   └── Dockerfile                 # image non-root, multi-étapes
 ├── web/                           # React + Vite + TypeScript (voir web/README.md)
 ├── mobile/                        # Expo + React Native + TypeScript (voir mobile/README.md)
-├── infra/                         # Nginx, monitoring (phases suivantes)
+├── infra/                         # Terraform Azure, Ansible, Nginx de préproduction
 ├── security/opengrep/             # règles SAST propres au projet (Opengrep)
 ├── security/zap/plan.yaml         # plan du DAST (ZAP Automation Framework)
 ├── docs/
@@ -93,11 +93,13 @@ pipeline verte, PR relue. Tout code produit avec une IA est relu, compris et tes
 | Image Docker | Vulnerability Scanning (+ Environment Hardening, Tier 2) | Hadolint, Syft (SBOM CycloneDX), Grype | Dockerfile non conforme (avertissement), image construite en root, CVE haute/critique corrigeable |
 | DAST | DAST | OWASP ZAP (plan Automation Framework `security/zap/plan.yaml`) | alerte de risque élevé |
 | Workflows | Sécurité de la chaîne CI/CD | zizmor | injection, permissions excessives, action non épinglée… |
+| Configuration Terraform et Ansible | Validation de l'infrastructure et du déploiement | Terraform, Ansible, Bash | configuration ou test de livraison invalide |
 | Ticket de sécurité | Collaboration | API GitHub | — (regroupe les détections d'un même problème sur `develop`/`main`) |
 
 Pratiques couvertes hors pipeline : **Threat Modelling** (`docs/conception`), **Code Review** (relecture
-obligatoire + CODEOWNERS), **Shift Left** (Lefthook). À ajouter : **Continuous Monitoring**
-(Prometheus/Grafana) et **Continuous Deployment** (job de déploiement).
+obligatoire + CODEOWNERS), **Shift Left** (Lefthook). La livraison continue en préproduction Azure
+se déclenche après les contrôles DevSecOps et requiert une approbation dans GitHub.
+[Guide d'activation de la préproduction Azure](infra/README.md)
 
 Les tests CI utilisent PostgreSQL et Redis éphémères. `uv --locked` refuse un verrouillage
 désynchronisé du projet. L'assistance IA au diagnostic et son protocole de mesure sont spécifiés dans
@@ -119,7 +121,7 @@ bloquants. Fonctionnement, limites et vérification : [signalements CI](docs/SIG
 2. **Settings → Collaborators** : inviter l'équipe (rôle Write).
 3. **Settings → Rules → Rulesets → New branch ruleset**, cible `main` et `develop` :
    - Require a pull request before merging (1 approbation) ;
-   - Require status checks to pass : ajouter les jobs ci-dessus après le premier run ;
+   - Require status checks to pass : ajouter les contrôles CI ci-dessus après le premier run ;
    - Block force pushes, Restrict deletions.
    N'activer « Require review from Code Owners » qu'une fois `CODEOWNERS` complété (sinon un
    propriétaire unique ne peut pas faire approuver ses propres PR).

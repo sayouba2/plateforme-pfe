@@ -1,0 +1,103 @@
+x-django: &django
+  image: {{ backend_image }}
+  environment: &django_environment
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?}
+    DJANGO_DEBUG: 'False'
+    DJANGO_READ_DOT_ENV: 'False'
+    DJANGO_ALLOWED_HOSTS: '{{ hostname }},localhost'
+    DJANGO_API_DOCS_ENABLED: 'False'
+    DJANGO_SECURE_SSL_REDIRECT: 'True'
+    DJANGO_SECURE_HSTS_SECONDS: '31536000'
+    DJANGO_EMAIL_BACKEND: django.core.mail.backends.filebased.EmailBackend
+    DJANGO_EMAIL_FILE_PATH: /var/pfe/mail
+    PUBLIC_WEB_URL: 'https://{{ hostname }}'
+    DATABASE_URL: postgresql://pfe:${POSTGRES_APP_PASSWORD:?}@db:5432/pfe
+    CACHE_URL: redis://redis:6379/1
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+  volumes:
+    - /srv/pfe/mail:/var/pfe/mail
+  read_only: true
+  tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=32m']
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  db:
+    image: docker.io/library/postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    environment:
+      POSTGRES_DB: pfe
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?}
+      PFE_DB_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
+      PFE_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - /srv/pfe/init-db.sql:/docker-entrypoint-initdb.d/10-pfe.sql:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, pfe, -d, pfe]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [database]
+
+  redis:
+    image: docker.io/library/redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    user: redis
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    command: [redis-server, /run/pfe-redis.conf]
+    volumes:
+      - /srv/pfe/secrets/redis.conf:/run/pfe-redis.conf:ro
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [cache]
+
+  api:
+    <<: *django
+    ports: ['127.0.0.1:8000:8000']
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          request = urllib.request.Request('http://localhost:8000/api/health/',
+          headers={'X-Forwarded-Proto': 'https'});
+          response = urllib.request.urlopen(request, timeout=2);
+          raise SystemExit(response.status != 200)
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+    networks: [edge, database, cache]
+
+  migrate:
+    <<: *django
+    profiles: [operations]
+    environment:
+      <<: *django_environment
+      DATABASE_URL: postgresql://pfe_migrate:${POSTGRES_MIGRATION_PASSWORD:?}@db:5432/pfe
+    command: [python, manage.py, migrate, --noinput]
+    healthcheck:
+      disable: true
+    networks: [database, cache]
+
+volumes:
+  pgdata:
+
+networks:
+  edge:
+  database:
+    internal: true
+  cache:
+    internal: true
