@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { homePathFor } from '../../auth/routeGuard.ts'
+import { MARQUE } from '../../config/brand.ts'
 import { useAuth } from '../../context/useAuth.ts'
 import { ROLE_LABELS, type AuthenticatedUser, type Role } from '../../types/auth.ts'
 import { adminSections } from '../admin/adminSections.ts'
@@ -8,6 +9,7 @@ import { COMPANY_SECTIONS } from '../company/companySections.ts'
 import { Icon, type IconName } from '../ui/Icon.tsx'
 import { IconButton } from '../ui/IconButton.tsx'
 import { ThemeControl } from '../ui/ThemeControl.tsx'
+import { BrandMark } from './BrandMark.tsx'
 import { studentSections, supervisorSections, tutorSections } from './workspaceRoutes.ts'
 
 interface NavItem {
@@ -131,9 +133,9 @@ export function AppShell({
 
   const brand = (
     <a className="app-brand" href={homePath} onClick={follow(homePath)}>
-      <span className="monogramme" aria-hidden="true">P</span>
+      <BrandMark />
       <span className="app-brand-texte">
-        <strong>Stages PFE</strong>
+        <strong>{MARQUE}</strong>
         <small>FST Marrakech</small>
       </span>
     </a>
@@ -217,7 +219,7 @@ export function AppShell({
 
       <footer className="app-footer">
         <div className="app-container">
-          <span>FST Marrakech · Plateforme de gestion des stages et projets de fin d’études</span>
+          <span>{MARQUE} · FST Marrakech · Gestion des stages et projets de fin d’études</span>
         </div>
       </footer>
       <AssistantLauncher onNavigate={onNavigate} />

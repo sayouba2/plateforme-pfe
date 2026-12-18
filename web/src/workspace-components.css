@@ -421,17 +421,6 @@
   display: none;
 }
 
-.assistant-launcher {
-  position: fixed;
-  inset-block-end: 24px;
-  inset-inline-end: 24px;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-}
-
 .assistant-launcher-button {
   display: inline-grid;
   place-items: center;
@@ -455,40 +444,6 @@
 .assistant-launcher-button:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
-}
-
-.assistant-launcher-icon {
-  display: inline-grid;
-  place-items: center;
-}
-
-.assistant-popover {
-  position: relative;
-  inline-size: min(440px, calc(100vw - 32px));
-  max-block-size: min(72dvh, 620px);
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--card-bg);
-  box-shadow: var(--shadow-dialog);
-}
-
-.assistant-popover .assistant-panel {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  padding: 20px;
-}
-
-.assistant-popover .ui-panel-header {
-  padding-inline-end: 44px;
-}
-
-.assistant-popover-close {
-  position: absolute;
-  inset-block-start: 14px;
-  inset-inline-end: 14px;
-  z-index: 2;
 }
 
 .workspace-overview-links {
@@ -534,10 +489,6 @@
 @media (max-width: 860px) {
   .app-topbar-context { display: none; }
   .ui-icon-button.app-menu-toggle { display: inline-grid; }
-  .assistant-launcher {
-    inset-block-end: 16px;
-    inset-inline-end: 16px;
-  }
 }
 
 @media (max-width: 480px) {
@@ -987,129 +938,6 @@
 
 .profile-progress strong { color: var(--text-main); font-variant-numeric: tabular-nums; }
 .profile-progress progress { inline-size: 100%; block-size: 8px; accent-color: var(--accent); }
-
-/* Assistant réglementaire */
-
-.assistant-panel,
-.assistant-composer,
-.assistant-answer-content {
-  display: grid;
-  gap: 12px;
-}
-
-.assistant-composer {
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--page-bg);
-}
-
-.assistant-composer-footer,
-.assistant-answer h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.assistant-composer-footer {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.assistant-answer {
-  display: grid;
-  gap: 10px;
-  padding-block-start: 12px;
-  border-block-start: 1px solid var(--border);
-}
-
-.assistant-answer h3 { font-size: 15px; }
-.assistant-answer-content > .alerte { margin: 0; }
-.assistant-reponse-texte { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: 14px; }
-
-.assistant-source-list {
-  display: grid;
-  gap: 7px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.assistant-source-list li {
-  display: grid;
-  gap: 4px;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--page-bg);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.assistant-source-list p { color: var(--text-muted); line-height: 1.5; }
-
-/* Connexion et inscription */
-
-.auth-parcours {
-  display: none;
-}
-
-@media (min-width: 820px) {
-  .auth-centreur--split {
-    display: grid;
-    grid-template-columns: minmax(240px, .82fr) minmax(0, 1fr);
-    align-content: center;
-    align-items: start;
-    gap: clamp(20px, 5vw, 64px);
-    inline-size: min(100%, 1040px);
-    margin-inline: auto;
-    padding: 36px;
-  }
-
-  .auth-centreur--split .auth-carte-simple { max-inline-size: none; }
-
-  .auth-parcours {
-    position: sticky;
-    inset-block-start: 24px;
-    display: grid;
-    align-content: start;
-    gap: 16px;
-    padding: clamp(22px, 4vw, 38px);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: var(--surface-subtle);
-  }
-
-  .auth-parcours .ui-icon-tile { background: var(--card-bg); }
-
-  .auth-parcours-titre {
-    text-wrap: balance;
-    font-size: clamp(23px, 3vw, 35px);
-    font-weight: 700;
-    line-height: 1.18;
-  }
-
-  .auth-parcours ul {
-    display: grid;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    color: var(--text-muted);
-    font-size: 14px;
-  }
-
-  .auth-parcours li {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .auth-parcours li svg { flex: none; color: var(--accent); }
-}
 
 .auth-carte-simple .bouton-principal:disabled {
   border-color: var(--border);

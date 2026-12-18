@@ -5,6 +5,7 @@ interface SubmitButtonProps {
   readonly loadingLabel: string
   readonly isLoading: boolean
   readonly disabled?: boolean
+  readonly showArrow?: boolean
 }
 
 export function SubmitButton({
@@ -12,6 +13,7 @@ export function SubmitButton({
   loadingLabel,
   isLoading,
   disabled = false,
+  showArrow = true,
 }: SubmitButtonProps) {
   return (
     <button
@@ -21,7 +23,7 @@ export function SubmitButton({
       aria-busy={isLoading}
     >
       {isLoading ? loadingLabel : label}
-      {isLoading ? <Icon name="clock" size={16} /> : <Icon name="arrowRight" size={16} />}
+      {showArrow ? (isLoading ? <Icon name="clock" size={16} /> : <Icon name="arrowRight" size={16} />) : null}
     </button>
   )
 }

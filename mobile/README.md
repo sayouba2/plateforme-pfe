@@ -1,7 +1,7 @@
 # Application mobile étudiante (Jôbizz / Plateforme PFE)
 
 React Native 0.86, Expo SDK 57 et TypeScript strict. Application dédiée au rôle **Étudiant** :
-parcours d'accueil, connexion, catalogue et recherche d'offres, suggestions IA, candidatures avec
+parcours d'accueil, inscription, connexion, catalogue et recherche d'offres, suggestions IA, candidatures avec
 dépôt de CV PDF, suivi de stage/rapports, assistant réglementaire et profil.
 
 ## Prérequis
@@ -47,6 +47,7 @@ En développement local sans domaine public, voir la procédure de tunnel HTTPS 
 
 ## Sécurité et session étudiante
 
+- L'inscription depuis l'application utilise `POST /api/v1/auth/mobile/register/student` avec une adresse `@uca.ac.ma`. Le lien reçu par e-mail confirme l'adresse et active le compte avant la première connexion.
 - Authentification JWT dédiée : `POST /api/v1/auth/mobile/login`, `POST /api/v1/auth/mobile/refresh`, `POST /api/v1/auth/mobile/logout`, `GET /api/v1/auth/mobile/me`.
 - Le jeton d'accès reste en mémoire ; le jeton de renouvellement est stocké dans `expo-secure-store` (Keychain / Keystore, exclu des sauvegardes Android) avec rotation à chaque rafraîchissement.
 - Le transport initialise le pinning natif avant la première requête et refuse de démarrer si la configuration HTTPS, les empreintes ou le module natif sont absents.

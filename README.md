@@ -79,6 +79,10 @@ npm run dev --prefix web
 - Interface web : `http://localhost:5173`
 - Vite proxifie automatiquement `/api` vers `http://127.0.0.1:8000` (configurable via `VITE_API_PROXY_TARGET`).
 
+L’inscription étudiante se fait dans l’application mobile, puis le lien reçu par e-mail ouvre la page
+web de confirmation. L’envoi réel nécessite un service SMTP configuré. Voir le
+[guide d’envoi des e-mails](backend/README.md#envoi-des-e-mails-en-production).
+
 ---
 
 ## Démarrer l'application Mobile (Android natif)

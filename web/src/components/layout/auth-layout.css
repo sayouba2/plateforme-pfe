@@ -1,0 +1,143 @@
+/* Écrans secondaires d'authentification Jôbizz alignés sur la toile login-trame */
+
+.auth-ecran {
+  min-block-size: 100svh;
+  background: #f0f0f0;
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-entete {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-block-size: 68px;
+  padding-inline: clamp(24px, 4vw, 58px);
+  border-block-end: 1px solid #dedfe0;
+  background: transparent;
+}
+
+.auth-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  color: #171717;
+  font-size: clamp(24px, 2.2vw, 28px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+}
+
+.auth-wordmark-light {
+  font-weight: 300;
+}
+
+.auth-wordmark-bold {
+  font-weight: 760;
+}
+
+.auth-centreur {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: clamp(36px, 6vw, 72px) 20px;
+}
+
+.auth-centreur::before,
+.auth-centreur::after {
+  position: absolute;
+  z-index: -1;
+  inline-size: 33%;
+  block-size: 91%;
+  background: url('../../assets/login-trame.webp') left bottom / 100% 100% no-repeat;
+  mask-image: linear-gradient(to bottom, transparent, #000 12%);
+  filter: grayscale(1);
+  opacity: 0.72;
+  pointer-events: none;
+  content: '';
+}
+
+.auth-centreur::before {
+  inset-block-end: -13%;
+  inset-inline-start: -4%;
+}
+
+.auth-centreur::after {
+  inset-block-start: -10%;
+  inset-inline-end: -3%;
+  inline-size: 35%;
+  block-size: 93%;
+  transform: rotate(180deg);
+}
+
+.auth-centreur > .auth-carte-simple {
+  position: relative;
+  z-index: 1;
+}
+
+.auth-carte-simple--large {
+  max-inline-size: 580px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .auth-ecran {
+    background: var(--page-bg);
+  }
+
+  :root:not([data-theme='light']) .auth-entete {
+    border-color: var(--border);
+  }
+
+  :root:not([data-theme='light']) .auth-wordmark {
+    color: var(--text-main);
+  }
+
+  :root:not([data-theme='light']) .auth-centreur::before,
+  :root:not([data-theme='light']) .auth-centreur::after {
+    filter: grayscale(1) invert(1) brightness(0.7);
+  }
+}
+
+:root[data-theme='dark'] .auth-ecran {
+  background: var(--page-bg);
+}
+
+:root[data-theme='dark'] .auth-entete {
+  border-color: var(--border);
+}
+
+:root[data-theme='dark'] .auth-wordmark {
+  color: var(--text-main);
+}
+
+:root[data-theme='dark'] .auth-centreur::before,
+:root[data-theme='dark'] .auth-centreur::after {
+  filter: grayscale(1) invert(1) brightness(0.7);
+}
+
+@media (max-width: 1024px) {
+  .auth-centreur::before,
+  .auth-centreur::after {
+    inline-size: 27%;
+  }
+}
+
+@media (max-width: 760px) {
+  .auth-entete {
+    min-block-size: 58px;
+    padding-inline: 20px;
+  }
+
+  .auth-centreur::before,
+  .auth-centreur::after {
+    inline-size: 26%;
+    block-size: 34%;
+    opacity: 0.24;
+  }
+}

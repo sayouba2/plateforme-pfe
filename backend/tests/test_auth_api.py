@@ -8,6 +8,7 @@ import logging
 import re
 import secrets
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -17,6 +18,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import Role
+from apps.accounts.services import hacher_jeton
 
 User = get_user_model()
 API = "/api/v1"
@@ -32,7 +34,7 @@ def _mot_de_passe() -> str:
     return secrets.token_urlsafe(24)
 
 
-def _inscrire(client, email="amina.fictive@uca.ac.ma", mot_de_passe=None, **champs):
+def _donnees_inscription(email, mot_de_passe=None, **champs):
     donnees = {
         "email": email,
         "first_name": "Amina",
@@ -40,9 +42,13 @@ def _inscrire(client, email="amina.fictive@uca.ac.ma", mot_de_passe=None, **cham
         "password": mot_de_passe or _mot_de_passe(),
     }
     donnees.update(champs)
+    return donnees
+
+
+def _inscrire(client, email="amina.fictive@uca.ac.ma", mot_de_passe=None, **champs):
     return client.post(
-        f"{API}/auth/register/student",
-        donnees,
+        f"{API}/auth/mobile/register/student",
+        _donnees_inscription(email, mot_de_passe, **champs),
         content_type="application/json",
     )
 
@@ -88,12 +94,43 @@ def _confirmer(client, jeton):
 
 
 @pytest.mark.django_db
-def test_inscription_cree_un_compte_inactif_sans_reveler_le_jeton(client):
+@pytest.mark.parametrize(
+    ("route", "entetes", "statut"),
+    [
+        ("/auth/register/student", {}, 404),
+        ("/auth/mobile/register/student", {"HTTP_ORIGIN": "http://testserver"}, 403),
+        ("/auth/mobile/register/student", {"HTTP_ORIGIN": "null"}, 403),
+        ("/auth/mobile/register/student", {"HTTP_SEC_FETCH_SITE": "same-origin"}, 403),
+    ],
+)
+def test_inscription_etudiante_indisponible_depuis_le_web(route, entetes, statut):
+    client = Client(enforce_csrf_checks=True)
+    client.get(f"{API}/auth/csrf")
+    email = "inscription-web.fictive@uca.ac.ma"
+    reponse = client.post(
+        f"{API}{route}",
+        _donnees_inscription(email),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
+        **entetes,
+    )
+
+    assert reponse.status_code == statut
+    if statut == 403:
+        assert reponse.json()["code"] == "STUDENT_REGISTRATION_MOBILE_ONLY"
+    assert not User.objects.filter(email=email).exists()
+    assert mail.outbox == []
+
+
+@pytest.mark.django_db
+def test_inscription_cree_un_compte_inactif_sans_reveler_le_jeton():
+    client = Client(enforce_csrf_checks=True)
     mot_de_passe = _mot_de_passe()
     reponse = _inscrire(client, mot_de_passe=mot_de_passe)
 
     assert reponse.status_code == 201
     assert reponse.json() == {"detail": MESSAGE_INSCRIPTION}
+    assert not reponse.cookies
 
     utilisateur = User.objects.get(email="amina.fictive@uca.ac.ma")
     assert utilisateur.role == Role.ETUDIANT
@@ -129,6 +166,15 @@ def test_confirmation_active_le_compte_et_permet_la_session(client):
     assert connexion.json()["role"] == "etudiant"
 
     assert client.get(f"{API}/me").status_code == 200
+
+    mobile = Client(enforce_csrf_checks=True)
+    connexion_mobile = mobile.post(
+        f"{API}/auth/mobile/login",
+        {"email": utilisateur.email, "password": mot_de_passe},
+        content_type="application/json",
+    )
+    assert connexion_mobile.status_code == 200
+    assert connexion_mobile.json().keys() == {"access", "refresh"}
 
 
 @pytest.mark.django_db
@@ -168,7 +214,8 @@ def test_confirmation_expiree_ne_modifie_pas_le_compte(client):
 
 @pytest.mark.django_db
 def test_renvoi_de_confirmation_invalide_lancien_lien(client):
-    _inscrire(client)
+    mot_de_passe = _mot_de_passe()
+    _inscrire(client, mot_de_passe=mot_de_passe)
     ancien_jeton = _jeton_de_confirmation()
 
     # Même adresse, compte encore en attente : un nouvel e-mail part.
@@ -178,6 +225,44 @@ def test_renvoi_de_confirmation_invalide_lancien_lien(client):
 
     assert _confirmer(client, ancien_jeton).status_code == 422
     assert _confirmer(client, nouveau_jeton).status_code == 204
+    assert _connexion(client, "amina.fictive@uca.ac.ma", mot_de_passe).status_code == 200
+
+
+@pytest.mark.django_db
+def test_inscription_peut_renvoyer_un_email_apres_un_echec_de_livraison(client):
+    mot_de_passe = _mot_de_passe()
+    with patch("apps.accounts.services.send_mail", side_effect=OSError("Transport indisponible")):
+        sans_livraison = _inscrire(client, mot_de_passe=mot_de_passe)
+
+    assert sans_livraison.status_code == 201
+    assert mail.outbox == []
+    assert _inscrire(client).json() == sans_livraison.json()
+    assert _confirmer(client, _jeton_de_confirmation()).status_code == 204
+    assert _connexion(client, "amina.fictive@uca.ac.ma", mot_de_passe).status_code == 200
+
+
+@pytest.mark.django_db
+def test_inscription_etudiante_ne_renouvelle_pas_le_lien_entreprise(client):
+    email = "entreprise.fictive@uca.ac.ma"
+    empreinte = hacher_jeton(secrets.token_urlsafe(32))
+    entreprise = User.objects.create_user(
+        username=email,
+        email=email,
+        password=_mot_de_passe(),
+        role=Role.RESPONSABLE_ENTREPRISE,
+        is_active=False,
+        en_attente_confirmation=True,
+        confirmation_token_hash=empreinte,
+    )
+
+    assert _inscrire(client, email=email).json() == {"detail": MESSAGE_INSCRIPTION}
+    entreprise.refresh_from_db()
+    assert entreprise.confirmation_token_hash == empreinte
+    assert entreprise.role == Role.RESPONSABLE_ENTREPRISE
+    assert entreprise.en_attente_confirmation is True
+    assert entreprise.is_active is False
+    assert len(mail.outbox) == 1
+    assert "/confirmation#token=" not in mail.outbox[0].body
 
 
 @pytest.mark.django_db

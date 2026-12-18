@@ -6,6 +6,7 @@ import { EmptyState } from '../components/ui/EmptyState.tsx'
 import { FilterDisclosure } from '../components/ui/FilterDisclosure.tsx'
 import { Icon } from '../components/ui/Icon.tsx'
 import { IconButton } from '../components/ui/IconButton.tsx'
+import { MARQUE, TITRE_SITE } from '../config/brand.ts'
 import {
   CATALOG_MAX_QUERY_LENGTH,
   catalogOfferService,
@@ -75,9 +76,9 @@ export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) 
   const errorMessage = isLoading ? null : fetchState.errorMessage
 
   useEffect(() => {
-    document.title = 'Catalogue des offres · Plateforme PFE'
+    document.title = `Catalogue des offres · ${MARQUE}`
     return () => {
-      document.title = 'Plateforme PFE · Stages et projets de fin d’études'
+      document.title = TITRE_SITE
     }
   }, [])
 

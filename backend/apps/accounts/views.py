@@ -52,7 +52,6 @@ from .serializers import (
     CreationTuteurEntrepriseSerializer,
     DemandeReinitialisationSerializer,
     InscriptionEntrepriseSerializer,
-    InscriptionEtudiantSerializer,
     MeSerializer,
     MfaConfirmReponseSerializer,
     MfaSetupReponseSerializer,
@@ -71,7 +70,6 @@ from .services import (
     confirmer_adresse,
     confirmer_reinitialisation_mot_de_passe,
     demander_reinitialisation_mot_de_passe,
-    inscrire_etudiant,
     inscrire_responsable_entreprise,
     mettre_a_jour_profil,
     verifier_mfa_session,
@@ -138,28 +136,6 @@ class CsrfView(VuePublique):
     @extend_schema(summary="Obtenir le cookie CSRF", responses={204: None})
     def get(self, request):
         return Response(status=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
-
-
-@method_decorator(csrf_protect, name="dispatch")
-class InscriptionEtudiantView(VuePublique):
-    parser_classes = [JSONParser]
-    throttle_classes = [LimiteInscription]
-
-    @extend_schema(
-        summary="Créer un compte étudiant en attente de confirmation",
-        request=InscriptionEtudiantSerializer,
-        responses={201: OpenApiTypes.OBJECT},
-    )
-    def post(self, request):
-        serializer = InscriptionEtudiantSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        inscrire_etudiant(serializer.validated_data)
-        # Réponse identique que l'adresse soit nouvelle ou déjà enregistrée.
-        return Response(
-            {"detail": MESSAGE_INSCRIPTION},
-            status=status.HTTP_201_CREATED,
-            headers={"Cache-Control": "no-store"},
-        )
 
 
 @method_decorator(csrf_protect, name="dispatch")

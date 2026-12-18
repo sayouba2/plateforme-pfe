@@ -15,6 +15,9 @@ interface FormFieldProps {
   readonly hintTone?: 'default' | 'success' | 'warning'
   readonly error?: string | undefined
   readonly required?: boolean
+  readonly hideRequiredMark?: boolean
+  readonly showIcon?: boolean
+  readonly enterKeyHint?: InputHTMLAttributes<HTMLInputElement>['enterKeyHint']
   readonly disabled?: boolean
   readonly maxLength?: number | undefined
 }
@@ -33,6 +36,9 @@ export function FormField({
   hintTone = 'default',
   error,
   required = false,
+  hideRequiredMark = false,
+  showIcon = true,
+  enterKeyHint,
   disabled = false,
   maxLength,
 }: FormFieldProps) {
@@ -50,15 +56,15 @@ export function FormField({
     <div className="champ">
       <label className="champ-label" htmlFor={id}>
         {label}
-        {required ? (
+        {required && !hideRequiredMark ? (
           <span className="champ-requis" aria-hidden="true">
             {' '}
             *
           </span>
         ) : null}
       </label>
-      <div className={type === 'email' ? 'field-with-icon' : undefined}>
-        {type === 'email' && <Icon name="mail" />}
+      <div className={type === 'email' && showIcon ? 'field-with-icon' : undefined}>
+        {type === 'email' && showIcon && <Icon name="mail" />}
         <input
         id={id}
         name={name}
@@ -67,6 +73,9 @@ export function FormField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         autoComplete={autoComplete}
+        autoCapitalize={type === 'email' ? 'none' : undefined}
+        spellCheck={type === 'email' ? false : undefined}
+        enterKeyHint={enterKeyHint}
         placeholder={placeholder}
         required={required}
         disabled={disabled}

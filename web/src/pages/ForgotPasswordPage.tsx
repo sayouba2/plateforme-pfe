@@ -3,6 +3,7 @@ import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { FormField } from '../components/ui/FormField.tsx'
 import { SubmitButton } from '../components/ui/SubmitButton.tsx'
+import { MARQUE, TITRE_SITE } from '../config/brand.ts'
 import { accountService, type AccountService } from '../services/accountService.ts'
 import { ApiClientError } from '../types/auth.ts'
 import {
@@ -27,9 +28,9 @@ export function ForgotPasswordPage({
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
-    document.title = 'Récupération de compte · Plateforme PFE'
+    document.title = `Récupération de compte · ${MARQUE}`
     return () => {
-      document.title = 'Plateforme PFE · Stages et projets de fin d’études'
+      document.title = TITRE_SITE
     }
   }, [])
 

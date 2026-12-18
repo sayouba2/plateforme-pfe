@@ -4,106 +4,17 @@ import { createAuthMockDriver } from '../src/mocks/authMock.ts'
 import { createAuthService } from '../src/services/authService.ts'
 import { createHttpClient } from '../src/services/httpClient.ts'
 import { ApiClientError } from '../src/types/auth.ts'
-import {
-  hasFormErrors,
-  isInstitutionalStudentEmail,
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
-  validateStudentRegistration,
-} from '../src/validation/authValidation.ts'
 
-const VALID_SECRET = 'x'.repeat(PASSWORD_MIN_LENGTH + 4)
-
-test('inscription : valide une adresse exacte @uca.ac.ma et refuse les sous-domaines ou domaines externes', () => {
-  assert.equal(isInstitutionalStudentEmail('Salma.ElAmrani@uca.ac.ma'), true)
-  assert.equal(isInstitutionalStudentEmail('salma@etu.uca.ac.ma'), false)
-  assert.equal(isInstitutionalStudentEmail('salma@gmail.com'), false)
-
-  const validErrors = validateStudentRegistration({
-    lastName: 'El Amrani',
-    firstName: 'Salma',
-    email: 'salma@uca.ac.ma',
-    password: VALID_SECRET,
-    confirmPassword: VALID_SECRET,
-    acceptTerms: true,
-  })
-  assert.equal(hasFormErrors(validErrors), false)
-
-  const subdomainErrors = validateStudentRegistration({
-    lastName: 'El Amrani',
-    firstName: 'Salma',
-    email: 'salma@etu.uca.ac.ma',
-    password: VALID_SECRET,
-    confirmPassword: VALID_SECRET,
-    acceptTerms: true,
-  })
-  assert.ok(subdomainErrors.email)
+test('le service web ne propose plus de créer un compte étudiant', () => {
+  assert.equal('registerStudent' in createAuthService(), false)
 })
 
-test('inscription : refuse les mots de passe < 12 ou > 128, différents, et les champs/CGU manquants', () => {
-  const shortSecret = 'x'.repeat(PASSWORD_MIN_LENGTH - 1)
-  const longSecret = 'x'.repeat(PASSWORD_MAX_LENGTH + 1)
-
-  const shortErrors = validateStudentRegistration({
-    lastName: 'El Amrani',
-    firstName: 'Salma',
-    email: 'salma@uca.ac.ma',
-    password: shortSecret,
-    confirmPassword: shortSecret,
-    acceptTerms: true,
-  })
-  assert.ok(shortErrors.password)
-
-  const longErrors = validateStudentRegistration({
-    lastName: 'El Amrani',
-    firstName: 'Salma',
-    email: 'salma@uca.ac.ma',
-    password: longSecret,
-    confirmPassword: longSecret,
-    acceptTerms: true,
-  })
-  assert.ok(longErrors.password)
-
-  const mismatchErrors = validateStudentRegistration({
-    lastName: 'El Amrani',
-    firstName: 'Salma',
-    email: 'salma@uca.ac.ma',
-    password: VALID_SECRET,
-    confirmPassword: `${VALID_SECRET}z`,
-    acceptTerms: true,
-  })
-  assert.ok(mismatchErrors.confirmPassword)
-
-  const missingErrors = validateStudentRegistration({
-    lastName: '',
-    firstName: ' ',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    acceptTerms: false,
-  })
-  assert.ok(missingErrors.lastName)
-  assert.ok(missingErrors.firstName)
-  assert.ok(missingErrors.email)
-  assert.ok(missingErrors.password)
-  assert.ok(missingErrors.confirmPassword)
-  assert.ok(missingErrors.acceptTerms)
-})
-
-test('inscription & confirmation mock : exécute le flux complet sans divulguer d’autre compte', async () => {
+test('confirmation étudiante mock : accepte les liens valides et rejette les liens invalides', async () => {
   const mockDriver = createAuthMockDriver({ latencyMs: 0, persistDemoSession: false })
   const service = createAuthService({
     config: { apiBaseUrl: '/api/v1', useMocks: true },
     mockDriver,
   })
-
-  const response = await service.registerStudent({
-    first_name: 'Salma',
-    last_name: 'El Amrani',
-    email: 'Salma@uca.ac.ma',
-    password: VALID_SECRET,
-  })
-  assert.ok(response.detail.length > 0)
 
   await service.confirmStudentEmail('jeton-valide-fictif')
 
@@ -118,7 +29,7 @@ test('inscription & confirmation mock : exécute le flux complet sans divulguer 
   )
 })
 
-test('inscription & confirmation API réelle : récupère CSRF puis appelle POST avec X-CSRFToken sans role ni status', async () => {
+test('confirmation étudiante : envoie uniquement le jeton de confirmation avec la protection CSRF', async () => {
   const calls: Array<{
     url: string
     method: string
@@ -142,12 +53,6 @@ test('inscription & confirmation API réelle : récupère CSRF puis appelle POST
     if (url.endsWith('/auth/csrf')) {
       return new Response(null, { status: 204 })
     }
-    if (url.endsWith('/auth/register/student')) {
-      return new Response(JSON.stringify({ detail: 'Si l’adresse est admissible, un e-mail vient d’être envoyé.' }), {
-        status: 201,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    }
     if (url.endsWith('/auth/register/student/confirm')) {
       return new Response(null, { status: 204 })
     }
@@ -165,35 +70,14 @@ test('inscription & confirmation API réelle : récupère CSRF puis appelle POST
     httpClient,
   })
 
-  const forgedInput = {
-    first_name: ' Salma ',
-    last_name: ' El Amrani ',
-    email: ' SALMA@UCA.AC.MA ',
-    password: VALID_SECRET,
-    role: 'administrateur',
-    status: 'ACTIVE',
-  }
-
-  const regResponse = await service.registerStudent(forgedInput)
-  assert.ok(regResponse.detail.length > 0)
-
   await service.confirmStudentEmail('token-fictif')
 
+  assert.equal(calls.length, 2)
   assert.equal(calls[0]?.method, 'GET')
   assert.equal(calls[0]?.url, 'http://localhost:5173/api/v1/auth/csrf')
   assert.equal(calls[1]?.method, 'POST')
-  assert.equal(calls[1]?.url, 'http://localhost:5173/api/v1/auth/register/student')
+  assert.equal(calls[1]?.url, 'http://localhost:5173/api/v1/auth/register/student/confirm')
   assert.equal(calls[1]?.csrfHeader, 'csrf-test-123')
   assert.equal(calls[1]?.credentials, 'same-origin')
-  assert.deepEqual(Object.keys(calls[1]?.body ?? {}).sort(), [
-    'email',
-    'first_name',
-    'last_name',
-    'password',
-  ])
-  assert.equal(calls[1]?.body?.email, 'salma@uca.ac.ma')
-  assert.equal(calls[2]?.url, 'http://localhost:5173/api/v1/auth/csrf')
-  assert.equal(calls[3]?.url, 'http://localhost:5173/api/v1/auth/register/student/confirm')
-  assert.equal(calls[3]?.csrfHeader, 'csrf-test-123')
-  assert.deepEqual(calls[3]?.body, { token: 'token-fictif' })
+  assert.deepEqual(calls[1]?.body, { token: 'token-fictif' })
 })

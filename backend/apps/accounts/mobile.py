@@ -5,6 +5,7 @@ from uuid import UUID
 
 from django.db import transaction
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotAuthenticated, PermissionDenied
@@ -22,19 +23,26 @@ from apps.audit.models import ActionAudit, ResultatAudit
 from apps.audit.services import enregistrer_evenement
 from apps.core.authentication import AuthentificationSession
 
+from .exceptions import InscriptionEtudiantMobileRequise
 from .models import ProfilEtudiant, Role, SessionMobile
 from .permissions import EstEtudiant
 from .serializers import (
     ChangementMotDePasseSerializer,
     ConnexionSerializer,
+    InscriptionEtudiantSerializer,
     MeSerializer,
     ProfilEditionSerializer,
     ProfilEtudiantEditionSerializer,
     ProfilEtudiantLectureSerializer,
     SerializerStrict,
 )
-from .services import changer_mot_de_passe, mettre_a_jour_profil
-from .throttles import LimiteConnexion
+from .services import (
+    MESSAGE_INSCRIPTION,
+    changer_mot_de_passe,
+    inscrire_etudiant,
+    mettre_a_jour_profil,
+)
+from .throttles import LimiteConnexion, LimiteInscription
 from .views import VuePublique, identifier_utilisateur
 
 logger = logging.getLogger("pfe.audit.authentication")
@@ -128,6 +136,30 @@ class VueMobilePublique(VuePublique):
 
     def get_authenticate_header(self, request):
         return "Bearer"
+
+
+class MobileInscriptionEtudiantView(VueMobilePublique):
+    throttle_classes = [LimiteInscription]
+
+    @extend_schema(
+        summary="Créer un compte étudiant depuis l'application mobile",
+        request=InscriptionEtudiantSerializer,
+        responses={201: OpenApiTypes.OBJECT, 403: OpenApiTypes.OBJECT},
+    )
+    def post(self, request):
+        # Les navigateurs ajoutent ces en-têtes ; leur absence n'atteste pas un appareil.
+        if "Origin" in request.headers or "Sec-Fetch-Site" in request.headers:
+            logger.warning("Inscription étudiante refusée depuis le navigateur.")
+            raise InscriptionEtudiantMobileRequise
+
+        serializer = InscriptionEtudiantSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        inscrire_etudiant(serializer.validated_data)
+        return Response(
+            {"detail": MESSAGE_INSCRIPTION},
+            status=status.HTTP_201_CREATED,
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 class MobileLoginView(VueMobilePublique):

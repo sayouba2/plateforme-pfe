@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import confirmationPhone from '../../assets/illustrations/confirmation-phone.png';
+import { ErreurApi, ErreurConfiguration, inscrireEtudiant } from '../api';
 import { BrandIcon, Icon, type Marque } from '../icons';
 import { bientot, MESSAGE_INDISPONIBLE } from '../indisponible';
 import { useNav, type EcranProps } from '../nav';
@@ -161,18 +162,28 @@ export function LoginEcran() {
 export function RegisterEcran() {
   const nav = useNav();
   const [nom, setNom] = useState('');
+  const [prenom, setPrenom] = useState('');
   const [email, setEmail] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [erreur, setErreur] = useState('');
+  const [envoi, setEnvoi] = useState(false);
+  const [demandeEnvoyee, setDemandeEnvoyee] = useState(false);
+  const champPrenom = useRef<TextInput>(null);
   const champEmail = useRef<TextInput>(null);
   const champMdp = useRef<TextInput>(null);
   const champConfirm = useRef<TextInput>(null);
 
-  function soumettre() {
+  async function soumettre() {
+    if (envoi) return;
     setErreur('');
-    if (!nom.trim() || !email.trim() || !motDePasse || !confirmation) {
+    const adresse = email.trim().toLowerCase();
+    if (!nom.trim() || !prenom.trim() || !adresse || !motDePasse || !confirmation) {
       setErreur('Veuillez remplir tous les champs.');
+      return;
+    }
+    if (!/^[^@\s]+@uca\.ac\.ma$/.test(adresse)) {
+      setErreur('Utilisez votre adresse e-mail institutionnelle (@uca.ac.ma).');
       return;
     }
     if (motDePasse.length < 12) {
@@ -183,10 +194,39 @@ export function RegisterEcran() {
       setErreur('Les deux mots de passe ne correspondent pas.');
       return;
     }
-    setMotDePasse('');
-    setConfirmation('');
-    setErreur(
-      'Les comptes étudiants sont créés par l’administration de la FST. Contactez-la pour obtenir vos identifiants.',
+    setEnvoi(true);
+    try {
+      await inscrireEtudiant({
+        email: adresse,
+        first_name: prenom.trim(),
+        last_name: nom.trim(),
+        password: motDePasse,
+      });
+      setMotDePasse('');
+      setConfirmation('');
+      setDemandeEnvoyee(true);
+    } catch (cause) {
+      if (cause instanceof ErreurConfiguration) {
+        setErreur(cause.message);
+      } else if (cause instanceof ErreurApi && cause.statut === 429) {
+        setErreur('Trop de demandes. Réessayez plus tard.');
+      } else if (cause instanceof ErreurApi && cause.statut === 422) {
+        setErreur('Vérifiez vos informations et choisissez un mot de passe difficile à deviner.');
+      } else {
+        setErreur('Impossible d’envoyer la demande. Réessayez dans un instant.');
+      }
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  if (demandeEnvoyee) {
+    return (
+      <ConfirmationAuth
+        titre="Vérifiez votre boîte de réception"
+        message="Si une confirmation est nécessaire, vous recevrez un e-mail. Ouvrez le lien pour activer votre compte, puis revenez vous connecter dans l’application. Pensez aussi à vérifier vos courriers indésirables."
+        surNouvelleDemande={() => setDemandeEnvoyee(false)}
+      />
     );
   }
 
@@ -197,34 +237,51 @@ export function RegisterEcran() {
         <Defile style={styles.contenuAuth}>
           <T s={20} w="sb" c={C.primary}>{MARQUE}</T>
           <T s={24} w="sb" c={C.ink} style={{ marginTop: 6 }} accessibilityRole="header">
-            Inscription 👍
+            Inscription étudiante
           </T>
           <T s={13} c={C.gray} style={{ marginTop: 4, marginBottom: 24 }}>
-            Créez votre compte. Postulez aux offres !
+            Créez votre compte avec votre adresse e-mail institutionnelle.
           </T>
 
           <View style={styles.formulaire}>
             <Input
               icone="user"
-              placeholder="Nom complet"
-              accessibilityLabel="Nom complet"
+              placeholder="Nom"
+              accessibilityLabel="Nom"
               value={nom}
               onChangeText={setNom}
+              autoComplete="family-name"
               maxLength={150}
+              editable={!envoi}
+              returnKeyType="next"
+              onSubmitEditing={() => champPrenom.current?.focus()}
+            />
+            <Input
+              ref={champPrenom}
+              icone="user"
+              placeholder="Prénom"
+              accessibilityLabel="Prénom"
+              value={prenom}
+              onChangeText={setPrenom}
+              autoComplete="given-name"
+              maxLength={150}
+              editable={!envoi}
               returnKeyType="next"
               onSubmitEditing={() => champEmail.current?.focus()}
             />
             <Input
               ref={champEmail}
               icone="mail"
-              placeholder="Adresse e-mail"
-              accessibilityLabel="Adresse e-mail"
+              placeholder="Adresse e-mail institutionnelle"
+              accessibilityLabel="Adresse e-mail institutionnelle"
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
               autoCorrect={false}
+              autoComplete="email"
               keyboardType="email-address"
-              maxLength={254}
+              maxLength={150}
+              editable={!envoi}
               returnKeyType="next"
               onSubmitEditing={() => champMdp.current?.focus()}
             />
@@ -232,12 +289,14 @@ export function RegisterEcran() {
               ref={champMdp}
               icone="lock"
               secure
-              placeholder="Mot de passe"
+              placeholder="Mot de passe (12 caractères min.)"
               accessibilityLabel="Mot de passe"
               value={motDePasse}
               onChangeText={setMotDePasse}
               autoCapitalize="none"
+              autoComplete="new-password"
               maxLength={128}
+              editable={!envoi}
               returnKeyType="next"
               onSubmitEditing={() => champConfirm.current?.focus()}
             />
@@ -250,17 +309,21 @@ export function RegisterEcran() {
               value={confirmation}
               onChangeText={setConfirmation}
               autoCapitalize="none"
+              autoComplete="new-password"
               maxLength={128}
+              editable={!envoi}
               returnKeyType="done"
-              onSubmitEditing={soumettre}
+              onSubmitEditing={() => void soumettre()}
             />
-
             {erreur ? <Message texte={erreur} erreur /> : null}
 
-            <Button label="S’inscrire" onPress={soumettre} style={{ marginTop: 12 }} />
+            <Button
+              label={envoi ? 'Inscription en cours…' : 'S’inscrire'}
+              loading={envoi}
+              onPress={() => void soumettre()}
+              style={{ marginTop: 12 }}
+            />
           </View>
-
-          <BlocSocial />
 
           <View style={styles.piedLien}>
             <T s={13} c={C.gray}>Déjà un compte ? </T>
@@ -561,22 +624,40 @@ export function ResetEcran() {
 // ---------------------------------------------------------------- Confirmation
 
 export function ResetDoneEcran() {
+  return (
+    <ConfirmationAuth
+      titre="Confirmation"
+      message="Votre mot de passe a été modifié. Connectez-vous avec votre nouveau mot de passe."
+    />
+  );
+}
+
+function ConfirmationAuth({ titre, message, surNouvelleDemande }: {
+  titre: string;
+  message: string;
+  surNouvelleDemande?: () => void;
+}) {
   const nav = useNav();
   return (
     <Page fond="#FAF9FE">
       <Header icone="close" onBack={() => nav.reset('login')} />
-      <View style={styles.confirmationCorps}>
+      <Defile style={styles.confirmationCorps}>
         <T s={20} w="sb" c={C.primary} style={styles.centreTexte}>{MARQUE}</T>
         <Image source={confirmationPhone} style={styles.confirmationImage} resizeMode="contain" accessible={false} />
         <T s={24} w="sb" c={C.ink} style={styles.centreTexte} accessibilityRole="header">
-          Confirmation
+          {titre}
         </T>
         <T s={14} c={C.gray} style={[styles.centreTexte, { marginTop: 10, maxWidth: 280 }]}>
-          Votre mot de passe a été modifié. Connectez-vous avec votre nouveau mot de passe.
+          {message}
         </T>
-      </View>
+      </Defile>
       <Pied>
         <Button label="Se connecter" onPress={() => nav.reset('login')} />
+        {surNouvelleDemande ? (
+          <View style={styles.lienNouvelleDemande}>
+            <Lien label="Faire une nouvelle demande" onPress={surNouvelleDemande} s={13} />
+          </View>
+        ) : null}
       </Pied>
     </Page>
   );
@@ -637,6 +718,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   inputCache: { position: 'absolute', opacity: 0, width: 1, height: 1 },
-  confirmationCorps: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: MARGE },
+  confirmationCorps: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: MARGE },
   confirmationImage: { width: 220, height: 220, marginVertical: 20 },
+  lienNouvelleDemande: { alignItems: 'center', marginTop: 10 },
 });

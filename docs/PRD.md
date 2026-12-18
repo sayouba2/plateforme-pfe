@@ -29,7 +29,7 @@ suivi → évaluation), où chaque utilisateur n'accède qu'aux données qui le 
 
 | Rôle | Qui | Canal | Besoin principal | Ne voit que |
 | --- | --- | --- | --- | --- |
-| Visiteur | Personne non connectée | Web, mobile | Créer un compte, se connecter | Les pages d'inscription et de connexion |
+| Visiteur | Personne non connectée | Web, mobile | Créer un compte, se connecter | Inscription étudiante sur mobile, inscription entreprise sur le web, connexion et confirmation d’e-mail |
 | Étudiant | Étudiant de la FST | Mobile (principal), web | Trouver un stage, postuler, suivre son stage | Ses candidatures, ses rapports, ses évaluations |
 | Responsable entreprise | RH ou manager | Web | Publier des offres, recruter | Ses offres et les candidatures reçues sur ses offres |
 | Tuteur entreprise | Ingénieur qui encadre le stagiaire | Web | Suivre et évaluer son stagiaire | Les stagiaires qui lui sont affectés |
@@ -45,7 +45,7 @@ l'exploitation et les critères de passage en production sont décrits dans [ROA
 
 | ID | Fonctionnalité | Rôle | Phase |
 | --- | --- | --- | --- |
-| F01 | Créer un compte étudiant (e-mail institutionnel) ou entreprise (validé ensuite par l'admin) | Visiteur | P1 |
+| F01 | Créer un compte étudiant sur mobile avec son e-mail institutionnel, ou inscrire une entreprise sur le web avant validation par l'administrateur | Visiteur | P1 |
 | F02 | S'authentifier et se déconnecter (web : session ; mobile : jeton) | Tous | P1 |
 | F03 | Gérer son profil | Tous | P2 |
 | F04 | Interroger l'assistant réglementaire (RAG) — **IA** | Tous | P3 |

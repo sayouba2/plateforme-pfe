@@ -7,11 +7,6 @@ from . import admin_views, mobile, views
 urlpatterns = [
     path("auth/csrf", views.CsrfView.as_view(), name="auth-csrf"),
     path(
-        "auth/register/student",
-        views.InscriptionEtudiantView.as_view(),
-        name="auth-inscription-etudiant",
-    ),
-    path(
         "auth/register/student/confirm",
         views.ConfirmationEtudiantView.as_view(),
         name="auth-confirmation-etudiant",
@@ -78,6 +73,11 @@ urlpatterns = [
         "admin/users/<int:pk>/password-reset",
         admin_views.ReinitialiserMotDePasseAdminView.as_view(),
         name="admin-user-password-reset",
+    ),
+    path(
+        "auth/mobile/register/student",
+        mobile.MobileInscriptionEtudiantView.as_view(),
+        name="auth-mobile-inscription-etudiant",
     ),
     path("auth/mobile/login", mobile.MobileLoginView.as_view(), name="auth-mobile-login"),
     path("auth/mobile/refresh", mobile.MobileRefreshView.as_view(), name="auth-mobile-refresh"),

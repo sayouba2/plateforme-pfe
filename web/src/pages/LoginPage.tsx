@@ -1,10 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { homePathFor } from '../auth/routeGuard.ts'
-import { AuthLayout } from '../components/layout/AuthLayout.tsx'
-import { AlertBanner } from '../components/ui/AlertBanner.tsx'
-import { FormField } from '../components/ui/FormField.tsx'
-import { PasswordField } from '../components/ui/PasswordField.tsx'
-import { SubmitButton } from '../components/ui/SubmitButton.tsx'
+import { Icon } from '../components/ui/Icon.tsx'
+import { ThemeControl } from '../components/ui/ThemeControl.tsx'
+import { MARQUE, TITRE_SITE } from '../config/brand.ts'
 import { useAuth } from '../context/useAuth.ts'
 import { ApiClientError } from '../types/auth.ts'
 import {
@@ -15,6 +13,7 @@ import {
   type LoginFormErrors,
   type LoginFormValues,
 } from '../validation/authValidation.ts'
+import './login.css'
 
 interface LoginPageProps {
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
@@ -26,11 +25,20 @@ const INITIAL_VALUES: LoginFormValues = {
 }
 
 export function LoginPage({ onNavigate }: LoginPageProps) {
+  const idc = useId()
   const { status, user, sessionExpiredNotice, login, clearSessionExpiredNotice } = useAuth()
   const [values, setValues] = useState<LoginFormValues>(INITIAL_VALUES)
+  const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState<LoginFormErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+
+  useEffect(() => {
+    document.title = `Connexion · ${MARQUE}`
+    return () => {
+      document.title = TITRE_SITE
+    }
+  }, [])
 
   useEffect(() => {
     if (status === 'authenticated' && user) {
@@ -89,89 +97,146 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
   }
 
   return (
-    <AuthLayout titre="Connexion" sousTitre="Utilisez l’adresse e-mail associée à votre compte." presentation="connexion">
-      {sessionExpiredNotice && !submitError ? (
-        <AlertBanner
-          variant="info"
-          message="Votre session a expiré. Veuillez vous reconnecter pour continuer."
-        />
-      ) : null}
+    <main className="login-page">
+      <div className="login-surface">
+        <header className="login-brand">
+          <a
+            className="login-wordmark"
+            href="/"
+            aria-label={MARQUE}
+            onClick={(event) => {
+              event.preventDefault()
+              onNavigate('/connexion')
+            }}
+          >
+            <span className="login-wordmark-light">Jô</span>
+            <strong className="login-wordmark-bold">bizz</strong>
+          </a>
+          <ThemeControl />
+        </header>
 
-      {submitError ? <AlertBanner variant="error" message={submitError} /> : null}
+        <div className="login-scene">
+          <section className="login-auth" aria-labelledby={`${idc}-titre`}>
+            <header className="login-heading">
+              <h1 id={`${idc}-titre`}>Connexion</h1>
+              <p>Accédez à votre espace de travail.</p>
+            </header>
 
-      <form className="formulaire" onSubmit={handleSubmit} noValidate>
-        <FormField
-          id="login-email"
-          name="email"
-          type="email"
-          label="Adresse e-mail"
-          value={values.email}
-          onChange={(val) => updateField('email', val)}
-          autoComplete="username"
-          placeholder="etudiant.test@uca.ac.ma"
-          error={errors.email}
-          required
-          disabled={isLoading}
-          maxLength={LOGIN_EMAIL_MAX_LENGTH}
-        />
+            <form aria-labelledby={`${idc}-titre`} onSubmit={handleSubmit} noValidate>
+              <div role="alert" aria-atomic="true">
+                {submitError ? <p className="login-error">{submitError}</p> : null}
+              </div>
 
-        <PasswordField
-          id="login-password"
-          name="password"
-          label="Mot de passe"
-          value={values.password}
-          onChange={(val) => updateField('password', val)}
-          autoComplete="current-password"
-          error={errors.password}
-          required
-          disabled={isLoading}
-          maxLength={PASSWORD_MAX_LENGTH}
-        />
+              {sessionExpiredNotice && !submitError ? (
+                <p className="login-info" role="status">
+                  Votre session a expiré. Veuillez vous reconnecter pour continuer.
+                </p>
+              ) : null}
 
-        <SubmitButton
-          label="Se connecter"
-          loadingLabel="Connexion en cours…"
-          isLoading={isLoading}
-        />
-      </form>
+              <fieldset className="login-fields" disabled={isLoading}>
+                <legend className="sr-only">Identifiants de connexion</legend>
 
-      <p className="auth-pied-carte">
-        <a
-          className="lien-texte"
-          href="/mot-de-passe-oublie"
-          onClick={(event) => {
-            event.preventDefault()
-            onNavigate('/mot-de-passe-oublie')
-          }}
-        >
-          Mot de passe oublié ?
-        </a>
-      </p>
+                <div className="login-field">
+                  <label htmlFor="login-email">Adresse e-mail</label>
+                  <div className={`login-input${errors.email ? ' login-input--erreur' : ''}`}>
+                    <input
+                      id="login-email"
+                      name="email"
+                      type="email"
+                      placeholder="vous@exemple.com"
+                      value={values.email}
+                      onChange={(event) => updateField('email', event.target.value)}
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      maxLength={LOGIN_EMAIL_MAX_LENGTH}
+                      aria-invalid={errors.email ? true : undefined}
+                      aria-describedby={errors.email ? 'login-email-error' : undefined}
+                      required
+                    />
+                  </div>
+                  {errors.email ? (
+                    <p id="login-email-error" className="login-field-error">
+                      {errors.email}
+                    </p>
+                  ) : null}
+                </div>
 
-      <p className="auth-pied-carte">
-        Pas encore de compte ?{' '}
-        <a
-          className="lien-texte"
-          href="/inscription"
-          onClick={(event) => {
-            event.preventDefault()
-            onNavigate('/inscription')
-          }}
-        >
-          Étudiant
-        </a>
-        {' · '}
-        <a
-          className="lien-texte"
-          href="/inscription-entreprise"
-          onClick={(event) => {
-            event.preventDefault()
-            onNavigate('/inscription-entreprise')
-          }}
-        >
-          Entreprise
-        </a>
-      </p>
-    </AuthLayout>
+                <div className="login-field">
+                  <label htmlFor="login-password">Mot de passe</label>
+                  <div className={`login-input login-input-password${errors.password ? ' login-input--erreur' : ''}`}>
+                    <input
+                      id="login-password"
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Votre mot de passe"
+                      value={values.password}
+                      onChange={(event) => updateField('password', event.target.value)}
+                      autoComplete="current-password"
+                      enterKeyHint="done"
+                      maxLength={PASSWORD_MAX_LENGTH}
+                      aria-invalid={errors.password ? true : undefined}
+                      aria-describedby={errors.password ? 'login-password-error' : undefined}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="login-password-toggle"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-pressed={showPassword}
+                      aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      aria-controls="login-password"
+                      disabled={isLoading}
+                    >
+                      <Icon name={showPassword ? 'eyeOff' : 'eye'} size={19} />
+                    </button>
+                  </div>
+                  {errors.password ? (
+                    <p id="login-password-error" className="login-field-error">
+                      {errors.password}
+                    </p>
+                  ) : null}
+                </div>
+
+                <button
+                  type="submit"
+                  className="login-submit"
+                  disabled={isLoading}
+                  aria-busy={isLoading || undefined}
+                >
+                  {isLoading ? 'Connexion en cours…' : 'Se connecter'}
+                </button>
+              </fieldset>
+            </form>
+
+            <p className="login-assistance">
+              Un problème d’accès ? Contactez votre administrateur.
+            </p>
+            <p className="login-links">
+              <a
+                href="/mot-de-passe-oublie"
+                onClick={(event) => {
+                  event.preventDefault()
+                  onNavigate('/mot-de-passe-oublie')
+                }}
+              >
+                Mot de passe oublié ?
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                href="/inscription-entreprise"
+                onClick={(event) => {
+                  event.preventDefault()
+                  onNavigate('/inscription-entreprise')
+                }}
+              >
+                Inscrire une entreprise
+              </a>
+            </p>
+          </section>
+        </div>
+      </div>
+    </main>
   )
 }

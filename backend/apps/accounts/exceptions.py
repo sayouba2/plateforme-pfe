@@ -17,6 +17,13 @@ class CompteInactif(exceptions.PermissionDenied):
     default_code = "ACCOUNT_NOT_ACTIVE"
 
 
+class InscriptionEtudiantMobileRequise(exceptions.PermissionDenied):
+    """Le formulaire d'inscription étudiante est réservé à l'application mobile."""
+
+    default_detail = "Inscrivez-vous depuis l'application mobile."
+    default_code = "STUDENT_REGISTRATION_MOBILE_ONLY"
+
+
 class ConfirmationInvalide(exceptions.ValidationError):
     """Lien de confirmation inconnu, expiré, déjà utilisé ou compte désactivé."""
 

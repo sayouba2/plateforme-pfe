@@ -5,6 +5,7 @@ import { CatalogOfferDetailContent } from '../components/offers/catalogOfferCont
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { Icon } from '../components/ui/Icon.tsx'
 import { PdfUploadField } from '../components/ui/PdfUploadField.tsx'
+import { MARQUE, TITRE_SITE } from '../config/brand.ts'
 import { useAuth } from '../context/useAuth.ts'
 import { catalogOfferService } from '../services/catalogOfferService.ts'
 import { recruitmentService } from '../services/recruitmentService.ts'
@@ -49,7 +50,7 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
       (result) => {
         if (controller.signal.aborted) return
         setDetailState({ offerId, offer: result, errorMessage: null })
-        document.title = `${result.title} · Plateforme PFE`
+        document.title = `${result.title} · ${MARQUE}`
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
@@ -58,13 +59,13 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
           return
         }
         setDetailState({ offerId, offer: null, errorMessage: describeCatalogError(error) })
-        document.title = 'Offre introuvable · Plateforme PFE'
+        document.title = `Offre introuvable · ${MARQUE}`
       },
     )
 
     return () => {
       controller.abort()
-      document.title = 'Plateforme PFE · Stages et projets de fin d’études'
+      document.title = TITRE_SITE
     }
   }, [offerId, onNavigate])
 

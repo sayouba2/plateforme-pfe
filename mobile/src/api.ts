@@ -6,7 +6,7 @@ import {
 type Methode = 'GET' | 'POST' | 'PATCH';
 
 const ROUTE_AUTORISEE =
-  /^\/(?:auth\/mobile\/(?:login|refresh|logout|me|profile|password)|student\/(?:profile|offers\/recommendations)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?|my-stages(?:\?[^#]*)?|stages\/[1-9]\d*\/(?:reports|evaluation)|assistant\/query)$/;
+  /^\/(?:auth\/mobile\/(?:register\/student|login|refresh|logout|me|profile|password)|student\/(?:profile|offers\/recommendations)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?|my-stages(?:\?[^#]*)?|stages\/[1-9]\d*\/(?:reports|evaluation)|assistant\/query)$/;
 
 export type Jetons = { access: string; refresh: string };
 export type Profil = { id: number; email: string; first_name: string; last_name: string; role: 'etudiant' };
@@ -276,6 +276,18 @@ function verifierJetons(reponse: unknown): Jetons {
 
 export async function connexion(email: string, password: string) {
   return verifierJetons(await requete('/auth/mobile/login', { email, password }));
+}
+
+export async function inscrireEtudiant({ email, first_name, last_name, password }: {
+  email: string;
+  first_name: string;
+  last_name: string;
+  password: string;
+}): Promise<void> {
+  const reponse = await requete('/auth/mobile/register/student', { email, first_name, last_name, password });
+  if (typeof reponse !== 'object' || reponse === null || !('detail' in reponse) || typeof reponse.detail !== 'string') {
+    throw new ErreurApi(0);
+  }
 }
 
 export async function renouvellement(refresh: string) {

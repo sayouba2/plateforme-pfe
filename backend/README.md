@@ -46,7 +46,7 @@ Compose impose Redis pour les trois workers et `check --deploy` refuse le cache 
 La pagination utilise 20 éléments par défaut et
 plafonne `page_size` à 100.
 
-## Authentification web (F01, F02)
+## Session web et confirmation d’adresse (F01, F02)
 
 Contrat de référence : [`docs/conception/openapi-etudiant-web.yaml`](../docs/conception/openapi-etudiant-web.yaml).
 Session Django par cookie `HttpOnly` ; le web n'utilise ni JWT ni `localStorage`.
@@ -54,28 +54,27 @@ Session Django par cookie `HttpOnly` ; le web n'utilise ni JWT ni `localStorage`
 | Méthode | Route | Rôle |
 | --- | --- | --- |
 | `GET` | `/api/v1/auth/csrf` | Pose le cookie `csrftoken` (préalable à tout `POST`) |
-| `POST` | `/api/v1/auth/register/student` | Inscription étudiante, domaine `@uca.ac.ma` |
 | `POST` | `/api/v1/auth/register/student/confirm` | Active le compte avec le jeton reçu par e-mail |
 | `POST` | `/api/v1/auth/login` | Ouvre la session |
 | `GET` | `/api/v1/me` | Compte de la session courante |
 | `GET` | `/api/v1/student/me` | Profil de la session courante réservé à un étudiant actif |
 | `POST` | `/api/v1/auth/logout` | Détruit la session |
 
-- Les `POST` exigent l'en-tête `X-CSRFToken`, y compris l'inscription et la connexion.
-- Le rôle `etudiant` est fixé côté serveur ; tout champ inconnu (`role`, `status`…) est refusé en `422`.
-- L'inscription renvoie toujours le même message, que l'adresse existe ou non.
-- Le mot de passe doit faire au moins 12 caractères (validateurs Django, hachage Argon2).
+- Les `POST` web exigent l'en-tête `X-CSRFToken`, y compris la confirmation et la connexion.
 - Le jeton de confirmation est stocké haché, expire après 24 h et ne sert qu'une fois.
-- Limites de débit : inscription 5/h/IP, confirmation 10/min/IP, connexion 5/min par IP et adresse.
+- La confirmation est limitée à 10 requêtes par minute et par IP. La connexion est limitée à
+  5 requêtes par minute, par IP et par adresse.
 - Erreurs : `{"detail": "...", "code": "..."}` ; `422` avec `errors` pour une saisie invalide.
 
-Un compte en attente de confirmation ou désactivé reçoit `403 ACCOUNT_NOT_ACTIVE` si ses
-identifiants sont corrects.
+Le formulaire d’inscription étudiant se trouve dans l’application mobile. Le lien reçu par e-mail
+ouvre la page web `/confirmation` pour vérifier l’adresse et activer le compte. Un compte en attente
+de confirmation ou désactivé reçoit `403 ACCOUNT_NOT_ACTIVE` si ses identifiants sont corrects.
 
 ### Démo locale de l’inscription
 
-Depuis `backend/`, une fois la base locale migrée, démarrez Django avec une boîte fictive dans
-un dossier privé. Le serveur Vite utilise cette API à travers le proxy `/api/`.
+Depuis `backend/`, avec la base locale migrée et les variables de démarrage chargées, démarrez
+Django avec une boîte fictive dans un dossier privé. Le serveur Vite utilise cette API à travers le
+proxy `/api/` pour la page de confirmation.
 
 ```bash
 pfe_demo_mailbox=$(mktemp -d /tmp/pfe-mails.XXXXXX)
@@ -85,9 +84,9 @@ DJANGO_EMAIL_FILE_PATH="$pfe_demo_mailbox" \
 uv run --locked python manage.py runserver localhost:8000
 ```
 
-Sur `http://localhost:5173/inscription`, inscrivez un compte fictif avec une adresse du domaine
-institutionnel. Ouvrez le message de confirmation dans la boîte de démo, suivez le lien et
-confirmez l’adresse. La connexion devient alors possible.
+Depuis l’application mobile configurée pour cette API, inscrivez un compte fictif avec une adresse
+du domaine institutionnel. Ouvrez le message de confirmation dans la boîte de démo privée de la
+machine de développement, suivez le lien et confirmez l’adresse. Vous pouvez ensuite vous connecter.
 
 ### Envoi des e-mails en production
 
@@ -95,19 +94,32 @@ Configurez `PUBLIC_WEB_URL` avec l’origine HTTPS du web et
 `DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`. Le serveur SMTP se règle
 avec `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USE_TLS` ou
 `DJANGO_EMAIL_USE_SSL`, et les identifiants fournis par le déploiement. Configurez l’expéditeur avec
-`DJANGO_DEFAULT_FROM_EMAIL`. Le backend mémoire par défaut ne livre aucun e-mail à l’extérieur.
+`DJANGO_DEFAULT_FROM_EMAIL`. La livraison réelle exige un service SMTP configuré. Le backend
+mémoire par défaut conserve les messages dans le processus pour les tests. Le backend fichier
+les écrit dans la boîte locale privée pour les démonstrations avec des données fictives.
 
-## Authentification étudiante mobile (F02)
+## Inscription et authentification étudiantes sur mobile (F01, F02)
 
-Le mobile envoie ses requêtes en HTTPS et utilise les jetons JWT de la décision D10. L’API vérifie
-le rôle et l’état du compte côté serveur. Le web continue à utiliser la session Django et le CSRF.
+Le mobile envoie ses requêtes en HTTPS. Après la connexion, il utilise les jetons JWT de la décision
+D10. L’API vérifie le rôle et l’état du compte côté serveur.
 
 | Méthode | Route | Comportement |
 | --- | --- | --- |
+| `POST` | `/api/v1/auth/mobile/register/student` | Reçoit `email`, `first_name`, `last_name` et `password` en JSON, puis renvoie le même `201` quelle que soit l’existence du compte |
 | `POST` | `/api/v1/auth/mobile/login` | Reçoit `email` et `password`, puis renvoie une paire `access` et `refresh` |
 | `GET` | `/api/v1/auth/mobile/me` | Renvoie le profil étudiant pour un en-tête `Authorization: Bearer …` valide |
 | `POST` | `/api/v1/auth/mobile/refresh` | Reçoit `refresh`, l’invalide et renvoie une nouvelle paire |
 | `POST` | `/api/v1/auth/mobile/logout` | Reçoit `refresh` et révoque la session mobile côté serveur |
+
+L’inscription mobile est accessible sans session ni jeton CSRF. Elle refuse les requêtes de navigateur
+portant un en-tête `Origin` ou `Sec-Fetch-Site` avec `403 STUDENT_REGISTRATION_MOBILE_ONLY`. L’ancienne
+route de création web `/api/v1/auth/register/student` renvoie `404`. Le serveur fixe le rôle `etudiant`,
+exige une adresse `@uca.ac.ma` et un mot de passe d’au moins 12 caractères, et refuse les champs
+inconnus en `422`. L’inscription est limitée à 5 requêtes par heure et par IP.
+
+Si le compte étudiant est encore en attente, soumettre à nouveau le formulaire avec la même adresse
+renouvelle le lien de confirmation. Le compte conserve son mot de passe d’origine. Le `201` confirme
+la prise en compte de la demande. La livraison du message dépend du service de messagerie configuré.
 
 Le jeton d’accès expire après 15 minutes. Le rafraîchissement tourne à chaque utilisation.
 L’API vérifie que la session mobile est toujours active, y compris après la déconnexion. Un compte
