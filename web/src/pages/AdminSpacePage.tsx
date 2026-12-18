@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { evaluateRouteAccess } from '../auth/routeGuard.ts'
+import { AdminAssistantPanel } from '../components/admin/AdminAssistantPanel.tsx'
 import { AdminInternshipsPanel } from '../components/admin/AdminInternshipsPanel.tsx'
 import { AdminUsersPanel } from '../components/admin/AdminUsersPanel.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
@@ -22,7 +23,7 @@ interface AdminSpacePageProps {
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
 }
 
-type AdminTab = 'entreprises' | 'dossiers' | 'utilisateurs' | 'audit'
+type AdminTab = 'entreprises' | 'dossiers' | 'utilisateurs' | 'assistant' | 'audit'
 type AdminAccessState = 'loading' | 'verified' | 'forbidden' | 'unavailable'
 
 interface AuditFilterFormState {
@@ -60,6 +61,8 @@ const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ readonly value: string; readonly lab
   { value: 'desactivation_compte', label: 'Désactivation d’un compte' },
   { value: 'reinitialisation_mot_de_passe', label: 'Réinitialisation de mot de passe' },
   { value: 'telechargement_document', label: 'Téléchargement d’un document' },
+  { value: 'evaluation_stage', label: 'Évaluation d’un stage' },
+  { value: 'gestion_base_rag', label: 'Gestion de la base documentaire RAG' },
 ]
 
 const AUDIT_RESULT_LABELS: Readonly<Record<AuditEvent['resultat'], string>> = {
@@ -162,6 +165,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
   const [appliedAuditFilters, setAppliedAuditFilters] = useState<AuditLogFilters>({ page: 1 })
   const [auditReload, setAuditReload] = useState(0)
   const [dossiersReload, setDossiersReload] = useState(0)
+  const [assistantReload, setAssistantReload] = useState(0)
   const [usersReload, setUsersReload] = useState(0)
   const [auditData, setAuditData] = useState<PaginatedResponse<AuditEvent> | null>(null)
   const [isLoadingAudit, setIsLoadingAudit] = useState(false)
@@ -469,6 +473,8 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                   setDossiersReload((prev) => prev + 1)
                 } else if (activeTab === 'utilisateurs') {
                   setUsersReload((prev) => prev + 1)
+                } else if (activeTab === 'assistant') {
+                  setAssistantReload((prev) => prev + 1)
                 } else {
                   setAuditReload((prev) => prev + 1)
                 }
@@ -521,6 +527,17 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             onClick={() => setActiveTab('utilisateurs')}
           >
             Utilisateurs (F43)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="onglet-assistant"
+            aria-selected={activeTab === 'assistant'}
+            aria-controls="panneau-assistant"
+            className={`admin-onglet ${activeTab === 'assistant' ? 'admin-onglet--actif' : ''}`}
+            onClick={() => setActiveTab('assistant')}
+          >
+            Assistant RAG (F44)
           </button>
           <button
             type="button"
@@ -735,6 +752,24 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
           <AdminUsersPanel
             currentAdminId={user.id}
             reloadTick={usersReload}
+            onSessionExpired={() => {
+              markSessionExpired()
+              onNavigate('/connexion', { replace: true })
+            }}
+            onForbidden={() => setAccessState('forbidden')}
+            onMfaRequired={() => onNavigate('/mfa', { replace: true })}
+            onSuccess={(msg) => {
+              setGlobalError(null)
+              setSuccessMessage(msg)
+            }}
+            onError={(msg) => {
+              setSuccessMessage(null)
+              setGlobalError(msg)
+            }}
+          />
+        ) : activeTab === 'assistant' ? (
+          <AdminAssistantPanel
+            reloadTick={assistantReload}
             onSessionExpired={() => {
               markSessionExpired()
               onNavigate('/connexion', { replace: true })
@@ -1042,7 +1077,25 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                           </span>
                         ) : null}
                       </>
-                    ) : (
+                    ) : activeTab === 'assistant' ? (
+          <AdminAssistantPanel
+            reloadTick={assistantReload}
+            onSessionExpired={() => {
+              markSessionExpired()
+              onNavigate('/connexion', { replace: true })
+            }}
+            onForbidden={() => setAccessState('forbidden')}
+            onMfaRequired={() => onNavigate('/mfa', { replace: true })}
+            onSuccess={(msg) => {
+              setGlobalError(null)
+              setSuccessMessage(msg)
+            }}
+            onError={(msg) => {
+              setSuccessMessage(null)
+              setGlobalError(msg)
+            }}
+          />
+        ) : (
                       '—'
                     )}
                   </dd>

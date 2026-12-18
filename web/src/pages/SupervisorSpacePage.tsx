@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { evaluateRouteAccess, homePathFor } from '../auth/routeGuard.ts'
+import { RegulatoryAssistantBox } from '../components/assistant/RegulatoryAssistantBox.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { useAuth } from '../context/useAuth.ts'
@@ -682,6 +683,14 @@ export function SupervisorSpacePage({
             ) : null}
           </section>
         ) : null}
+
+        <RegulatoryAssistantBox
+          heading="Assistant réglementaire (ENC-12)"
+          onSessionExpired={() => {
+            markSessionExpired()
+            onNavigate('/connexion', { replace: true })
+          }}
+        />
       </main>
     </div>
   )

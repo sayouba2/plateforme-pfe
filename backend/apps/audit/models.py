@@ -34,6 +34,7 @@ class ActionAudit(models.TextChoices):
     )
     TELECHARGEMENT_DOCUMENT = "telechargement_document", "Téléchargement d'un document"
     EVALUATION_STAGE = "evaluation_stage", "Évaluation d'un stage"
+    GESTION_BASE_RAG = "gestion_base_rag", "Gestion de la base documentaire RAG"
 
 
 class ResultatAudit(models.TextChoices):
