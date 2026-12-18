@@ -4,7 +4,16 @@ from rest_framework import serializers
 
 from apps.accounts.serializers import SerializerStrict
 
-from .models import Candidature
+from .models import Candidature, HistoriqueCandidature
+
+
+class HistoriqueCandidatureSerializer(serializers.ModelSerializer):
+    """Étape chronologique du parcours de candidature (sans identifiants internes sensibles)."""
+
+    class Meta:
+        model = HistoriqueCandidature
+        fields = ["id", "ancien_statut", "nouveau_statut", "note", "cree_le"]
+        read_only_fields = fields
 
 
 class SoumissionCandidatureSerializer(SerializerStrict):
@@ -39,6 +48,10 @@ class CandidatureEtudiantSerializer(serializers.ModelSerializer):
     offer_title = serializers.CharField(source="offre.title", read_only=True)
     offer_location = serializers.CharField(source="offre.location", read_only=True)
     company_name = serializers.CharField(source="offre.company.nom", read_only=True)
+    historique_etapes = HistoriqueCandidatureSerializer(many=True, read_only=True)
+    convention_id = serializers.SerializerMethodField()
+    convention_statut = serializers.SerializerMethodField()
+    stage_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Candidature
@@ -54,5 +67,22 @@ class CandidatureEtudiantSerializer(serializers.ModelSerializer):
             "cv_taille",
             "soumise_le",
             "mise_a_jour_le",
+            "historique_etapes",
+            "convention_id",
+            "convention_statut",
+            "stage_id",
         ]
         read_only_fields = fields
+
+    def get_convention_id(self, obj: Candidature) -> int | None:
+        convention = getattr(obj, "convention", None)
+        return convention.pk if convention is not None else None
+
+    def get_convention_statut(self, obj: Candidature) -> str | None:
+        convention = getattr(obj, "convention", None)
+        return convention.statut if convention is not None else None
+
+    def get_stage_id(self, obj: Candidature) -> int | None:
+        convention = getattr(obj, "convention", None)
+        stage = getattr(convention, "stage", None) if convention is not None else None
+        return stage.pk if stage is not None else None

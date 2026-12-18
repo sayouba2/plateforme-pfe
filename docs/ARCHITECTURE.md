@@ -256,6 +256,7 @@ relecture de la PR qui ajoute ce fichier.
 | D18 | 2026-12-13 | Contrat du parcours étudiant web ([OpenAPI](conception/openapi-etudiant-web.yaml)) : 422 pour une saisie invalide, 401 sans session, erreurs `{detail, code}` | Web et backend avancent en parallèle ; statuts alignés sur le PDF et #93 | Statuts par défaut de DRF (400 et 403) |
 | D19 | 2026-12-14 | Brouillons d'offres sous `/api/v1/company/offers` ; champs et états dans [offres-brouillon.md](conception/offres-brouillon.md) | `GET /offers` reste au catalogue, dont le périmètre d'accès diffère | Une seule route `/offers` pour les deux périmètres |
 | D20 | 2026-12-17 | Préproduction sur une VM Azure, provisionnée par Terraform et configurée par Ansible depuis GitHub Actions | Cible de livraison à faible complexité, mêmes artefacts qu'en CI, accès via identité fédérée avec approbation GitHub | Orchestration multi-VM à l'étape de préproduction |
+| D21 | 2026-12-18 | API OpenAI pour le score candidat (F22) et les suggestions d'offres étudiant (remplace D5 sur ce périmètre) | Qualité d'analyse en production sans GPU dédié ; **anonymisation PII obligatoire** avant envoi, hôte épinglé `https://api.openai.com` (anti-SSRF), clé serveur `OPENAI_API_KEY`, sortie JSON fail-closed (`503`) et score consultatif (R6) | Envoi de CV bruts non anonymisés ; hébergement GPU local obligatoire |
 
 ## 10. Questions ouvertes
 

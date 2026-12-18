@@ -284,7 +284,7 @@ export function AdminInternshipsPanel({
       <div className="admin-section-entete">
         <div>
           <h2 id="titre-dossiers" className="admin-section-titre">
-            Conventions, stages et suivi administratif (F41, F42, ADM-07)
+            Conventions, stages et suivi administratif
           </h2>
           <p className="admin-section-desc">
             Validez ou rejetez les conventions approuvées, affectez les encadrants académiques
@@ -301,7 +301,7 @@ export function AdminInternshipsPanel({
           className={`admin-onglet ${subView === 'conventions' ? 'admin-onglet--actif' : ''}`}
           onClick={() => setSubView('conventions')}
         >
-          Conventions (F41)
+          Conventions
         </button>
         <button
           type="button"
@@ -310,7 +310,7 @@ export function AdminInternshipsPanel({
           className={`admin-onglet ${subView === 'stages' ? 'admin-onglet--actif' : ''}`}
           onClick={() => setSubView('stages')}
         >
-          Stages &amp; Affectations (F42)
+          Stages &amp; Affectations
         </button>
         <button
           type="button"
@@ -370,7 +370,7 @@ export function AdminInternshipsPanel({
                       <th scope="col">Étudiant</th>
                       <th scope="col">Entreprise / Offre</th>
                       <th scope="col">Statut</th>
-                      <th scope="col">Décision (F41)</th>
+                      <th scope="col">Décision</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -392,7 +392,7 @@ export function AdminInternshipsPanel({
                             {CONVENTION_LABELS[conv.statut] ?? conv.statut}
                           </span>
                         </td>
-                        <td data-label="Décision (F41)">
+                        <td data-label="Décision">
                           {conv.statut === 'approuvee' ? (
                             <div className="admin-pagination-boutons">
                               <button
@@ -486,7 +486,7 @@ export function AdminInternshipsPanel({
                       <th scope="col">Étudiant</th>
                       <th scope="col">Entreprise / Offre</th>
                       <th scope="col">Encadrant actuel</th>
-                      <th scope="col">Affecter / Réaffecter (F42)</th>
+                      <th scope="col">Affectation encadrant</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -512,7 +512,7 @@ export function AdminInternshipsPanel({
                           <td data-label="Encadrant actuel">
                             {fullPersonName(stage.encadrant_academique)}
                           </td>
-                          <td data-label="Affecter / Réaffecter (F42)">
+                          <td data-label="Affectation encadrant">
                             <div className="admin-pagination-boutons">
                               <select
                                 aria-label={`Encadrant pour le stage #${stage.id}`}

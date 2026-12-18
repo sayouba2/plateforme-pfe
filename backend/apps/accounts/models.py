@@ -168,3 +168,45 @@ class Entreprise(models.Model):
         if not self.ice:
             return None
         return len(self.ice) == 15 and self.ice.isdigit() and int(self.ice) % 97 == 0
+
+
+class ProfilEtudiant(models.Model):
+    """Profil académique et compétences de l'étudiant (F03, suggestions IA, dossier candidat)."""
+
+    utilisateur = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="profil_etudiant",
+    )
+    filiere = models.CharField(max_length=120, blank=True, default="")
+    niveau = models.CharField(max_length=80, blank=True, default="")
+    telephone = models.CharField(max_length=30, blank=True, default="")
+    ville = models.CharField(max_length=100, blank=True, default="")
+    competences = models.TextField(max_length=1500, blank=True, default="")
+    bio = models.TextField(max_length=2000, blank=True, default="")
+    disponibilite = models.CharField(max_length=120, blank=True, default="")
+    url_portfolio = models.CharField(max_length=255, blank=True, default="")
+    mise_a_jour_le = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Profil étudiant #{self.utilisateur_id}"
+
+
+class ProfilTuteur(models.Model):
+    """Rattachement exclusif d'un tuteur entreprise à son entreprise (F25, règle R4)."""
+
+    utilisateur = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="profil_tuteur",
+    )
+    entreprise = models.ForeignKey(
+        Entreprise,
+        on_delete=models.PROTECT,
+        related_name="tuteurs",
+    )
+    poste = models.CharField(max_length=120, blank=True, default="")
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f"Tuteur #{self.utilisateur_id} ({self.entreprise_id})"

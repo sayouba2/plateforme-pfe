@@ -34,5 +34,23 @@ class AssistantDelaiDepasse(APIException):
 
 class AssistantIndisponible(APIException):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    default_detail = "L'assistant réglementaire est temporairement indisponible."
+    default_detail = "L'assistant IA est temporairement indisponible."
     default_code = "ASSISTANT_UNAVAILABLE"
+
+
+class OpenAiNonConfigure(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = (
+        "L'assistant IA OpenAI n'est pas configuré sur cet environnement "
+        "(variable serveur OPENAI_API_KEY manquante)."
+    )
+    default_code = "OPENAI_NOT_CONFIGURED"
+
+
+class ProfilIncompletPourSuggestions(APIException):
+    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    default_detail = (
+        "Complétez votre profil étudiant (filière ou compétences) avant de demander "
+        "des suggestions d'offres personnalisées."
+    )
+    default_code = "PROFILE_INCOMPLETE"

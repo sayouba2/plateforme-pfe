@@ -47,6 +47,7 @@ class OffreSerializer(serializers.ModelSerializer):
 
     company_id = serializers.IntegerField(read_only=True)
     company_name = serializers.CharField(source="company.nom", read_only=True)
+    applications_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Offre
@@ -63,8 +64,12 @@ class OffreSerializer(serializers.ModelSerializer):
             "status",
             "published_at",
             "updated_at",
+            "applications_count",
         ]
         read_only_fields = fields
+
+    def get_applications_count(self, obj: Offre) -> int:
+        return obj.candidatures.count()
 
 
 def _valider_texte_recherche(valeur: str) -> str:

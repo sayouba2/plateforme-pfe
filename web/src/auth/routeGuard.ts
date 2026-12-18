@@ -22,7 +22,12 @@ export function evaluateRouteAccess(
 
 export function homePathFor(
   role: Role,
-): '/administration' | '/espace-entreprise' | '/espace-encadrant' | '/espace-etudiant' {
+):
+  | '/administration'
+  | '/espace-entreprise'
+  | '/espace-encadrant'
+  | '/espace-tuteur'
+  | '/espace-etudiant' {
   if (role === 'administrateur') {
     return '/administration'
   }
@@ -31,6 +36,9 @@ export function homePathFor(
   }
   if (role === 'encadrant_academique') {
     return '/espace-encadrant'
+  }
+  if (role === 'tuteur_entreprise') {
+    return '/espace-tuteur'
   }
   return '/espace-etudiant'
 }

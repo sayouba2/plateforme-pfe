@@ -50,6 +50,17 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
   'THROTTLED',
   'NOT_FOUND',
   'INVALID_STATE',
+  'APPLICATION_ALREADY_EXISTS',
+  'MAX_ACTIVE_APPLICATIONS',
+  'INVALID_CV_FILE',
+  'INVALID_REPORT_FILE',
+  'OPENAI_NOT_CONFIGURED',
+  'ASSISTANT_UNAVAILABLE',
+  'ASSISTANT_TIMEOUT',
+  'ASSISTANT_BUSY',
+  'PROFILE_INCOMPLETE',
+  'INVALID_TUTOR_TARGET',
+  'TUTOR_EMAIL_ALREADY_USED',
   'NETWORK_ERROR',
   'UNKNOWN_ERROR',
 ])
@@ -245,11 +256,12 @@ export function createHttpClient(
 
   async function executeFetch(requestOptions: HttpRequestOptions, extraHeaders?: Record<string, string>) {
     const url = resolveRequestUrl(baseUrl, requestOptions.path, expectedOrigin)
+    const isFormData = typeof FormData !== 'undefined' && requestOptions.body instanceof FormData
     const headers: Record<string, string> = {
       Accept: 'application/json',
       ...extraHeaders,
     }
-    if (requestOptions.body !== undefined) {
+    if (requestOptions.body !== undefined && !isFormData) {
       headers['Content-Type'] = 'application/json'
     }
 
@@ -261,7 +273,7 @@ export function createHttpClient(
       redirect: 'error',
     }
     if (requestOptions.body !== undefined) {
-      init.body = JSON.stringify(requestOptions.body)
+      init.body = isFormData ? (requestOptions.body as FormData) : JSON.stringify(requestOptions.body)
     }
     if (requestOptions.signal !== undefined) {
       init.signal = requestOptions.signal

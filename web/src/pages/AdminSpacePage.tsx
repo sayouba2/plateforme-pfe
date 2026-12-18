@@ -3,6 +3,7 @@ import { evaluateRouteAccess } from '../auth/routeGuard.ts'
 import { AdminAssistantPanel } from '../components/admin/AdminAssistantPanel.tsx'
 import { AdminInternshipsPanel } from '../components/admin/AdminInternshipsPanel.tsx'
 import { AdminUsersPanel } from '../components/admin/AdminUsersPanel.tsx'
+import { AppShell } from '../components/layout/AppShell.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { useAuth } from '../context/useAuth.ts'
@@ -441,58 +442,35 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
   const currentAuditPage = appliedAuditFilters.page ?? 1
 
   return (
-    <div className="espace-ecran admin-ecran">
-      <main className="admin-conteneur">
-        <header className="admin-entete">
-          <div>
-            <span className="badge-session" role="status">
-              <span className="badge-point" aria-hidden="true" />
-              Administrateur
-            </span>
-            <h1 className="espace-titre admin-titre">Espace d’administration</h1>
-            <p className="espace-sous-titre admin-sous-titre">
-              Connecté en tant que {fullName} ({user.email})
-            </p>
-          </div>
-          <div className="admin-entete-actions">
-            <button
-              type="button"
-              className="bouton-secondaire-espace"
-              onClick={() => onNavigate('/profil')}
-              disabled={isLoggingOut}
-            >
-              Mon profil / MFA
-            </button>
-            <button
-              type="button"
-              className="bouton-secondaire-espace"
-              onClick={() => {
-                if (activeTab === 'entreprises') {
-                  setPendingReload((prev) => prev + 1)
-                } else if (activeTab === 'dossiers') {
-                  setDossiersReload((prev) => prev + 1)
-                } else if (activeTab === 'utilisateurs') {
-                  setUsersReload((prev) => prev + 1)
-                } else if (activeTab === 'assistant') {
-                  setAssistantReload((prev) => prev + 1)
-                } else {
-                  setAuditReload((prev) => prev + 1)
-                }
-              }}
-              disabled={isLoadingPending || isLoadingAudit || isLoggingOut}
-            >
-              Actualiser
-            </button>
-            <button
-              type="button"
-              className="bouton-secondaire-espace"
-              onClick={handleLogout}
-              disabled={isLoggingOut}
-            >
-              {isLoggingOut ? 'Déconnexion…' : 'Se déconnecter'}
-            </button>
-          </div>
-        </header>
+    <AppShell
+      user={user}
+      currentPath="/administration"
+      title="Administration des stages"
+      subtitle={`Validation des entreprises, conventions, affectations, utilisateurs et audit · ${fullName}`}
+      onNavigate={onNavigate}
+      headerActions={
+        <button
+          type="button"
+          className="bouton-secondaire-espace"
+          onClick={() => {
+            if (activeTab === 'entreprises') {
+              setPendingReload((prev) => prev + 1)
+            } else if (activeTab === 'dossiers') {
+              setDossiersReload((prev) => prev + 1)
+            } else if (activeTab === 'utilisateurs') {
+              setUsersReload((prev) => prev + 1)
+            } else if (activeTab === 'assistant') {
+              setAssistantReload((prev) => prev + 1)
+            } else {
+              setAuditReload((prev) => prev + 1)
+            }
+          }}
+          disabled={isLoadingPending || isLoadingAudit || isLoggingOut}
+        >
+          Actualiser
+        </button>
+      }
+    >
 
         <nav className="admin-onglets" aria-label="Sections d’administration" role="tablist">
           <button
@@ -526,7 +504,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             className={`admin-onglet ${activeTab === 'utilisateurs' ? 'admin-onglet--actif' : ''}`}
             onClick={() => setActiveTab('utilisateurs')}
           >
-            Utilisateurs (F43)
+            Utilisateurs
           </button>
           <button
             type="button"
@@ -537,7 +515,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             className={`admin-onglet ${activeTab === 'assistant' ? 'admin-onglet--actif' : ''}`}
             onClick={() => setActiveTab('assistant')}
           >
-            Assistant RAG (F44)
+            Base documentaire IA
           </button>
           <button
             type="button"
@@ -565,11 +543,11 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             <div className="admin-section-entete">
               <div>
                 <h2 id="titre-entreprises" className="admin-section-titre">
-                  Validation des comptes entreprise (F40)
+                  Validation des comptes entreprise
                 </h2>
                 <p className="admin-section-desc">
                   Un compte responsable entreprise n’est activable qu’après confirmation de son
-                  adresse e-mail et contrôle administratif explicite (règle R3).
+                  adresse e-mail et vérification administrative de ses informations juridiques.
                 </p>
               </div>
             </div>
@@ -795,11 +773,11 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             <div className="admin-section-entete">
               <div>
                 <h2 id="titre-audit" className="admin-section-titre">
-                  Journal d’audit immuable (F45)
+                  Journal d’audit immuable
                 </h2>
                 <p className="admin-section-desc">
-                  Consultation en lecture seule des actions sensibles et tentatives refusées (règle
-                  R9). Aucune modification ni suppression n’est autorisée.
+                  Consultation en lecture seule des actions sensibles et tentatives refusées.
+                  Aucune modification ni suppression n’est autorisée.
                 </p>
               </div>
             </div>
@@ -1170,7 +1148,6 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             </button>
           </div>
         </dialog>
-      </main>
-    </div>
+    </AppShell>
   )
 }

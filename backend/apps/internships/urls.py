@@ -14,8 +14,11 @@ from .views import (
     AdminStageDetailView,
     AdminStagesListeView,
     AdminValiderConventionView,
+    AffecterTuteurEntrepriseView,
     ApprouverConventionEntrepriseView,
+    AvancerCandidatureEntrepriseView,
     CandidaturesOffreEntrepriseView,
+    ConventionsEntrepriseListeView,
     EncadrantCommenterRapportView,
     EncadrantEvaluationStageView,
     EncadrantNoterStageView,
@@ -28,8 +31,12 @@ from .views import (
     EtudiantStageRapportsView,
     MesStagesEtudiantView,
     RefuserCandidatureEntrepriseView,
+    StagesEntrepriseListeView,
     TelechargerRapportView,
+    TuteurCommenterRapportView,
     TuteurEvaluationStageView,
+    TuteurStageRapportsView,
+    TuteurStagesListeView,
 )
 
 urlpatterns = [
@@ -38,6 +45,11 @@ urlpatterns = [
         "company/offers/<int:pk>/applications",
         CandidaturesOffreEntrepriseView.as_view(),
         name="company-offer-applications",
+    ),
+    path(
+        "company/applications/<int:pk>/advance",
+        AvancerCandidatureEntrepriseView.as_view(),
+        name="company-application-advance",
     ),
     path(
         "company/applications/<int:pk>/accept",
@@ -50,9 +62,24 @@ urlpatterns = [
         name="company-application-reject",
     ),
     path(
+        "company/conventions",
+        ConventionsEntrepriseListeView.as_view(),
+        name="company-conventions-list",
+    ),
+    path(
         "company/conventions/<int:pk>/approve",
         ApprouverConventionEntrepriseView.as_view(),
         name="company-convention-approve",
+    ),
+    path(
+        "company/stages",
+        StagesEntrepriseListeView.as_view(),
+        name="company-stages-list",
+    ),
+    path(
+        "company/stages/<int:pk>/assign-tutor",
+        AffecterTuteurEntrepriseView.as_view(),
+        name="company-stage-assign-tutor",
     ),
     # Administrateur : conventions (F41), affectations (F42) et consultations (ADM-07)
     path(
@@ -146,7 +173,22 @@ urlpatterns = [
         EncadrantEvaluationStageView.as_view(),
         name="supervisor-stage-evaluation",
     ),
-    # Tuteur entreprise (F32, EVAL-01)
+    # Tuteur entreprise (F30, F31, F32, EVAL-01)
+    path(
+        "tutor/stages",
+        TuteurStagesListeView.as_view(),
+        name="tutor-stages-list",
+    ),
+    path(
+        "tutor/stages/<int:pk>/reports",
+        TuteurStageRapportsView.as_view(),
+        name="tutor-stage-reports",
+    ),
+    path(
+        "tutor/reports/<int:pk>/comments",
+        TuteurCommenterRapportView.as_view(),
+        name="tutor-report-comments",
+    ),
     path(
         "tutor/stages/<int:pk>/evaluation",
         TuteurEvaluationStageView.as_view(),

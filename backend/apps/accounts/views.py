@@ -11,6 +11,8 @@ import secrets
 from django.conf import settings
 from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.hashers import check_password, make_password
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from drf_spectacular.types import OpenApiTypes
@@ -21,14 +23,25 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .exceptions import CompteInactif, IdentifiantsInvalides, MfaDejaActif, MfaRequis
+from apps.audit.models import ActionAudit, ResultatAudit
+from apps.audit.services import enregistrer_evenement
+
+from .exceptions import (
+    CompteInactif,
+    EmailTuteurDejaUtilise,
+    IdentifiantsInvalides,
+    MfaDejaActif,
+    MfaRequis,
+)
 from .mfa import construire_uri_otpauth, generer_secret_totp
-from .models import Role
+from .models import Entreprise, ProfilTuteur, Role
 from .permissions import (
     EstAdministrateurSansMfa,
     EstCompteActif,
     EstEncadrantAcademique,
     EstEtudiant,
+    EstResponsableEntrepriseValidee,
+    EstTuteurEntreprise,
 )
 from .serializers import (
     ChangementMotDePasseSerializer,
@@ -36,6 +49,7 @@ from .serializers import (
     ConfirmationReinitialisationSerializer,
     ConfirmationSerializer,
     ConnexionSerializer,
+    CreationTuteurEntrepriseSerializer,
     DemandeReinitialisationSerializer,
     InscriptionEntrepriseSerializer,
     InscriptionEtudiantSerializer,
@@ -47,6 +61,7 @@ from .serializers import (
     MfaVerifyReponseSerializer,
     ProfilEditionSerializer,
     ProfilLectureSerializer,
+    TuteurEntrepriseSerializer,
 )
 from .services import (
     MESSAGE_INSCRIPTION,
@@ -263,6 +278,81 @@ class MonCompteEncadrantView(MonCompteView):
     """Vérification serveur d'accès à l'espace encadrant académique (ENC-01, AS-ENC01)."""
 
     permission_classes = [IsAuthenticated, EstEncadrantAcademique]
+
+
+class MonCompteTuteurView(MonCompteView):
+    """Vérification serveur d'accès à l'espace tuteur entreprise."""
+
+    permission_classes = [IsAuthenticated, EstTuteurEntreprise]
+
+
+class TuteursEntrepriseView(APIView):
+    """GET/POST /api/v1/company/tutors — Gestion des tuteurs de l'entreprise (F25, R4)."""
+
+    permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
+    parser_classes = [JSONParser]
+
+    @extend_schema(
+        summary="Lister les tuteurs rattachés à mon entreprise",
+        responses={200: TuteurEntrepriseSerializer(many=True)},
+    )
+    def get(self, request):
+        entreprise = Entreprise.objects.get(responsable=request.user)
+        tuteurs = (
+            ProfilTuteur.objects.select_related("utilisateur")
+            .filter(entreprise=entreprise)
+            .order_by("-cree_le", "-id")
+        )
+        return Response(
+            {"results": TuteurEntrepriseSerializer(tuteurs, many=True).data},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @extend_schema(
+        summary="Créer un compte tuteur rattaché à mon entreprise",
+        request=CreationTuteurEntrepriseSerializer,
+        responses={201: TuteurEntrepriseSerializer},
+    )
+    def post(self, request):
+        serializer = CreationTuteurEntrepriseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        donnees = serializer.validated_data
+        entreprise = Entreprise.objects.get(responsable=request.user)
+        try:
+            with transaction.atomic():
+                if User.objects.filter(email__iexact=donnees["email"]).exists():
+                    raise EmailTuteurDejaUtilise
+                tuteur = User.objects.create_user(
+                    username=donnees["email"],
+                    email=donnees["email"],
+                    password=donnees["password"],
+                    first_name=donnees["first_name"],
+                    last_name=donnees["last_name"],
+                    role=Role.TUTEUR_ENTREPRISE,
+                    is_active=True,
+                    en_attente_confirmation=False,
+                    email_verifie_le=timezone.now(),
+                )
+                profil_tuteur = ProfilTuteur.objects.create(
+                    utilisateur=tuteur,
+                    entreprise=entreprise,
+                    poste=donnees.get("poste", ""),
+                )
+                enregistrer_evenement(
+                    action=ActionAudit.GESTION_TUTEUR,
+                    resultat=ResultatAudit.SUCCES,
+                    acteur=request.user,
+                    cible_type="tuteur_entreprise",
+                    cible_id=tuteur.pk,
+                    details={"operation": "creation", "entreprise_id": entreprise.pk},
+                )
+        except IntegrityError as exc:
+            raise EmailTuteurDejaUtilise from exc
+        return Response(
+            TuteurEntrepriseSerializer(profil_tuteur).data,
+            status=status.HTTP_201_CREATED,
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 class MonProfilView(APIView):

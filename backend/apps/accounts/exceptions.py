@@ -122,3 +122,11 @@ class CompteDejaInactif(exceptions.APIException):
     status_code = status.HTTP_409_CONFLICT
     default_detail = "Ce compte est déjà inactif."
     default_code = "ACCOUNT_ALREADY_INACTIVE"
+
+
+class EmailTuteurDejaUtilise(exceptions.APIException):
+    """Un compte existe déjà avec cette adresse e-mail."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Cette adresse e-mail est déjà associée à un compte existant."
+    default_code = "TUTOR_EMAIL_ALREADY_USED"

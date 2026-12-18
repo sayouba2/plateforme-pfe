@@ -7,6 +7,8 @@ from .views import (
     AdminDocumentRagRolesView,
     AdminDocumentsRagView,
     AssistantQueryView,
+    CalculScoreCandidatOpenAiView,
+    SuggestionsOffresEtudiantOpenAiView,
 )
 
 urlpatterns = [
@@ -29,5 +31,15 @@ urlpatterns = [
         "assistant/query",
         AssistantQueryView.as_view(),
         name="assistant-query",
+    ),
+    path(
+        "company/applications/<int:pk>/ai-score",
+        CalculScoreCandidatOpenAiView.as_view(),
+        name="company-application-ai-score",
+    ),
+    path(
+        "student/offers/recommendations",
+        SuggestionsOffresEtudiantOpenAiView.as_view(),
+        name="student-offer-recommendations",
     ),
 ]

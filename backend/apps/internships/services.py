@@ -5,20 +5,29 @@ Toute transition critique verrouille la ressource cible sous ``transaction.atomi
 ou réaffectations incohérentes (ETAT-01, AS-ADM06, AS-ADM07, R5, R9).
 """
 
+import logging
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
-from apps.accounts.models import Role
-from apps.applications.models import Candidature, StatutCandidature
+from apps.accounts.models import Entreprise, ProfilTuteur, Role
+from apps.applications.models import (
+    STATUTS_ACTIFS_CANDIDATURE,
+    Candidature,
+    HistoriqueCandidature,
+    StatutCandidature,
+)
 from apps.audit.models import ActionAudit, ResultatAudit
 from apps.audit.services import enregistrer_evenement
 
 from .exceptions import (
     CibleEncadrantInvalide,
+    CibleTuteurInvalide,
     DejaEvalue,
     TransitionEtatInvalide,
 )
@@ -40,14 +49,103 @@ from .storage import (
 )
 
 User = get_user_model()
+logger = logging.getLogger("pfe.audit.recruitment")
+
+_TRANSITIONS_AVANCEMENT: dict[str, set[str]] = {
+    StatutCandidature.SOUMISE: {
+        StatutCandidature.PRESELECTIONNEE,
+        StatutCandidature.ENTRETIEN,
+    },
+    StatutCandidature.PRESELECTIONNEE: {
+        StatutCandidature.ENTRETIEN,
+    },
+}
+
+_LIBELLES_ETAPES_EMAIL: dict[str, tuple[str, str]] = {
+    StatutCandidature.PRESELECTIONNEE: (
+        "Votre candidature a été présélectionnée",
+        "Bonne nouvelle : votre candidature a été présélectionnée par l'entreprise.",
+    ),
+    StatutCandidature.ENTRETIEN: (
+        "Convocation à un entretien de stage",
+        "Votre candidature passe à l'étape d'entretien avec l'entreprise.",
+    ),
+    StatutCandidature.ACCEPTEE: (
+        "Félicitations — Votre candidature a été acceptée",
+        "Votre candidature a été acceptée et une convention de stage vient d'être générée.",
+    ),
+    StatutCandidature.REFUSEE: (
+        "Mise à jour concernant votre candidature",
+        "Votre candidature n'a malheureusement pas été retenue pour cette offre.",
+    ),
+}
 
 
-def accepter_candidature(*, responsable, candidature_id: int) -> tuple[Candidature, Convention]:
-    """F23 : accepte une candidature soumise et génère atomiquement sa convention."""
+def _envoyer_email_transition_candidature(candidature: Candidature, *, note: str = "") -> None:
+    """Envoie un e-mail texte brut au candidat lors d'une avancée ou décision entreprise."""
+    destinataire = (candidature.etudiant.email or "").strip()
+    if not destinataire:
+        return
+    sujet_base, intro = _LIBELLES_ETAPES_EMAIL.get(
+        candidature.statut,
+        (
+            "Évolution de votre candidature",
+            f"Votre candidature est passée à l'étape : {candidature.get_statut_display()}.",
+        ),
+    )
+    prenom = candidature.etudiant.first_name or "Bonjour"
+    entreprise = candidature.offre.company.nom
+    titre_offre = candidature.offre.title
+    url_suivi = f"{settings.PUBLIC_WEB_URL}/espace-etudiant"
+    lignes = [
+        f"Bonjour {prenom},",
+        "",
+        intro,
+        "",
+        f"Offre : {titre_offre}",
+        f"Entreprise : {entreprise}",
+        f"Nouvelle étape : {candidature.get_statut_display()}",
+    ]
+    if note:
+        lignes.extend(["", "Message de l'entreprise :", note])
+    lignes.extend(
+        [
+            "",
+            f"Consultez le suivi détaillé de votre candidature : {url_suivi}",
+            "",
+            "— Plateforme de gestion des stages PFE · FST Marrakech",
+        ]
+    )
+    try:
+        send_mail(
+            subject=f"[Stages PFE] {sujet_base} — {titre_offre}",
+            message="\n".join(lignes),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[destinataire],
+            fail_silently=False,
+        )
+    except Exception:
+        logger.warning(
+            "Échec d'envoi de l'e-mail de transition (candidature %s, statut %s).",
+            candidature.pk,
+            candidature.statut,
+        )
+
+
+def avancer_candidature(
+    *,
+    responsable,
+    candidature_id: int,
+    target_status: str,
+    note: str = "",
+) -> Candidature:
+    """Fait avancer une candidature vers une étape de recrutement (présélection, entretien)."""
     with transaction.atomic():
         candidature = (
             Candidature.objects.select_for_update(of=("self",))
-            .select_related("offre", "offre__company", "etudiant")
+            .select_related(
+                "offre", "offre__company", "etudiant", "etudiant__profil_etudiant", "convention"
+            )
             .filter(
                 pk=candidature_id,
                 offre__company__responsable=responsable,
@@ -57,11 +155,63 @@ def accepter_candidature(*, responsable, candidature_id: int) -> tuple[Candidatu
         )
         if candidature is None:
             raise NotFound
-        if candidature.statut != StatutCandidature.SOUMISE:
+
+        cibles_autorisees = _TRANSITIONS_AVANCEMENT.get(candidature.statut, set())
+        if target_status not in cibles_autorisees:
             raise TransitionEtatInvalide(
-                "Seule une candidature au statut soumise peut être acceptée."
+                "Cette transition d'étape n'est pas autorisée depuis le statut actuel."
             )
 
+        ancien = candidature.statut
+        candidature.statut = target_status
+        candidature.save(update_fields=["statut", "mise_a_jour_le"])
+        HistoriqueCandidature.objects.create(
+            candidature=candidature,
+            ancien_statut=ancien,
+            nouveau_statut=target_status,
+            auteur=responsable,
+            note=note,
+        )
+        enregistrer_evenement(
+            action=ActionAudit.DECISION_CANDIDATURE,
+            resultat=ResultatAudit.SUCCES,
+            acteur=responsable,
+            cible_type="candidature",
+            cible_id=candidature.pk,
+            details={"ancien_statut": ancien, "nouveau_statut": target_status},
+        )
+    _envoyer_email_transition_candidature(candidature, note=note)
+    return candidature
+
+
+def accepter_candidature(
+    *,
+    responsable,
+    candidature_id: int,
+    note: str = "",
+) -> tuple[Candidature, Convention]:
+    """F23 : accepte une candidature active, génère atomiquement sa convention et notifie."""
+    with transaction.atomic():
+        candidature = (
+            Candidature.objects.select_for_update(of=("self",))
+            .select_related(
+                "offre", "offre__company", "etudiant", "etudiant__profil_etudiant", "convention"
+            )
+            .filter(
+                pk=candidature_id,
+                offre__company__responsable=responsable,
+                offre__company__validee_le__isnull=False,
+            )
+            .first()
+        )
+        if candidature is None:
+            raise NotFound
+        if candidature.statut not in STATUTS_ACTIFS_CANDIDATURE:
+            raise TransitionEtatInvalide(
+                "Seule une candidature en cours de traitement peut être acceptée."
+            )
+
+        ancien = candidature.statut
         candidature.statut = StatutCandidature.ACCEPTEE
         candidature.save(update_fields=["statut", "mise_a_jour_le"])
 
@@ -71,15 +221,42 @@ def accepter_candidature(*, responsable, candidature_id: int) -> tuple[Candidatu
             mission=candidature.offre.description,
             date_debut=candidature.offre.start_date,
         )
-        return candidature, convention
+        HistoriqueCandidature.objects.create(
+            candidature=candidature,
+            ancien_statut=ancien,
+            nouveau_statut=StatutCandidature.ACCEPTEE,
+            auteur=responsable,
+            note=note or "Candidature acceptée et convention de stage générée.",
+        )
+        enregistrer_evenement(
+            action=ActionAudit.DECISION_CANDIDATURE,
+            resultat=ResultatAudit.SUCCES,
+            acteur=responsable,
+            cible_type="candidature",
+            cible_id=candidature.pk,
+            details={
+                "ancien_statut": ancien,
+                "nouveau_statut": StatutCandidature.ACCEPTEE,
+                "convention_id": convention.pk,
+            },
+        )
+    _envoyer_email_transition_candidature(candidature, note=note)
+    return candidature, convention
 
 
-def refuser_candidature(*, responsable, candidature_id: int) -> Candidature:
-    """F23 : refuse une candidature soumise de son entreprise."""
+def refuser_candidature(
+    *,
+    responsable,
+    candidature_id: int,
+    note: str = "",
+) -> Candidature:
+    """F23 : refuse une candidature active de son entreprise et envoie un e-mail au candidat."""
     with transaction.atomic():
         candidature = (
             Candidature.objects.select_for_update(of=("self",))
-            .select_related("offre", "offre__company", "etudiant")
+            .select_related(
+                "offre", "offre__company", "etudiant", "etudiant__profil_etudiant", "convention"
+            )
             .filter(
                 pk=candidature_id,
                 offre__company__responsable=responsable,
@@ -89,13 +266,78 @@ def refuser_candidature(*, responsable, candidature_id: int) -> Candidature:
         )
         if candidature is None:
             raise NotFound
-        if candidature.statut != StatutCandidature.SOUMISE:
+        if candidature.statut not in STATUTS_ACTIFS_CANDIDATURE:
             raise TransitionEtatInvalide(
-                "Seule une candidature au statut soumise peut être refusée."
+                "Seule une candidature en cours de traitement peut être refusée."
             )
+        ancien = candidature.statut
         candidature.statut = StatutCandidature.REFUSEE
         candidature.save(update_fields=["statut", "mise_a_jour_le"])
-        return candidature
+        HistoriqueCandidature.objects.create(
+            candidature=candidature,
+            ancien_statut=ancien,
+            nouveau_statut=StatutCandidature.REFUSEE,
+            auteur=responsable,
+            note=note,
+        )
+        enregistrer_evenement(
+            action=ActionAudit.DECISION_CANDIDATURE,
+            resultat=ResultatAudit.SUCCES,
+            acteur=responsable,
+            cible_type="candidature",
+            cible_id=candidature.pk,
+            details={"ancien_statut": ancien, "nouveau_statut": StatutCandidature.REFUSEE},
+        )
+    _envoyer_email_transition_candidature(candidature, note=note)
+    return candidature
+
+
+def affecter_tuteur_entreprise(*, responsable, stage_id: int, tuteur_id: int) -> Stage:
+    """F25 (règle R4) : affecte un tuteur rattaché à la même entreprise à un de ses stages."""
+    with transaction.atomic():
+        entreprise = Entreprise.objects.filter(
+            responsable=responsable, validee_le__isnull=False
+        ).first()
+        if entreprise is None:
+            raise NotFound
+        stage = (
+            Stage.objects.select_for_update(of=("self",))
+            .select_related("etudiant", "entreprise", "offre", "convention", "tuteur_entreprise")
+            .filter(pk=stage_id, entreprise=entreprise)
+            .first()
+        )
+        if stage is None:
+            raise NotFound
+
+        profil_tuteur = (
+            ProfilTuteur.objects.select_related("utilisateur")
+            .filter(
+                utilisateur_id=tuteur_id,
+                entreprise=entreprise,
+                utilisateur__is_active=True,
+                utilisateur__role=Role.TUTEUR_ENTREPRISE,
+            )
+            .first()
+        )
+        if profil_tuteur is None:
+            raise CibleTuteurInvalide
+
+        ancien_id = stage.tuteur_entreprise_id
+        stage.tuteur_entreprise = profil_tuteur.utilisateur
+        stage.save(update_fields=["tuteur_entreprise", "mise_a_jour_le"])
+        enregistrer_evenement(
+            action=ActionAudit.GESTION_TUTEUR,
+            resultat=ResultatAudit.SUCCES,
+            acteur=responsable,
+            cible_type="stage",
+            cible_id=stage.pk,
+            details={
+                "operation": "affectation",
+                "ancien_tuteur_id": ancien_id,
+                "nouveau_tuteur_id": profil_tuteur.utilisateur_id,
+            },
+        )
+        return stage
 
 
 def approuver_convention(*, responsable, convention_id: int) -> Convention:

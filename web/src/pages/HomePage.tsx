@@ -1,21 +1,25 @@
 import { homePathFor } from '../auth/routeGuard.ts'
 import { useAuth } from '../context/useAuth.ts'
+import { ROLE_LABELS } from '../types/auth.ts'
 
 const etapes = [
   {
     numero: '01',
-    titre: 'Trouver son stage',
-    description: 'Des offres aux candidatures, préparez votre prochaine expérience.',
+    titre: 'Offres & Recrutement',
+    description:
+      'Les entreprises validées publient leurs offres, analysent les candidatures avec assistance IA et pilotent chaque étape jusqu’à l’acceptation.',
   },
   {
     numero: '02',
-    titre: 'Préparer sa convention',
-    description: 'Un parcours partagé avec votre entreprise et votre établissement.',
+    titre: 'Conventions & Affectation',
+    description:
+      'Chaque candidature acceptée génère une convention approuvée par l’entreprise, validée par la faculté et associée à un encadrant et un tuteur.',
   },
   {
     numero: '03',
-    titre: 'Avancer ensemble',
-    description: 'Gardez le lien avec vos encadrants tout au long de votre stage.',
+    titre: 'Suivi & Évaluation',
+    description:
+      'Dépôt sécurisé des rapports d’avancement et final, commentaires des encadrants, évaluation croisée et assistant réglementaire.',
   },
 ]
 
@@ -26,7 +30,7 @@ interface HomePageProps {
 export function HomePage({ onNavigate }: HomePageProps) {
   const { status, user } = useAuth()
   const spacePath = user ? homePathFor(user.role) : '/espace-etudiant'
-  const isAuthenticated = status === 'authenticated'
+  const isAuthenticated = status === 'authenticated' && user !== null
 
   return (
     <div className="page">
@@ -34,7 +38,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
         <a
           className="marque"
           href="/"
-          aria-label="Plateforme PFE, accueil"
+          aria-label="Plateforme Stages PFE, accueil"
           onClick={(event) => {
             event.preventDefault()
             onNavigate('/')
@@ -43,9 +47,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
           <span className="monogramme" aria-hidden="true">
             P
           </span>
-          Plateforme PFE
+          <span className="app-brand-texte">
+            <strong>Plateforme Stages PFE</strong>
+            <small>FST Marrakech</small>
+          </span>
         </a>
-        <nav className="liens-entete" aria-label="Compte">
+        <nav className="liens-entete" aria-label="Navigation d’accueil">
           {isAuthenticated ? (
             <>
               <a
@@ -65,11 +72,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   onNavigate(spacePath)
                 }}
               >
-                {user?.role === 'administrateur'
-                  ? 'Espace administration'
-                  : user?.role === 'responsable_entreprise'
-                    ? 'Espace entreprise'
-                    : 'Espace étudiant'}
+                Accéder à mon espace ({ROLE_LABELS[user.role]})
               </a>
             </>
           ) : (
@@ -90,7 +93,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   onNavigate('/inscription-entreprise')
                 }}
               >
-                Inscrire une entreprise
+                Espace entreprise
               </a>
               <a
                 className="bouton"
@@ -100,29 +103,67 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   onNavigate('/inscription')
                 }}
               >
-                S’inscrire
+                Inscription étudiant
               </a>
             </>
           )}
         </nav>
       </header>
+
       <main id="accueil">
         <section className="introduction" aria-labelledby="titre">
-          <p className="surtitre">Stages · Projets de fin d’études</p>
+          <p className="surtitre">Faculté des Sciences et Techniques · Marrakech</p>
           <h1 id="titre">
-            Votre stage,
+            Pilotez vos stages PFE,
             <br />
-            <span>un parcours accompagné.</span>
+            <span>de la candidature à la soutenance.</span>
           </h1>
           <p className="description">
-            Un espace commun pour les étudiants, les entreprises et les encadrants. De la première
-            candidature à l’évaluation finale.
+            La plateforme officielle qui relie étudiants, entreprises partenaires, tuteurs,
+            encadrants académiques et administration dans un parcours unifié, tracé et sécurisé.
           </p>
-          <p className="information">Votre espace de gestion des stages est en préparation.</p>
+          <div className="hero-actions">
+            {isAuthenticated ? (
+              <a
+                className="bouton"
+                href={spacePath}
+                onClick={(event) => {
+                  event.preventDefault()
+                  onNavigate(spacePath)
+                }}
+              >
+                Ouvrir mon espace
+              </a>
+            ) : (
+              <>
+                <a
+                  className="bouton"
+                  href="/connexion"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    onNavigate('/connexion')
+                  }}
+                >
+                  Se connecter
+                </a>
+                <a
+                  className="bouton-secondaire-espace"
+                  href="/inscription-entreprise"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    onNavigate('/inscription-entreprise')
+                  }}
+                >
+                  Inscrire une entreprise partenaire
+                </a>
+              </>
+            )}
+          </div>
         </section>
+
         <section aria-labelledby="parcours">
           <h2 id="parcours" className="titre-parcours">
-            Chaque étape compte.
+            Un cycle complet, transparent pour chaque acteur.
           </h2>
           <ol className="etapes">
             {etapes.map((etape) => (
@@ -137,7 +178,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </ol>
         </section>
       </main>
-      <footer>FST Marrakech · Stages et projets de fin d’études</footer>
+      <footer>FST Marrakech · Plateforme officielle de gestion des stages et PFE</footer>
     </div>
   )
 }

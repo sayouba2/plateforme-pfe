@@ -57,7 +57,7 @@ export function StudentAssistantTab({ access, onSessionExpiree }: StudentAssista
 
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitre}>Assistant réglementaire (F04)</Text>
+      <Text style={styles.sectionTitre}>Assistant réglementaire</Text>
       <Text style={styles.description}>
         Posez vos questions sur les règles de stage de la FST. Seuls les documents autorisés aux
         étudiants sont consultés (500 caractères max).

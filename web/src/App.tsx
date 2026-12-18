@@ -21,6 +21,7 @@ import { RegisterStudentPage } from './pages/RegisterStudentPage.tsx'
 import { ResetPasswordPage } from './pages/ResetPasswordPage.tsx'
 import { StudentSpacePage } from './pages/StudentSpacePage.tsx'
 import { SupervisorSpacePage } from './pages/SupervisorSpacePage.tsx'
+import { TutorSpacePage } from './pages/TutorSpacePage.tsx'
 import { useAppRouter } from './router/useAppRouter.ts'
 
 function AppRoutes() {
@@ -68,6 +69,10 @@ function AppRoutes() {
 
   if (pathname === '/espace-encadrant') {
     return <SupervisorSpacePage onNavigate={navigate} />
+  }
+
+  if (pathname === '/espace-tuteur') {
+    return <TutorSpacePage onNavigate={navigate} />
   }
 
   if (pathname === '/espace-etudiant') {

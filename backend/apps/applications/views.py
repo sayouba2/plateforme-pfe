@@ -75,7 +75,8 @@ class MesCandidaturesView(MixinAuthentificationEtudiant, generics.ListAPIView):
     def get_queryset(self):
         return (
             Candidature.objects.filter(etudiant=self.request.user)
-            .select_related("offre", "offre__company")
+            .select_related("offre", "offre__company", "convention", "convention__stage")
+            .prefetch_related("historique_etapes")
             .order_by("-soumise_le", "-id")
         )
 
@@ -91,7 +92,10 @@ class DetailCandidatureView(MixinAuthentificationEtudiant, APIView):
     )
     def get(self, request, pk: int):
         candidature = (
-            Candidature.objects.select_related("offre", "offre__company")
+            Candidature.objects.select_related(
+                "offre", "offre__company", "convention", "convention__stage"
+            )
+            .prefetch_related("historique_etapes")
             .filter(pk=pk, etudiant=request.user)
             .first()
         )

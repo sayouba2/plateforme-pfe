@@ -6,8 +6,9 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from apps.accounts.models import Entreprise
-from apps.accounts.serializers import SerializerStrict
+from apps.accounts.serializers import ProfilEtudiantLectureSerializer, SerializerStrict
 from apps.applications.models import Candidature, StatutCandidature
+from apps.applications.serializers import HistoriqueCandidatureSerializer
 from apps.offers.models import Offre
 
 from .models import (
@@ -36,7 +37,39 @@ def _valider_texte_sans_controles(valeur: str) -> str:
 
 
 class ActionVideSerializer(SerializerStrict):
-    """Corps vide obligatoire pour les transitions entreprise (accept/reject/approve)."""
+    """Corps vide obligatoire pour les transitions entreprise sans commentaire (approve)."""
+
+
+class DecisionCandidatureNoteSerializer(SerializerStrict):
+    """Accepte un corps vide {} ou une note facultative envoyée par e-mail au candidat."""
+
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=1000,
+    )
+
+    def validate_note(self, valeur: str) -> str:
+        return _valider_texte_sans_controles(valeur)
+
+
+class AvancerCandidatureSerializer(DecisionCandidatureNoteSerializer):
+    """Transition vers une étape intermédiaire de recrutement (présélection ou entretien)."""
+
+    target_status = serializers.ChoiceField(
+        choices=[
+            StatutCandidature.PRESELECTIONNEE,
+            StatutCandidature.ENTRETIEN,
+        ],
+        required=True,
+    )
+
+
+class AffectationTuteurSerializer(SerializerStrict):
+    """Affecte un tuteur rattaché à l'entreprise sur un stage (F25, R4)."""
+
+    tuteur_id = serializers.IntegerField(min_value=1, required=True)
 
 
 class ConfirmationAdminSerializer(SerializerStrict):
@@ -123,14 +156,17 @@ class OffreStageResumeSerializer(serializers.ModelSerializer):
 
 
 class CandidatureDossierSerializer(serializers.ModelSerializer):
-    """Candidature pour suivi administratif (#49, #62) ou recrutement entreprise (F21)."""
+    """Candidature pour suivi administratif ou recrutement entreprise avec profil & score IA."""
 
     offer_id = serializers.IntegerField(source="offre_id", read_only=True)
     offer_title = serializers.CharField(source="offre.title", read_only=True)
     company_id = serializers.IntegerField(source="offre.company_id", read_only=True)
     company_name = serializers.CharField(source="offre.company.nom", read_only=True)
     student = PersonneResumeSerializer(source="etudiant", read_only=True)
+    student_profile = serializers.SerializerMethodField()
     convention_id = serializers.SerializerMethodField()
+    convention_statut = serializers.SerializerMethodField()
+    historique_etapes = HistoriqueCandidatureSerializer(many=True, read_only=True)
 
     class Meta:
         model = Candidature
@@ -142,18 +178,35 @@ class CandidatureDossierSerializer(serializers.ModelSerializer):
             "company_id",
             "company_name",
             "student",
+            "student_profile",
             "cv_nom_original",
             "cv_taille",
             "message_motivation",
+            "score_ia",
+            "points_forts_ia",
+            "lacunes_ia",
+            "justification_ia",
+            "modele_ia_version",
+            "prompt_ia_version",
+            "score_ia_calcule_le",
             "convention_id",
+            "convention_statut",
+            "historique_etapes",
             "soumise_le",
             "mise_a_jour_le",
         ]
         read_only_fields = fields
 
+    def get_student_profile(self, obj: Candidature) -> dict:
+        return ProfilEtudiantLectureSerializer.depuis_utilisateur(obj.etudiant)
+
     def get_convention_id(self, obj: Candidature) -> int | None:
         convention = getattr(obj, "convention", None)
         return convention.pk if convention is not None else None
+
+    def get_convention_statut(self, obj: Candidature) -> str | None:
+        convention = getattr(obj, "convention", None)
+        return convention.statut if convention is not None else None
 
 
 class ConventionSerializer(serializers.ModelSerializer):

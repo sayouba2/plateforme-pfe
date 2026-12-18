@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { evaluateRouteAccess, homePathFor } from '../auth/routeGuard.ts'
 import { RegulatoryAssistantBox } from '../components/assistant/RegulatoryAssistantBox.tsx'
+import { AppShell } from '../components/layout/AppShell.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { useAuth } from '../context/useAuth.ts'
@@ -45,14 +46,13 @@ export function SupervisorSpacePage({
   service = accountService,
   stageService = internshipsService,
 }: SupervisorSpacePageProps) {
-  const { status, user, logout, markSessionExpired } = useAuth()
+  const { status, user, markSessionExpired } = useAuth()
   const decision = evaluateRouteAccess(status, user)
   const redirectTarget = decision.action === 'redirect' ? decision.to : null
 
   const [accessState, setAccessState] = useState<SupervisorState>('loading')
   const [supervisor, setSupervisor] = useState<AuthenticatedUser | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [isLoggingOut, setIsLoggingOut] = useState(false)
 
   const [stagesPage, setStagesPage] = useState(1)
   const [stagesData, setStagesData] = useState<PaginatedResponse<SupervisorStageListItem> | null>(
@@ -256,17 +256,6 @@ export function SupervisorSpacePage({
     }
   }
 
-  async function handleLogout() {
-    if (isLoggingOut) return
-    setIsLoggingOut(true)
-    try {
-      await logout()
-      onNavigate('/connexion', { replace: true })
-    } finally {
-      setIsLoggingOut(false)
-    }
-  }
-
   if (decision.action === 'loading' || accessState === 'loading') {
     return (
       <AuthLayout titre="Espace encadrant">
@@ -311,44 +300,13 @@ export function SupervisorSpacePage({
   const fullName = `${supervisor.first_name} ${supervisor.last_name}`.trim() || supervisor.email
 
   return (
-    <div className="espace-ecran admin-ecran">
-      <main className="admin-conteneur">
-        <header className="admin-entete">
-          <div>
-            <span className="badge-session" role="status">
-              <span className="badge-point" aria-hidden="true" />
-              Encadrant académique
-            </span>
-            <h1 className="espace-titre admin-titre">Espace encadrant académique</h1>
-            <p className="espace-sous-titre admin-sous-titre">
-              Connecté en tant que {fullName} ({supervisor.email})
-            </p>
-          </div>
-          <div className="admin-entete-actions">
-            <button
-              type="button"
-              className="bouton-secondaire-espace"
-              onClick={() => onNavigate('/profil')}
-            >
-              Mon profil
-            </button>
-            <button
-              type="button"
-              className="bouton-secondaire-espace"
-              onClick={() => onNavigate('/offres')}
-            >
-              Offres publiées
-            </button>
-            <button
-              type="button"
-              className="bouton-secondaire-espace"
-              onClick={handleLogout}
-              disabled={isLoggingOut}
-            >
-              {isLoggingOut ? 'Déconnexion…' : 'Se déconnecter'}
-            </button>
-          </div>
-        </header>
+    <AppShell
+      user={supervisor}
+      currentPath="/espace-encadrant"
+      title="Suivi de mes stagiaires"
+      subtitle={`Encadrement académique, rapports PDF, notation et assistant réglementaire · ${fullName}`}
+      onNavigate={onNavigate}
+    >
 
         <section className="admin-carte" aria-labelledby="titre-stagiaires-affectes">
           <div className="admin-section-entete">
@@ -357,7 +315,7 @@ export function SupervisorSpacePage({
                 Mes étudiants affectés ({stagesData?.count ?? 0})
               </h2>
               <p className="admin-section-desc">
-                Seuls les stages explicitement affectés à votre compte s’affichent ici (règle R5).
+                Seuls les stages qui vous sont officiellement affectés s’affichent dans cet espace.
               </p>
             </div>
             <button
@@ -685,13 +643,12 @@ export function SupervisorSpacePage({
         ) : null}
 
         <RegulatoryAssistantBox
-          heading="Assistant réglementaire (ENC-12)"
+          heading="Assistant réglementaire"
           onSessionExpired={() => {
             markSessionExpired()
             onNavigate('/connexion', { replace: true })
           }}
         />
-      </main>
-    </div>
+    </AppShell>
   )
 }
