@@ -1,4 +1,5 @@
 import type { HTMLInputAutoCompleteAttribute, InputHTMLAttributes } from 'react'
+import { Icon } from './Icon.tsx'
 
 interface FormFieldProps {
   readonly id: string
@@ -56,7 +57,9 @@ export function FormField({
           </span>
         ) : null}
       </label>
-      <input
+      <div className={type === 'email' ? 'field-with-icon' : undefined}>
+        {type === 'email' && <Icon name="mail" />}
+        <input
         id={id}
         name={name}
         type={type}
@@ -71,7 +74,8 @@ export function FormField({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         className={`champ-input${error ? ' champ-input--erreur' : ''}`}
-      />
+        />
+      </div>
       {hint ? (
         <p id={hintId} className={hintClass}>
           {hint}

@@ -5,7 +5,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
@@ -20,6 +19,9 @@ import {
   type StageEtudiant,
   type TypeRapport,
 } from './api';
+import { Icon } from './icons';
+import { useTheme } from './theme';
+import { Action, Badge, Field, FileAttachment, Marque, Notice, Panel, PanelHeading, type Ton } from './ui';
 
 const MAX_RAPPORT_OCTETS = 5 * 1024 * 1024;
 
@@ -32,9 +34,11 @@ const LIBELLES_STAGE: Record<string, string> = {
 interface StudentStageTabProps {
   readonly access: string;
   readonly onSessionExpiree: () => void;
+  readonly onVoirCandidatures: () => void;
 }
 
-export function StudentStageTab({ access, onSessionExpiree }: StudentStageTabProps) {
+export function StudentStageTab({ access, onSessionExpiree, onVoirCandidatures }: StudentStageTabProps) {
+  const { colors } = useTheme();
   const [chargement, setChargement] = useState(true);
   const [stages, setStages] = useState<StageEtudiant[]>([]);
   const [stageActif, setStageActif] = useState<StageEtudiant | null>(null);
@@ -156,59 +160,87 @@ export function StudentStageTab({ access, onSessionExpiree }: StudentStageTabPro
     }
   }
 
+  function actualiser() {
+    setChargement(true);
+    setErreur('');
+    setRechargement((n) => n + 1);
+  }
+
   if (chargement) {
-    return <ActivityIndicator color="#176653" />;
+    return <ActivityIndicator color={colors.accent} accessibilityLabel="Chargement du stage" />;
   }
 
   if (stages.length === 0 || !stageActif) {
     return (
-      <Text style={styles.description}>
-        Aucun stage actif n’est encore associé à votre compte. Votre stage apparaîtra ici dès la
-        validation administrative de votre convention.
-      </Text>
+      <Panel>
+        {erreur ? (
+          <>
+            <Notice erreur>{erreur}</Notice>
+            <Action variant="secondary" onPress={actualiser}>Réessayer</Action>
+          </>
+        ) : (
+          <>
+            <PanelHeading icon="folder">Aucun stage associé</PanelHeading>
+            <Text style={[styles.description, { color: colors.secondary }]}>
+              Votre stage apparaîtra ici après la validation de votre convention.
+            </Text>
+            <Action variant="secondary" onPress={onVoirCandidatures}>Voir mes candidatures</Action>
+          </>
+        )}
+      </Panel>
     );
   }
 
+  const ton: Ton = stageActif.statut === 'evalue' ? 'success' : stageActif.statut === 'termine' ? 'warning' : 'accent';
+  const description = [styles.description, { color: colors.secondary }];
+  const sectionTitre = [styles.sectionTitre, { color: colors.text }];
+
   return (
     <View style={styles.section}>
-      {!!succes && <Text style={styles.succes}>{succes}</Text>}
-      {!!erreur && (
-        <Text style={styles.erreur} accessibilityRole="alert">
-          {erreur}
-        </Text>
-      )}
+      {!!succes && <Notice>{succes}</Notice>}
 
-      <View style={styles.carte}>
-        <Text style={styles.titre}>{stageActif.offer_title}</Text>
-        <Text style={styles.sousTitre}>
-          {stageActif.company_name} · {stageActif.offer_location}
-        </Text>
-        <Text style={styles.badge}>
-          Statut : {LIBELLES_STAGE[stageActif.statut] ?? stageActif.statut}
-        </Text>
-        <Text style={styles.description}>
-          Encadrant académique : {stageActif.encadrant_nom ?? 'En attente d’affectation'}
-        </Text>
-      </View>
+      <Panel>
+        <View style={styles.ligneDocument}>
+          <Marque nom={stageActif.company_name} taille={48} />
+          <View style={styles.identite}>
+            <Text style={[styles.titre, { color: colors.text }]} accessibilityRole="header">{stageActif.offer_title}</Text>
+            <Text style={description}>{stageActif.company_name}</Text>
+          </View>
+        </View>
+        <View style={styles.statuts}>
+          <Badge ton={ton}>{LIBELLES_STAGE[stageActif.statut] ?? stageActif.statut}</Badge>
+          <Badge icon="pin">{stageActif.offer_location}</Badge>
+        </View>
+        <View style={[styles.encadrant, { backgroundColor: colors.subtle }]}>
+          <Icon name="user" color={colors.secondary} size={18} />
+          <View style={styles.identite}>
+            <Text style={description}>Encadrant académique</Text>
+            <Text style={[styles.sectionTitre, { color: colors.text }]}>{stageActif.encadrant_nom ?? 'En attente d’affectation'}</Text>
+          </View>
+        </View>
+      </Panel>
 
       {stageActif.statut === 'en_cours' && (
-        <View style={styles.carte}>
-          <Text style={styles.sectionTitre}>Déposer un rapport (PDF ≤ 5 Mo)</Text>
-          <View style={styles.ligneType}>
-            {(['avancement', 'final'] as const).map((t) => (
+        <Panel>
+          <PanelHeading icon="upload">Déposer un rapport</PanelHeading>
+          <View style={[styles.ligneType, { backgroundColor: colors.subtle }]} accessibilityRole="radiogroup" accessibilityLabel="Type de rapport">
+            {(['avancement', 'final'] as const).map((type) => (
               <Pressable
-                key={t}
-                style={[styles.pilule, typeRapport === t && styles.piluleActive]}
-                onPress={() => setTypeRapport(t)}
+                key={type}
+                style={[styles.pilule, typeRapport === type && { backgroundColor: colors.surface }]}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: typeRapport === type, disabled: envoi }}
+                disabled={envoi}
+                onPress={() => setTypeRapport(type)}
               >
-                <Text style={[styles.piluleTexte, typeRapport === t && styles.piluleTexteActif]}>
-                  {t === 'avancement' ? 'Avancement' : 'Rapport final'}
+                <Text style={[styles.piluleTexte, { color: typeRapport === type ? colors.accent : colors.text }]}>
+                  {type === 'avancement' ? 'Avancement' : 'Rapport final'}
                 </Text>
               </Pressable>
             ))}
           </View>
-          <TextInput
-            style={styles.champ}
+          <Field
+            icon="document"
             accessibilityLabel="Titre du rapport"
             placeholder="Titre du rapport (facultatif)"
             value={titreRapport}
@@ -216,104 +248,82 @@ export function StudentStageTab({ access, onSessionExpiree }: StudentStageTabPro
             maxLength={150}
             editable={!envoi}
           />
-          <Pressable style={styles.boutonSecondaire} onPress={() => void choisirPdf()}>
-            <Text style={styles.texteSecondaire}>
-              {fichierChoisi ? `PDF : ${fichierChoisi.name}` : 'Choisir le rapport PDF'}
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[styles.bouton, envoi && styles.desactive]}
-            disabled={envoi}
-            onPress={() => void envoyerRapport()}
-          >
-            <Text style={styles.texteBouton}>
-              {envoi ? 'Envoi…' : 'Déposer le rapport'}
-            </Text>
-          </Pressable>
-        </View>
+          <FileAttachment label="Choisir le rapport PDF" name={fichierChoisi?.name} disabled={envoi}
+            onPress={() => void choisirPdf()} />
+          {!!erreur && <Notice erreur>{erreur}</Notice>}
+          <Action icon="upload" disabled={envoi} onPress={() => void envoyerRapport()}>
+            {envoi ? 'Envoi…' : 'Déposer le rapport'}
+          </Action>
+        </Panel>
       )}
 
-      <View style={styles.carte}>
-        <Text style={styles.sectionTitre}>Mes rapports déposés ({rapports.length})</Text>
+      {stageActif.statut !== 'en_cours' && !!erreur && <Notice erreur>{erreur}</Notice>}
+
+      <Panel>
+        <PanelHeading icon="folder">{`Rapports déposés (${rapports.length})`}</PanelHeading>
         {rapports.length === 0 ? (
-          <Text style={styles.description}>Aucun rapport déposé pour le moment.</Text>
+          <Text style={description}>Aucun rapport déposé pour le moment.</Text>
         ) : (
           rapports.map((rap) => (
-            <View key={rap.id} style={styles.sousCarte}>
-              <Text style={styles.badge}>
-                {rap.type_rapport === 'final' ? 'Rapport final' : 'Avancement'}
-                {rap.titre ? ` · ${rap.titre}` : ''}
-              </Text>
-              <Text style={styles.description}>{rap.fichier_nom_original}</Text>
+            <View key={rap.id} style={[styles.sousCarte, { borderColor: colors.border }]}>
+              <View style={styles.ligneDocument}>
+                <Icon name="document" color={colors.accent} size={20} />
+                <View style={styles.identite}>
+                  <Text style={sectionTitre}>{rap.titre || rap.fichier_nom_original}</Text>
+                  {!!rap.titre && <Text style={description}>{rap.fichier_nom_original}</Text>}
+                </View>
+              </View>
+              <Badge>{rap.type_rapport === 'final' ? 'Rapport final' : 'Avancement'}</Badge>
               {rap.commentaires.map((com) => (
-                <Text key={com.id} style={styles.commentaire}>
-                  {com.auteur_nom} : {com.contenu}
-                </Text>
+                <View key={com.id} style={[styles.commentaire, { backgroundColor: colors.subtle }]}>
+                  <Text style={[styles.sectionTitre, { color: colors.text }]}>{com.auteur_nom}</Text>
+                  <Text style={description}>{com.contenu}</Text>
+                </View>
               ))}
             </View>
           ))
         )}
-      </View>
+      </Panel>
 
-      <View style={styles.carte}>
-        <Text style={styles.sectionTitre}>Mon évaluation finale</Text>
+      <Panel>
+        <PanelHeading icon="clipboard">Mon évaluation finale</PanelHeading>
         {evaluation ? (
           <>
-            <Text style={styles.badge}>Note académique : {evaluation.note_academique} / 20</Text>
-            {!!evaluation.appreciation_academique && (
-              <Text style={styles.description}>{evaluation.appreciation_academique}</Text>
-            )}
-            <Text style={styles.badge}>Note entreprise : {evaluation.note_entreprise} / 20</Text>
-            {!!evaluation.appreciation_entreprise && (
-              <Text style={styles.description}>{evaluation.appreciation_entreprise}</Text>
-            )}
+            <View style={styles.statuts}>
+              {[
+                { label: 'Note académique', note: evaluation.note_academique, appreciation: evaluation.appreciation_academique },
+                { label: 'Note entreprise', note: evaluation.note_entreprise, appreciation: evaluation.appreciation_entreprise },
+              ].map(({ label, note, appreciation }) => (
+                <View key={label} style={[styles.note, { backgroundColor: colors.subtle }]}>
+                  <Text style={description}>{label}</Text>
+                  <Text style={[styles.valeurNote, { color: colors.text }]}>{note ?? '—'} / 20</Text>
+                  {!!appreciation && <Text style={description}>{appreciation}</Text>}
+                </View>
+              ))}
+            </View>
           </>
         ) : (
-          <Text style={styles.description}>{messageEvaluation}</Text>
+          <Text style={description}>{messageEvaluation || 'Votre évaluation n’est pas disponible.'}</Text>
         )}
-      </View>
+      </Panel>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { gap: 10 },
-  carte: {
-    borderWidth: 1, borderColor: '#dce2dc', borderRadius: 10, padding: 14,
-    gap: 8, backgroundColor: '#fbfcfa',
-  },
-  sousCarte: {
-    borderTopWidth: 1, borderTopColor: '#e5eae6', paddingTop: 8, gap: 4,
-  },
-  titre: { fontSize: 17, fontWeight: '700', color: '#172d32' },
-  sousTitre: { fontSize: 14, fontWeight: '600', color: '#176653' },
-  sectionTitre: { fontSize: 15, fontWeight: '700', color: '#176653' },
-  badge: { fontSize: 14, fontWeight: '700', color: '#172d32' },
-  description: { color: '#435650', fontSize: 14, lineHeight: 20 },
-  commentaire: { color: '#172d32', fontSize: 13, backgroundColor: '#eef3ef', padding: 8, borderRadius: 6 },
-  ligneType: { flexDirection: 'row', gap: 8 },
-  pilule: {
-    flex: 1, minHeight: 38, borderRadius: 8, backgroundColor: '#eef3ef',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  piluleActive: { backgroundColor: '#176653' },
-  piluleTexte: { color: '#172d32', fontWeight: '600', fontSize: 13 },
-  piluleTexteActif: { color: '#fff' },
-  champ: {
-    minHeight: 44, borderWidth: 1, borderColor: '#91a19a', borderRadius: 8,
-    paddingHorizontal: 12, color: '#172d32', fontSize: 15,
-  },
-  bouton: {
-    minHeight: 44, backgroundColor: '#176653', borderRadius: 8,
-    justifyContent: 'center', alignItems: 'center',
-  },
-  boutonSecondaire: {
-    minHeight: 44, backgroundColor: '#eef3ef', borderRadius: 8,
-    justifyContent: 'center', alignItems: 'center',
-  },
-  desactive: { opacity: 0.6 },
-  texteBouton: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  texteSecondaire: { color: '#172d32', fontWeight: '700', fontSize: 14 },
-  succes: { color: '#0f5132', backgroundColor: '#d1e7dd', fontSize: 14, padding: 10, borderRadius: 6 },
-  erreur: { color: '#842721', backgroundColor: '#fbebe9', fontSize: 14, padding: 10, borderRadius: 6 },
+  section: { gap: 12 },
+  sousCarte: { borderTopWidth: 1, paddingTop: 10, gap: 5 },
+  titre: { fontSize: 18, fontWeight: '800' },
+  sectionTitre: { fontSize: 16, fontWeight: '800' },
+  description: { fontSize: 14, lineHeight: 21 },
+  commentaire: { gap: 3, padding: 10, borderRadius: 8 },
+  ligneDocument: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  identite: { flex: 1, gap: 3 },
+  statuts: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  encadrant: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 10, borderRadius: 9 },
+  note: { minWidth: 122, flex: 1, gap: 4, borderRadius: 9, padding: 10 },
+  valeurNote: { fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  ligneType: { flexDirection: 'row', gap: 4, padding: 3, borderRadius: 11 },
+  pilule: { flex: 1, minHeight: 44, borderRadius: 8, paddingHorizontal: 5, justifyContent: 'center', alignItems: 'center' },
+  piluleTexte: { fontWeight: '700', fontSize: 13, textAlign: 'center' },
 });

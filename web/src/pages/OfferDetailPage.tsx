@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { AppShell } from '../components/layout/AppShell.tsx'
+import { CompanyMark } from '../components/offers/CompanyMark.tsx'
 import { CatalogOfferDetailContent } from '../components/offers/catalogOfferContent.ts'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
+import { Icon } from '../components/ui/Icon.tsx'
+import { PdfUploadField } from '../components/ui/PdfUploadField.tsx'
 import { useAuth } from '../context/useAuth.ts'
 import { catalogOfferService } from '../services/catalogOfferService.ts'
 import { recruitmentService } from '../services/recruitmentService.ts'
@@ -113,44 +116,33 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
       title={offer ? offer.title : isLoading ? 'Chargement de l’offre…' : 'Offre indisponible'}
       subtitle={offer ? `${offer.company_name} · ${offer.location}` : undefined}
       onNavigate={onNavigate}
-      headerActions={
-        <a className="bouton-secondaire-espace" href="/offres" onClick={follow('/offres')}>
-          ← Retour au catalogue
-        </a>
-      }
     >
-      <section className="admin-carte">
+      <div className={`offer-detail-layout${offer && user.role === 'etudiant' ? ' offer-detail-layout--apply' : ''}`}>
+      <section className="admin-carte offer-detail-panel">
         {errorMessage ? (
-          <>
-            <AlertBanner variant="error" message={errorMessage} />
-            <div className="catalogue-carte-actions">
-              <a
-                className="bouton-secondaire-espace catalogue-lien-detail"
-                href="/offres"
-                onClick={follow('/offres')}
-              >
-                Revenir au catalogue des offres
-              </a>
-            </div>
-          </>
+          <AlertBanner variant="error" message={errorMessage} />
         ) : null}
 
         {isLoading ? <p className="catalogue-chargement">Chargement du détail…</p> : null}
 
-        {!isLoading && offer ? <CatalogOfferDetailContent offer={offer} /> : null}
+        {offer && (
+          <CatalogOfferDetailContent offer={offer} companyMark={<CompanyMark name={offer.company_name} />} />
+        )}
       </section>
 
       {!isLoading && offer && user.role === 'etudiant' ? (
-        <section className="admin-carte" aria-labelledby="titre-postuler-offre">
-          <div>
+        <section className="admin-carte offer-apply-panel" aria-labelledby="titre-postuler-offre">
+          <header className="ui-panel-header">
+            <span className="ui-icon-tile"><Icon name="file" /></span>
+            <div>
             <h2 id="titre-postuler-offre" className="admin-section-titre">
               Postuler à cette offre
             </h2>
             <p className="admin-section-desc">
-              Joignez votre CV au format PDF (5 Mo max). Votre profil étudiant complété sera
-              automatiquement joint au dossier transmis à l’entreprise.
+              Votre profil étudiant complète le dossier transmis à l’entreprise.
             </p>
-          </div>
+            </div>
+          </header>
 
           {applySuccess ? (
             <>
@@ -158,8 +150,8 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
               <div className="espace-actions">
                 <a
                   className="bouton-auth-principal app-header-cta"
-                  href="/espace-etudiant"
-                  onClick={follow('/espace-etudiant')}
+                  href="/espace-etudiant/candidatures"
+                  onClick={follow('/espace-etudiant/candidatures')}
                 >
                   Suivre mes candidatures
                 </a>
@@ -168,21 +160,8 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
           ) : (
             <form className="formulaire" onSubmit={(e) => void handleApply(e)} noValidate>
               {applyError ? <AlertBanner variant="error" message={applyError} /> : null}
-              <div className="champ">
-                <label className="champ-label" htmlFor="apply-cv-pdf">
-                  CV au format PDF (5 Mo maximum) <span className="champ-requis">*</span>
-                </label>
-                <input
-                  id="apply-cv-pdf"
-                  name="cv"
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  className="champ-input"
-                  required
-                  disabled={isApplying}
-                  onChange={(e) => setCvFile(e.target.files?.[0] ?? null)}
-                />
-              </div>
+              <PdfUploadField id="apply-cv-pdf" name="cv" label="Curriculum vitae"
+                disabled={isApplying} onChange={setCvFile} />
 
               <div className="champ">
                 <label className="champ-label" htmlFor="apply-motivation">
@@ -207,11 +186,13 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
                 disabled={isApplying}
               >
                 {isApplying ? 'Envoi de votre candidature…' : 'Envoyer ma candidature'}
+                {!isApplying && <Icon name="arrowRight" size={16} />}
               </button>
             </form>
           )}
         </section>
       ) : null}
+      </div>
     </AppShell>
   )
 }

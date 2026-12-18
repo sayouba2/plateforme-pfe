@@ -40,12 +40,15 @@ Réservées au responsable actif d'une entreprise validée (règle R3), session 
 
 ### Catalogue des offres publiées (`F10`, `#95`, `#132`)
 
-Accessible en lecture seule à tout compte authentifié actif (et entreprise validée pour un responsable, règle R3). Refus `401 NOT_AUTHENTICATED` sans session (règle R8).
+Accessible en lecture seule aux comptes autorisés et actifs. Le responsable d'une entreprise validée
+consulte uniquement les offres publiées de son entreprise. Les autres rôles autorisés, dont les
+administrateurs, disposent de l'ensemble du catalogue publié. Sans session, l'API répond
+`401 NOT_AUTHENTICATED` (règles R3 et R8).
 
 | Méthode et chemin | Effet | Réponse |
 | --- | --- | --- |
 | `GET /offers?q=&location=&page=&page_size=` | offres `PUBLISHED` d'entreprises validées et actives, paginées (20 par défaut, 100 max) | 200 |
-| `GET /offers/{id}` | détail public d'une offre publiée (`404 NOT_FOUND` uniforme si brouillon, fermée, entreprise non validée ou inexistante) | 200 |
+| `GET /offers/{id}` | détail d'une offre publiée (`404 NOT_FOUND` uniforme si hors périmètre, brouillon, fermée, entreprise non validée ou inexistante) | 200 |
 
 Champs exposés en lecture seule (`OffreCatalogueSerializer`, API3 – BOPLA) : `id`, `title`, `description`, `skills`, `location`, `start_date`, `application_deadline`, `published_at`, `company_name`, `company_sector`, `company_city`. Aucun champ interne (`company_id`, `responsable`, `email`, `validee_le`, `status`) n'est exposé. Paramètres inconnus, caractères de contrôle ou chaînes > 100 caractères rejetés en `422 VALIDATION_ERROR`.
 

@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { RegulatoryAssistantBox } from '../components/assistant/RegulatoryAssistantBox.tsx'
 import { AppShell } from '../components/layout/AppShell.tsx'
+import { studentSections, type StudentSectionId } from '../components/layout/workspaceRoutes.ts'
+import { CompanyMark } from '../components/offers/CompanyMark.tsx'
 import { ApplicationStepper } from '../components/recruitment/ApplicationStepper.tsx'
 import { statusBadgeClass } from '../components/recruitment/statusBadge.ts'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
+import { EmptyState } from '../components/ui/EmptyState.tsx'
+import { Icon, type IconName } from '../components/ui/Icon.tsx'
+import { IconButton } from '../components/ui/IconButton.tsx'
+import { IconLink } from '../components/ui/IconLink.tsx'
+import { PdfUploadField } from '../components/ui/PdfUploadField.tsx'
 import { useAuth } from '../context/useAuth.ts'
 import { accountService } from '../services/accountService.ts'
 import { recruitmentService } from '../services/recruitmentService.ts'
@@ -19,17 +25,15 @@ import {
   type StudentStage,
 } from '../types/internships.ts'
 
-type StudentTab = 'candidatures' | 'suggestions' | 'stage' | 'assistant'
-
 interface StudentSpacePageProps {
   readonly user: AuthenticatedUser
   readonly onRefresh: () => void
+  readonly section: StudentSectionId
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
 }
 
-export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
+export function StudentSpacePage({ user, onNavigate, section }: StudentSpacePageProps) {
   const { markSessionExpired } = useAuth()
-  const [activeTab, setActiveTab] = useState<StudentTab>('candidatures')
 
   const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(null)
   const [applications, setApplications] = useState<readonly StudentApplication[]>([])
@@ -94,6 +98,9 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
     }
   }, [markSessionExpired, onNavigate])
 
+  const selectedStageObj = stages.find((s) => s.id === selectedStageId) ?? stages[0] ?? null
+  const selectedStageStatus = selectedStageObj?.statut ?? null
+
   useEffect(() => {
     if (selectedStageId === null) return
     const controller = new AbortController()
@@ -108,21 +115,23 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
         setReports([])
       },
     )
-    recruitmentService.getMyStageEvaluation(selectedStageId, controller.signal).then(
-      (ev) => {
-        if (!active || controller.signal.aborted) return
-        setEvaluation(ev)
-      },
-      () => {
-        if (!active || controller.signal.aborted) return
-        setEvaluation(null)
-      },
-    )
+    if (selectedStageStatus === 'evalue') {
+      recruitmentService.getMyStageEvaluation(selectedStageId, controller.signal).then(
+        (ev) => {
+          if (!active || controller.signal.aborted) return
+          setEvaluation(ev)
+        },
+        () => {
+          if (!active || controller.signal.aborted) return
+          setEvaluation(null)
+        },
+      )
+    }
     return () => {
       active = false
       controller.abort()
     }
-  }, [selectedStageId])
+  }, [selectedStageId, selectedStageStatus])
 
   useEffect(() => {
     const dialog = withdrawDialogRef.current
@@ -211,40 +220,30 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
   const acceptedCount = applications.filter((a) => a.statut === 'acceptee').length
   const completeness = studentProfile?.completude ?? 0
   const selectedStage = stages.find((s) => s.id === selectedStageId) ?? stages[0] ?? null
+  const metrics: readonly { icon: IconName; label: string; value: number | string }[] = [
+    { icon: 'clipboard', label: 'Candidatures en cours', value: activeApplicationsCount },
+    { icon: 'calendar', label: 'Entretiens planifiés', value: interviewsCount },
+    { icon: 'check', label: 'Offres acceptées', value: acceptedCount },
+    { icon: 'user', label: 'Profil complété', value: `${completeness} %` },
+  ]
+
+  const activeSection = studentSections.find(({ id }) => id === section) ?? studentSections[0]
 
   return (
     <AppShell
       user={user}
-      currentPath="/espace-etudiant"
-      title={`Bonjour, ${user.first_name || 'étudiant'}`}
-      subtitle="Suivez l’évolution de vos candidatures, explorez les offres recommandées par l’IA et gérez votre stage."
+      currentPath={activeSection.path}
+      title={activeSection.label}
+      subtitle="Retrouvez vos candidatures, vos recommandations et les documents de votre stage."
+      sections={studentSections}
+      activeSection={section}
+      onSectionChange={(id) => {
+        const next = studentSections.find((item) => item.id === id)
+        if (next) onNavigate(next.path)
+      }}
       onNavigate={onNavigate}
-      headerActions={
-        <div className="app-header-actions-group">
-          <a
-            className="bouton-secondaire-espace"
-            href="/profil"
-            onClick={(e) => {
-              e.preventDefault()
-              onNavigate('/profil')
-            }}
-          >
-            Compléter mon profil ({completeness}%)
-          </a>
-          <a
-            className="bouton-auth-principal app-header-cta"
-            href="/offres"
-            onClick={(e) => {
-              e.preventDefault()
-              onNavigate('/offres')
-            }}
-          >
-            Parcourir les offres
-          </a>
-        </div>
-      }
     >
-      {studentProfile && completeness < 70 ? (
+      {section === 'overview' && studentProfile && completeness < 70 ? (
         <div className="profile-nudge">
           <div>
             <strong>Votre profil étudiant est complété à {completeness} %</strong>
@@ -263,67 +262,71 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
         </div>
       ) : null}
 
-      <div className="kpi-grid" aria-label="Résumé de vos démarches">
-        <div className="kpi-card">
-          <span className="kpi-label">Candidatures en cours</span>
-          <strong className="kpi-value">{activeApplicationsCount} / 10</strong>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Entretiens planifiés</span>
-          <strong className="kpi-value">{interviewsCount}</strong>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Offres acceptées</span>
-          <strong className="kpi-value">{acceptedCount}</strong>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Complétude du profil</span>
-          <strong className="kpi-value">{completeness} %</strong>
-        </div>
-      </div>
+      {section === 'overview' && (
+        <>
+          <dl className="kpi-grid student-metrics" aria-label="Résumé de vos démarches">
+            {metrics.map(({ label, icon, value }) => (
+              <div className="kpi-card" key={label}>
+                <dt>
+                  <span className="ui-icon-tile"><Icon name={icon} size={17} /></span>
+                  <span className="kpi-label">{label}</span>
+                </dt>
+                <dd className="kpi-value">{isLoadingApps ? '—' : value}</dd>
+              </div>
+            ))}
+          </dl>
 
-      <div className="admin-onglets" role="tablist" aria-label="Sections étudiant">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'candidatures'}
-          className={`admin-onglet ${activeTab === 'candidatures' ? 'admin-onglet--actif' : ''}`}
-          onClick={() => setActiveTab('candidatures')}
-        >
-          Mes candidatures ({applications.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'suggestions'}
-          className={`admin-onglet ${activeTab === 'suggestions' ? 'admin-onglet--actif' : ''}`}
-          onClick={() => setActiveTab('suggestions')}
-        >
-          Suggestions IA
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'stage'}
-          className={`admin-onglet ${activeTab === 'stage' ? 'admin-onglet--actif' : ''}`}
-          onClick={() => setActiveTab('stage')}
-        >
-          Mon stage &amp; Rapports ({stages.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'assistant'}
-          className={`admin-onglet ${activeTab === 'assistant' ? 'admin-onglet--actif' : ''}`}
-          onClick={() => setActiveTab('assistant')}
-        >
-          Assistant réglementaire
-        </button>
-      </div>
+          <section className="admin-carte" aria-labelledby="titre-overview-etudiant">
+            <header className="ui-panel-header">
+              <span className="ui-icon-tile"><Icon name="dashboard" /></span>
+              <div>
+                <h2 id="titre-overview-etudiant" className="admin-section-titre">Accès rapide</h2>
+                <p className="admin-section-desc">Accédez directement aux rubriques de votre parcours PFE.</p>
+              </div>
+            </header>
+            <div className="workspace-overview-links">
+              <button type="button" className="workspace-overview-link" onClick={() => onNavigate('/espace-etudiant/candidatures')}>
+                <span className="ui-icon-tile"><Icon name="clipboard" size={19} /></span>
+                <span className="workspace-overview-link-copy">
+                  <strong>Mes candidatures</strong>
+                  <span>Suivre l’avancement de chaque candidature et les retours entreprises.</span>
+                </span>
+                <Icon name="arrowRight" size={17} />
+              </button>
+              <button type="button" className="workspace-overview-link" onClick={() => onNavigate('/espace-etudiant/suggestions')}>
+                <span className="ui-icon-tile"><Icon name="sparkles" size={19} /></span>
+                <span className="workspace-overview-link-copy">
+                  <strong>Suggestions IA</strong>
+                  <span>Obtenir des recommandations d’offres adaptées à votre profil.</span>
+                </span>
+                <Icon name="arrowRight" size={17} />
+              </button>
+              <button type="button" className="workspace-overview-link" onClick={() => onNavigate('/espace-etudiant/stage')}>
+                <span className="ui-icon-tile"><Icon name="file" size={19} /></span>
+                <span className="workspace-overview-link-copy">
+                  <strong>Mon stage</strong>
+                  <span>Déposer vos rapports PDF et consulter vos évaluations.</span>
+                </span>
+                <Icon name="arrowRight" size={17} />
+              </button>
+              <button type="button" className="workspace-overview-link" onClick={() => onNavigate('/offres')}>
+                <span className="ui-icon-tile"><Icon name="briefcase" size={19} /></span>
+                <span className="workspace-overview-link-copy">
+                  <strong>Offres de stage</strong>
+                  <span>Parcourir les offres publiées par les entreprises partenaires.</span>
+                </span>
+                <Icon name="arrowRight" size={17} />
+              </button>
+            </div>
+          </section>
+        </>
+      )}
 
-      {activeTab === 'candidatures' ? (
-        <section className="admin-carte" aria-labelledby="titre-mes-candidatures">
-          <div>
+      {section === 'candidatures' ? (
+        <section className="admin-carte student-panel" aria-labelledby="titre-mes-candidatures">
+          <header className="ui-panel-header">
+            <span className="ui-icon-tile"><Icon name="clipboard" /></span>
+            <div>
             <h2 id="titre-mes-candidatures" className="admin-section-titre">
               Suivi de mes candidatures
             </h2>
@@ -331,18 +334,21 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
               Suivez en temps réel chaque étape de sélection et les retours transmis par les
               entreprises.
             </p>
-          </div>
+            </div>
+          </header>
 
           {appsSuccess ? <AlertBanner variant="success" message={appsSuccess} /> : null}
           {appsError ? <AlertBanner variant="error" message={appsError} /> : null}
 
           {isLoadingApps ? (
             <AlertBanner variant="info" message="Chargement de vos candidatures…" />
-          ) : applications.length === 0 ? (
-            <AlertBanner
-              variant="info"
-              message="Vous n’avez encore soumis aucune candidature. Parcourez le catalogue pour postuler."
-            />
+          ) : applications.length === 0 && !appsError ? (
+            <EmptyState icon="clipboard" title="Aucune candidature"
+              action={<button type="button" className="bouton-secondaire-espace" onClick={() => onNavigate('/offres')}>
+                Parcourir les offres <Icon name="arrowRight" size={16} />
+              </button>}>
+              Les candidatures que vous envoyez et leurs prochaines étapes s’affichent ici.
+            </EmptyState>
           ) : (
             <div className="candidate-list">
               {applications.map((app) => {
@@ -353,7 +359,9 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
                 return (
                   <article key={app.id} className="candidate-card">
                     <div className="candidate-card-head">
-                      <div>
+                      <div className="student-identity">
+                        <CompanyMark name={app.company_name} />
+                        <div>
                         <div className="candidate-title-row">
                           <h3 className="candidate-name">{app.offer_title}</h3>
                           <span className={`admin-statut ${statusBadgeClass(app.statut)}`}>
@@ -361,27 +369,16 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
                           </span>
                         </div>
                         <p className="candidate-sub">
-                          {app.company_name} · {app.offer_location} · CV joint :{' '}
-                          {app.cv_nom_original}
+                          {app.company_name} · {app.offer_location}
                         </p>
+                        </div>
                       </div>
                       <div className="candidate-head-actions">
-                        <a
-                          className="bouton-secondaire-espace"
-                          href={recruitmentService.cvDownloadUrl(app.id)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Télécharger mon CV
-                        </a>
+                        <IconLink icon="download" label={`Télécharger le CV ${app.cv_nom_original}`}
+                          href={recruitmentService.cvDownloadUrl(app.id)} target="_blank" rel="noopener noreferrer" />
                         {canWithdraw ? (
-                          <button
-                            type="button"
-                            className="bouton-fermer-offre"
-                            onClick={() => setWithdrawTarget(app)}
-                          >
-                            Retirer
-                          </button>
+                          <IconButton icon="close" label="Retirer la candidature" variant="danger"
+                            onClick={() => setWithdrawTarget(app)} />
                         ) : null}
                       </div>
                     </div>
@@ -404,7 +401,7 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
                               className="lien-texte bouton-lien-inline"
                               onClick={() => {
                                 setSelectedStageId(app.stage_id)
-                                setActiveTab('stage')
+                                onNavigate('/espace-etudiant/stage')
                               }}
                             >
                               Ouvrir mon stage →
@@ -421,17 +418,20 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
         </section>
       ) : null}
 
-      {activeTab === 'suggestions' ? (
-        <section className="admin-carte" aria-labelledby="titre-suggestions-ia">
+      {section === 'suggestions' ? (
+        <section className="admin-carte student-panel" aria-labelledby="titre-suggestions-ia">
           <div className="admin-section-entete">
-            <div>
+            <div className="ui-panel-header">
+              <span className="ui-icon-tile"><Icon name="sparkles" /></span>
+              <div>
               <h2 id="titre-suggestions-ia" className="admin-section-titre">
-                Offres recommandées pour votre profil (OpenAI)
+                Offres recommandées
               </h2>
               <p className="admin-section-desc">
                 L’assistant analyse votre filière, vos compétences et vos objectifs (après
                 anonymisation de vos coordonnées) pour identifier les offres les plus pertinentes.
               </p>
+              </div>
             </div>
             <button
               type="button"
@@ -439,7 +439,7 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
               disabled={isLoadingRecs}
               onClick={() => void handleFetchRecommendations()}
             >
-              {isLoadingRecs ? 'Analyse en cours…' : 'Générer mes suggestions IA'}
+              <Icon name="sparkles" size={16} /> {isLoadingRecs ? 'Analyse en cours…' : 'Générer mes suggestions IA'}
             </button>
           </div>
 
@@ -458,11 +458,14 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
                   {recommendations.recommandations.map((rec) => (
                     <article key={rec.offer_id} className="suggestion-card">
                       <div className="suggestion-card-head">
-                        <h3>{rec.offer_title}</h3>
-                        <span className="ai-score-pill ai-score--high">{rec.score} / 100</span>
+                        <div className="student-identity">
+                          <CompanyMark name={rec.company_name} />
+                          <div><h3>{rec.offer_title}</h3><p className="candidate-sub">{rec.company_name}</p></div>
+                        </div>
+                        <span className="ai-score-pill badge-info">{rec.score} / 100</span>
                       </div>
                       <p className="candidate-sub">
-                        {rec.company_name} · {rec.location} · Début : {rec.start_date}
+                        {rec.location} · Début le {rec.start_date}
                       </p>
                       <p className="suggestion-reason">{rec.raison}</p>
                       {rec.competences_cles.length > 0 ? (
@@ -483,7 +486,7 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
                             onNavigate(`/offres/${rec.offer_id}`)
                           }}
                         >
-                          Voir l’offre et postuler →
+                          Voir l’offre <Icon name="arrowRight" size={16} />
                         </a>
                       </div>
                     </article>
@@ -500,9 +503,11 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
         </section>
       ) : null}
 
-      {activeTab === 'stage' ? (
-        <section className="admin-carte" aria-labelledby="titre-mon-stage">
-          <div>
+      {section === 'stage' ? (
+        <section className="admin-carte student-panel" aria-labelledby="titre-mon-stage">
+          <header className="ui-panel-header">
+            <span className="ui-icon-tile"><Icon name="file" /></span>
+            <div>
             <h2 id="titre-mon-stage" className="admin-section-titre">
               Mon stage, mes rapports et mon évaluation
             </h2>
@@ -510,30 +515,35 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
               Déposez vos rapports d’avancement et votre rapport final au format PDF (5 Mo max),
               consultez les commentaires de vos encadrants et votre évaluation finale.
             </p>
-          </div>
+            </div>
+          </header>
 
           {stageSuccess ? <AlertBanner variant="success" message={stageSuccess} /> : null}
           {stageError ? <AlertBanner variant="error" message={stageError} /> : null}
 
           {!selectedStage ? (
-            <AlertBanner
-              variant="info"
-              message="Vous n’avez pas encore de stage validé. Votre stage apparaîtra ici dès que votre convention sera validée par l’établissement."
-            />
+            <EmptyState icon="briefcase" title="Aucun stage validé"
+              action={<button type="button" className="bouton-secondaire-espace"
+                onClick={() => onNavigate('/espace-etudiant/candidatures')}>Voir mes candidatures</button>}>
+              Votre stage apparaîtra ici dès que l’établissement validera votre convention.
+            </EmptyState>
           ) : (
             <div className="stack-vertical">
               <div className="candidate-card">
-                <div className="candidate-title-row">
-                  <h3 className="candidate-name">{selectedStage.offer_title}</h3>
-                  <span className="admin-statut admin-statut--succes">
-                    {STAGE_STATUS_LABELS[selectedStage.statut]}
-                  </span>
+                <div className="student-identity">
+                  <CompanyMark name={selectedStage.company_name} />
+                  <div>
+                    <div className="candidate-title-row">
+                      <h3 className="candidate-name">{selectedStage.offer_title}</h3>
+                      <span className="admin-statut admin-statut--succes">{STAGE_STATUS_LABELS[selectedStage.statut]}</span>
+                    </div>
+                    <p className="candidate-sub">{selectedStage.company_name} · {selectedStage.offer_location}</p>
+                  </div>
                 </div>
-                <p className="candidate-sub">
-                  {selectedStage.company_name} · {selectedStage.offer_location} · Début :{' '}
-                  {selectedStage.date_debut} · Encadrant académique :{' '}
-                  {selectedStage.encadrant_nom ?? 'En cours d’affectation'}
-                </p>
+                <dl className="candidate-info-grid">
+                  <div><dt>Début du stage</dt><dd>{selectedStage.date_debut}</dd></div>
+                  <div><dt>Encadrant académique</dt><dd>{selectedStage.encadrant_nom ?? 'En cours d’affectation'}</dd></div>
+                </dl>
               </div>
 
               {selectedStage.statut === 'en_cours' ? (
@@ -569,24 +579,14 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
                       />
                     </div>
                   </div>
-                  <div className="champ">
-                    <label className="champ-label" htmlFor="stage-report-file">
-                      Fichier PDF (5 Mo maximum)
-                    </label>
-                    <input
-                      id="stage-report-file"
-                      type="file"
-                      accept="application/pdf,.pdf"
-                      className="champ-input"
-                      required
-                      onChange={(e) => setReportFile(e.target.files?.[0] ?? null)}
-                    />
-                  </div>
+                  <PdfUploadField id="stage-report-file" label="Rapport de stage"
+                    disabled={isUploadingReport} onChange={setReportFile} />
                   <button
                     type="submit"
                     className="bouton-auth-principal app-header-cta"
                     disabled={isUploadingReport || !reportFile}
                   >
+                    <Icon name="upload" size={16} />
                     {isUploadingReport ? 'Envoi en cours…' : 'Déposer le rapport PDF'}
                   </button>
                 </form>
@@ -611,14 +611,8 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
                             {rep.fichier_nom_original} ({Math.max(1, Math.round(rep.fichier_taille / 1024))} Ko)
                           </p>
                         </div>
-                        <a
-                          className="bouton-secondaire-espace"
-                          href={recruitmentService.reportDownloadUrl(rep.id)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Télécharger
-                        </a>
+                        <IconLink icon="download" label={`Télécharger le rapport ${rep.titre || rep.fichier_nom_original}`}
+                          href={recruitmentService.reportDownloadUrl(rep.id)} target="_blank" rel="noopener noreferrer" />
                       </div>
                       {rep.commentaires.length > 0 ? (
                         <ul className="pipeline-history">
@@ -635,7 +629,7 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
                 )}
               </div>
 
-              {evaluation ? (
+              {selectedStage.statut === 'evalue' && evaluation ? (
                 <div className="candidate-card">
                   <h3 className="admin-section-titre">Évaluation finale</h3>
                   <dl className="candidate-info-grid">
@@ -665,16 +659,6 @@ export function StudentSpacePage({ user, onNavigate }: StudentSpacePageProps) {
             </div>
           )}
         </section>
-      ) : null}
-
-      {activeTab === 'assistant' ? (
-        <RegulatoryAssistantBox
-          heading="Assistant réglementaire des stages"
-          onSessionExpired={() => {
-            markSessionExpired()
-            onNavigate('/connexion', { replace: true })
-          }}
-        />
       ) : null}
 
       <dialog

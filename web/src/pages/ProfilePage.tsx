@@ -4,6 +4,7 @@ import { AppShell } from '../components/layout/AppShell.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { FormField } from '../components/ui/FormField.tsx'
+import { Icon } from '../components/ui/Icon.tsx'
 import { PasswordField } from '../components/ui/PasswordField.tsx'
 import { SubmitButton } from '../components/ui/SubmitButton.tsx'
 import { useAuth } from '../context/useAuth.ts'
@@ -230,8 +231,26 @@ export function ProfilePage({ onNavigate, service = accountService }: ProfilePag
       subtitle="Gérez vos informations personnelles, votre profil académique et la sécurité de votre compte."
       onNavigate={onNavigate}
     >
-      <section className="admin-carte">
-        <h2 className="admin-section-titre">Informations du compte</h2>
+      <div className="profile-layout">
+      <aside className="admin-carte profile-summary" aria-label="Résumé du profil">
+        <span className="profile-summary-icon"><Icon name="user" size={27} /></span>
+        <h2>{[profile?.first_name ?? user.first_name, profile?.last_name ?? user.last_name].join(' ').trim() || user.email}</h2>
+        <p>{ROLE_LABELS[user.role]}</p>
+        <nav aria-label="Sections du profil">
+          <a href="#profile-account"><Icon name="user" size={16} /> Compte</a>
+          {user.role === 'etudiant' && <a href="#titre-profil-academique"><Icon name="clipboard" size={16} /> Profil académique</a>}
+          <a href="#profile-security"><Icon name="shield" size={16} /> Sécurité</a>
+        </nav>
+      </aside>
+      <div className="profile-sections">
+      <section className="admin-carte" aria-labelledby="profile-account">
+        <header className="ui-panel-header profile-section-header">
+          <span className="ui-icon-tile"><Icon name="user" /></span>
+          <div>
+            <h2 id="profile-account" className="admin-section-titre">Informations du compte</h2>
+            <p className="admin-section-desc">Vérifiez votre identité et mettez à jour votre nom.</p>
+          </div>
+        </header>
         <dl className="profil-grille">
           <div className="profil-item">
             <dt>Adresse e-mail</dt>
@@ -304,7 +323,8 @@ export function ProfilePage({ onNavigate, service = accountService }: ProfilePag
 
       {user.role === 'etudiant' ? (
         <section className="admin-carte" aria-labelledby="titre-profil-academique">
-          <div className="admin-section-entete">
+          <header className="ui-panel-header profile-section-header">
+            <span className="ui-icon-tile"><Icon name="clipboard" /></span>
             <div>
               <h2 id="titre-profil-academique" className="admin-section-titre">
                 Profil académique &amp; compétences
@@ -314,10 +334,13 @@ export function ProfilePage({ onNavigate, service = accountService }: ProfilePag
                 pour vos recommandations d’offres IA.
               </p>
             </div>
-            <span className="admin-statut admin-statut--succes">
-              Complétude : {studentProfile?.completude ?? 0} %
-            </span>
-          </div>
+          </header>
+          {studentProfile && (
+            <div className="profile-progress">
+              <label htmlFor="profile-progress">Profil complété <strong>{studentProfile.completude} %</strong></label>
+              <progress id="profile-progress" max={100} value={studentProfile.completude} />
+            </div>
+          )}
 
           {studentMsg ? <AlertBanner variant="success" message={studentMsg} /> : null}
           {studentErr ? <AlertBanner variant="error" message={studentErr} /> : null}
@@ -434,8 +457,14 @@ export function ProfilePage({ onNavigate, service = accountService }: ProfilePag
         </section>
       ) : null}
 
-      <section className="admin-carte">
-        <h2 className="admin-section-titre">Sécurité du compte</h2>
+      <section className="admin-carte" aria-labelledby="profile-security">
+        <header className="ui-panel-header profile-section-header">
+          <span className="ui-icon-tile"><Icon name="lock" /></span>
+          <div>
+            <h2 id="profile-security" className="admin-section-titre">Sécurité du compte</h2>
+            <p className="admin-section-desc">Modifiez votre mot de passe.</p>
+          </div>
+        </header>
         {pwdMsg ? <AlertBanner variant="success" message={pwdMsg} /> : null}
         {pwdErr ? <AlertBanner variant="error" message={pwdErr} /> : null}
         <form className="formulaire" onSubmit={handleChangePassword} noValidate>
@@ -480,6 +509,8 @@ export function ProfilePage({ onNavigate, service = accountService }: ProfilePag
           />
         </form>
       </section>
+      </div>
+      </div>
     </AppShell>
   )
 }

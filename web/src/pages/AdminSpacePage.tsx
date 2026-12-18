@@ -1,75 +1,44 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { evaluateRouteAccess } from '../auth/routeGuard.ts'
 import { AdminAssistantPanel } from '../components/admin/AdminAssistantPanel.tsx'
 import { AdminInternshipsPanel } from '../components/admin/AdminInternshipsPanel.tsx'
 import { AdminUsersPanel } from '../components/admin/AdminUsersPanel.tsx'
+import { adminSections, type AdminSectionId } from '../components/admin/adminSections.ts'
+import {
+  WorkspaceDialogHeading,
+  WorkspaceEmpty,
+  WorkspaceHeading,
+  WorkspaceIdentity,
+  WorkspaceResults,
+} from '../components/admin/WorkspaceBlocks.tsx'
+import { WorkspaceOverview } from '../components/admin/WorkspaceOverview.tsx'
 import { AppShell } from '../components/layout/AppShell.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
+import { Icon } from '../components/ui/Icon.tsx'
+import { IconButton } from '../components/ui/IconButton.tsx'
 import { useAuth } from '../context/useAuth.ts'
 import { adminService } from '../services/adminService.ts'
-import type {
-  AuditEvent,
-  AuditLogFilters,
-  PaginatedResponse,
-  PendingCompanyAccount,
-} from '../types/admin.ts'
+import type { PaginatedResponse, PendingCompanyAccount } from '../types/admin.ts'
 import {
   ApiClientError,
   COMPANY_LEGAL_FORM_LABELS,
   type AuthenticatedUser,
 } from '../types/auth.ts'
+import './RoleWorkspace.css'
 
 interface AdminSpacePageProps {
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
+  readonly initialSection?: AdminSectionId
 }
 
-type AdminTab = 'entreprises' | 'dossiers' | 'utilisateurs' | 'assistant' | 'audit'
 type AdminAccessState = 'loading' | 'verified' | 'forbidden' | 'unavailable'
 
-interface AuditFilterFormState {
-  readonly action: string
-  readonly resultat: string
-  readonly acteurId: string
-  readonly dateDebut: string
-  readonly dateFin: string
-}
-
-const INITIAL_AUDIT_FORM: AuditFilterFormState = {
-  action: '',
-  resultat: '',
-  acteurId: '',
-  dateDebut: '',
-  dateFin: '',
-}
-
-const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
-  { value: '', label: 'Toutes les actions' },
-  { value: 'validation_entreprise', label: 'Validation d’un compte entreprise' },
-  { value: 'consultation_entreprises_attente', label: 'Consultation des entreprises en attente' },
-  { value: 'consultation_journal_audit', label: 'Consultation du journal d’audit' },
-  { value: 'auth_connexion', label: 'Connexion' },
-  { value: 'auth_echec', label: 'Échec de connexion' },
-  { value: 'auth_deconnexion', label: 'Déconnexion' },
-  { value: 'modification_profil', label: 'Modification du profil' },
-  { value: 'changement_mot_de_passe', label: 'Changement de mot de passe' },
-  { value: 'mfa_activation', label: 'Activation MFA' },
-  { value: 'mfa_verification', label: 'Vérification MFA' },
-  { value: 'consultation_utilisateurs', label: 'Consultation des utilisateurs' },
-  { value: 'consultation_dossiers', label: 'Consultation administrative des dossiers' },
-  { value: 'validation_convention', label: 'Décision sur une convention' },
-  { value: 'affectation_encadrant', label: 'Affectation d’un encadrant' },
-  { value: 'desactivation_compte', label: 'Désactivation d’un compte' },
-  { value: 'reinitialisation_mot_de_passe', label: 'Réinitialisation de mot de passe' },
-  { value: 'telechargement_document', label: 'Téléchargement d’un document' },
-  { value: 'evaluation_stage', label: 'Évaluation d’un stage' },
-  { value: 'gestion_base_rag', label: 'Gestion de la base documentaire RAG' },
-]
-
-const AUDIT_RESULT_LABELS: Readonly<Record<AuditEvent['resultat'], string>> = {
-  succes: 'Succès',
-  refus: 'Refus',
-  echec: 'Échec',
+const ADMIN_SECTION_DESCRIPTIONS: Readonly<Record<Exclude<AdminSectionId, 'overview'>, string>> = {
+  entreprises: 'Vérifier les nouvelles demandes de compte entreprise.',
+  dossiers: 'Examiner les conventions, les stages et les candidatures.',
+  utilisateurs: 'Consulter les comptes et gérer les accès.',
+  assistant: 'Gérer les documents réglementaires de l’assistant.',
 }
 
 function formatDateTime(isoValue: string): string {
@@ -83,31 +52,6 @@ function formatDateTime(isoValue: string): string {
   }).format(parsed)
 }
 
-function formatActionLabel(action: string): string {
-  const match = AUDIT_ACTION_OPTIONS.find((item) => item.value === action)
-  return match ? match.label : action
-}
-
-function formatAuditDetails(details: Readonly<Record<string, unknown>>): string {
-  const entries = Object.entries(details)
-  if (entries.length === 0) {
-    return '—'
-  }
-  return entries.map(([key, value]) => `${key}: ${String(value)}`).join(' · ')
-}
-
-function buildAuditFilters(form: AuditFilterFormState, page: number): AuditLogFilters {
-  const trimmedActor = form.acteurId.trim()
-  return {
-    page,
-    ...(form.action ? { action: form.action } : {}),
-    ...(form.resultat ? { resultat: form.resultat } : {}),
-    ...(trimmedActor ? { acteur_id: trimmedActor } : {}),
-    ...(form.dateDebut ? { date_debut: `${form.dateDebut}T00:00:00Z` } : {}),
-    ...(form.dateFin ? { date_fin: `${form.dateFin}T23:59:59Z` } : {}),
-  }
-}
-
 function VerifierAccesAdmin() {
   return (
     <AuthLayout titre="Vérification">
@@ -116,7 +60,7 @@ function VerifierAccesAdmin() {
   )
 }
 
-export function AdminSpacePage({ onNavigate }: AdminSpacePageProps) {
+export function AdminSpacePage({ onNavigate, initialSection = 'overview' }: AdminSpacePageProps) {
   const { status, user } = useAuth()
   const decision = evaluateRouteAccess(status, user)
   const redirectTarget = decision.action === 'redirect' ? decision.to : null
@@ -135,18 +79,18 @@ export function AdminSpacePage({ onNavigate }: AdminSpacePageProps) {
     return null
   }
 
-  return <AdminDashboard key={user.id} user={user} onNavigate={onNavigate} />
+  return <AdminDashboard key={user.id} user={user} activeTab={initialSection} onNavigate={onNavigate} />
 }
 
 interface AdminDashboardProps {
   readonly user: AuthenticatedUser
+  readonly activeTab: AdminSectionId
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
 }
 
-function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
+function AdminDashboard({ user, activeTab, onNavigate }: AdminDashboardProps) {
   const { logout, markSessionExpired } = useAuth()
   const [accessState, setAccessState] = useState<AdminAccessState>('loading')
-  const [activeTab, setActiveTab] = useState<AdminTab>('entreprises')
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [globalError, setGlobalError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
@@ -162,18 +106,9 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
   const [isValidating, setIsValidating] = useState(false)
   const confirmDialogRef = useRef<HTMLDialogElement | null>(null)
 
-  const [auditForm, setAuditForm] = useState<AuditFilterFormState>(INITIAL_AUDIT_FORM)
-  const [appliedAuditFilters, setAppliedAuditFilters] = useState<AuditLogFilters>({ page: 1 })
-  const [auditReload, setAuditReload] = useState(0)
   const [dossiersReload, setDossiersReload] = useState(0)
   const [assistantReload, setAssistantReload] = useState(0)
   const [usersReload, setUsersReload] = useState(0)
-  const [auditData, setAuditData] = useState<PaginatedResponse<AuditEvent> | null>(null)
-  const [isLoadingAudit, setIsLoadingAudit] = useState(false)
-  const [auditError, setAuditError] = useState<string | null>(null)
-
-  const fullName = `${user.first_name} ${user.last_name}`.trim() || user.email
-
   useEffect(() => {
     const controller = new AbortController()
 
@@ -220,50 +155,6 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
     void fetchPendingAccounts()
     return () => controller.abort()
   }, [pendingPage, pendingReload, markSessionExpired, onNavigate])
-
-  useEffect(() => {
-    if (accessState !== 'verified' || activeTab !== 'audit') {
-      return
-    }
-    const controller = new AbortController()
-
-    async function fetchAuditLogs() {
-      setIsLoadingAudit(true)
-      setAuditError(null)
-      try {
-        const response = await adminService.listAuditLogs(appliedAuditFilters, controller.signal)
-        if (controller.signal.aborted) return
-        setAuditData(response)
-      } catch (error) {
-        if (controller.signal.aborted) return
-        if (error instanceof ApiClientError) {
-          if (error.status === 401) {
-            markSessionExpired()
-            onNavigate('/connexion', { replace: true })
-            return
-          }
-          if (error.status === 403) {
-            if (error.code === 'MFA_REQUIRED') {
-              onNavigate('/mfa', { replace: true })
-              return
-            }
-            setAccessState('forbidden')
-            return
-          }
-          setAuditError(error.message)
-        } else {
-          setAuditError('Impossible de charger le journal d’audit.')
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsLoadingAudit(false)
-        }
-      }
-    }
-
-    void fetchAuditLogs()
-    return () => controller.abort()
-  }, [accessState, activeTab, appliedAuditFilters, auditReload, markSessionExpired, onNavigate])
 
   useEffect(() => {
     const dialog = confirmDialogRef.current
@@ -334,28 +225,6 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
     } finally {
       setIsValidating(false)
     }
-  }
-
-  function handleAuditFilterSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (auditForm.dateDebut && auditForm.dateFin && auditForm.dateDebut > auditForm.dateFin) {
-      setAuditError('La date de début doit précéder ou égaler la date de fin.')
-      return
-    }
-    if (auditForm.acteurId.trim() && !/^\d+$/.test(auditForm.acteurId.trim())) {
-      setAuditError('L’identifiant acteur doit être un entier positif.')
-      return
-    }
-    setAuditError(null)
-    setAppliedAuditFilters(buildAuditFilters(auditForm, 1))
-    setAuditReload((prev) => prev + 1)
-  }
-
-  function handleResetAuditFilters() {
-    setAuditForm(INITIAL_AUDIT_FORM)
-    setAuditError(null)
-    setAppliedAuditFilters({ page: 1 })
-    setAuditReload((prev) => prev + 1)
   }
 
   async function handleLogout() {
@@ -439,133 +308,108 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
     )
   }
 
-  const currentAuditPage = appliedAuditFilters.page ?? 1
+  const activeSection = adminSections.find((section) => section.id === activeTab) ?? adminSections[0]
 
   return (
     <AppShell
       user={user}
-      currentPath="/administration"
-      title="Administration des stages"
-      subtitle={`Validation des entreprises, conventions, affectations, utilisateurs et audit · ${fullName}`}
+      currentPath={activeSection.path}
+      title={activeTab === 'overview' ? 'Administration des stages' : activeSection.label}
+      subtitle="Gérez les comptes entreprise, les dossiers de stage et les accès à la plateforme."
       onNavigate={onNavigate}
+      sections={adminSections}
+      activeSection={activeTab}
+      onSectionChange={(id) => {
+        const section = adminSections.find((item) => item.id === id)
+        if (section) onNavigate(section.path)
+      }}
       headerActions={
-        <button
-          type="button"
-          className="bouton-secondaire-espace"
+        <IconButton
+          icon="refresh"
+          label="Actualiser"
           onClick={() => {
-            if (activeTab === 'entreprises') {
+            if (activeTab === 'overview' || activeTab === 'entreprises') {
               setPendingReload((prev) => prev + 1)
             } else if (activeTab === 'dossiers') {
               setDossiersReload((prev) => prev + 1)
             } else if (activeTab === 'utilisateurs') {
               setUsersReload((prev) => prev + 1)
-            } else if (activeTab === 'assistant') {
-              setAssistantReload((prev) => prev + 1)
             } else {
-              setAuditReload((prev) => prev + 1)
+              setAssistantReload((prev) => prev + 1)
             }
           }}
-          disabled={isLoadingPending || isLoadingAudit || isLoggingOut}
-        >
-          Actualiser
-        </button>
+          disabled={isLoadingPending || isLoggingOut}
+        />
       }
     >
-
-        <nav className="admin-onglets" aria-label="Sections d’administration" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            id="onglet-entreprises"
-            aria-selected={activeTab === 'entreprises'}
-            aria-controls="panneau-entreprises"
-            className={`admin-onglet ${activeTab === 'entreprises' ? 'admin-onglet--actif' : ''}`}
-            onClick={() => setActiveTab('entreprises')}
-          >
-            Comptes entreprise en attente ({pendingData?.count ?? 0})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="onglet-dossiers"
-            aria-selected={activeTab === 'dossiers'}
-            aria-controls="panneau-dossiers"
-            className={`admin-onglet ${activeTab === 'dossiers' ? 'admin-onglet--actif' : ''}`}
-            onClick={() => setActiveTab('dossiers')}
-          >
-            Conventions &amp; Stages
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="onglet-utilisateurs"
-            aria-selected={activeTab === 'utilisateurs'}
-            aria-controls="panneau-utilisateurs"
-            className={`admin-onglet ${activeTab === 'utilisateurs' ? 'admin-onglet--actif' : ''}`}
-            onClick={() => setActiveTab('utilisateurs')}
-          >
-            Utilisateurs
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="onglet-assistant"
-            aria-selected={activeTab === 'assistant'}
-            aria-controls="panneau-assistant"
-            className={`admin-onglet ${activeTab === 'assistant' ? 'admin-onglet--actif' : ''}`}
-            onClick={() => setActiveTab('assistant')}
-          >
-            Base documentaire IA
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="onglet-audit"
-            aria-selected={activeTab === 'audit'}
-            aria-controls="panneau-audit"
-            className={`admin-onglet ${activeTab === 'audit' ? 'admin-onglet--actif' : ''}`}
-            onClick={() => setActiveTab('audit')}
-          >
-            Journal d’audit (lecture seule)
-          </button>
-        </nav>
-
+      <div className="role-workspace">
         {successMessage ? <AlertBanner variant="success" message={successMessage} /> : null}
         {globalError ? <AlertBanner variant="error" message={globalError} /> : null}
 
-        {activeTab === 'entreprises' ? (
+        {(activeTab === 'overview' || activeTab === 'entreprises') && pendingData ? (
+          <WorkspaceOverview
+            label="Comptes entreprise en attente"
+            metrics={[
+              { label: 'Comptes en attente', value: pendingData.count, icon: 'building' },
+              {
+                label: 'Prêts à valider',
+                value: pendingData.results.filter((account) => account.pret_pour_validation).length,
+                detail: 'Sur la page affichée',
+                icon: 'check',
+                total: pendingData.results.length,
+              },
+              {
+                label: 'E-mails à confirmer',
+                value: pendingData.results.filter((account) => !account.email_verifie).length,
+                detail: 'Sur la page affichée',
+                icon: 'mail',
+                total: pendingData.results.length,
+              },
+            ]}
+          />
+        ) : null}
+
+        {activeTab === 'overview' ? (
+          <section id="panneau-overview" className="admin-carte" aria-labelledby="titre-overview">
+            <WorkspaceHeading id="titre-overview" icon="dashboard" title="Vue d’ensemble" />
+            {pendingError ? <AlertBanner variant="error" message={pendingError} /> : null}
+            <div className="workspace-overview-links">
+              {adminSections.map((section) => section.id === 'overview' ? null : (
+                <button key={section.id} type="button" className="workspace-overview-link" onClick={() => onNavigate(section.path)}>
+                  <span className="workspace-icon"><Icon name={section.icon} size={20} /></span>
+                  <span className="workspace-overview-link-copy">
+                    <strong>{section.label}</strong>
+                    <span>{ADMIN_SECTION_DESCRIPTIONS[section.id]}</span>
+                  </span>
+                  <Icon name="arrowRight" size={17} />
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : activeTab === 'entreprises' ? (
           <section
             id="panneau-entreprises"
-            role="tabpanel"
-            aria-labelledby="onglet-entreprises"
+            aria-labelledby="titre-entreprises"
             className="admin-carte"
           >
-            <div className="admin-section-entete">
-              <div>
-                <h2 id="titre-entreprises" className="admin-section-titre">
-                  Validation des comptes entreprise
-                </h2>
-                <p className="admin-section-desc">
-                  Un compte responsable entreprise n’est activable qu’après confirmation de son
-                  adresse e-mail et vérification administrative de ses informations juridiques.
-                </p>
-              </div>
-            </div>
+            <WorkspaceHeading
+              id="titre-entreprises"
+              icon="building"
+              title="Validation des comptes entreprise"
+              description="Vérifiez les informations juridiques et la confirmation de l’adresse e-mail avant d’activer un compte."
+            />
 
             {pendingError ? <AlertBanner variant="error" message={pendingError} /> : null}
 
             {isLoadingPending && !pendingData ? (
               <AlertBanner variant="info" message="Chargement des comptes en attente…" />
             ) : pendingData && pendingData.results.length === 0 ? (
-              <AlertBanner
-                variant="info"
-                message="Aucun compte entreprise n’est actuellement en attente de validation."
-              />
+              <WorkspaceEmpty icon="check" title="Aucun compte en attente" detail="Les demandes de validation apparaîtront ici." />
             ) : pendingData ? (
               <>
+                <WorkspaceResults count={pendingData.count} label="comptes à traiter" />
                 <div
                   className="table-wrapper"
-                  tabIndex={0}
                   role="region"
                   aria-labelledby="titre-entreprises"
                 >
@@ -607,10 +451,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                         return (
                           <tr key={account.id}>
                             <th scope="row" data-label="Entreprise">
-                              <div className="admin-cell-primaire">{companyTitle}</div>
-                              {companyMeta ? (
-                                <div className="admin-cell-secondaire">{companyMeta}</div>
-                              ) : null}
+                              <WorkspaceIdentity name={companyTitle} detail={companyMeta} icon="building" />
                             </th>
                             <td data-label="Informations juridiques">
                               {hasLegalInfo ? (
@@ -660,20 +501,20 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                                 {account.email_verifie ? 'Confirmé' : 'En attente'}
                               </span>
                             </td>
-                            <td data-label="Demandé le">{formatDateTime(account.date_joined)}</td>
+                            <td data-label="Demandé le">
+                              <time dateTime={account.date_joined}>{formatDateTime(account.date_joined)}</time>
+                            </td>
                             <td data-label="Action">
-                              <button
-                                type="button"
-                                className="bouton-valider-entreprise"
+                              <IconButton
+                                icon="check"
+                                label={account.pret_pour_validation ? `Valider ${companyTitle}` : 'E-mail non confirmé'}
                                 disabled={!account.pret_pour_validation || isValidating}
                                 onClick={() => {
                                   setGlobalError(null)
                                   setSuccessMessage(null)
                                   setTargetAccount(account)
                                 }}
-                              >
-                                {account.pret_pour_validation ? 'Valider' : 'E-mail non confirmé'}
-                              </button>
+                              />
                             </td>
                           </tr>
                         )
@@ -687,22 +528,18 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                     Page {pendingPage} · {pendingData.count} compte(s) en attente
                   </span>
                   <div className="admin-pagination-boutons">
-                    <button
-                      type="button"
-                      className="bouton-secondaire-espace"
+                    <IconButton
+                      icon="chevronLeft"
+                      label="Page précédente"
                       disabled={!pendingData.previous || isLoadingPending}
                       onClick={() => setPendingPage((prev) => Math.max(1, prev - 1))}
-                    >
-                      Précédent
-                    </button>
-                    <button
-                      type="button"
-                      className="bouton-secondaire-espace"
+                    />
+                    <IconButton
+                      icon="chevronRight"
+                      label="Page suivante"
                       disabled={!pendingData.next || isLoadingPending}
                       onClick={() => setPendingPage((prev) => prev + 1)}
-                    >
-                      Suivant
-                    </button>
+                    />
                   </div>
                 </div>
               </>
@@ -763,244 +600,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
               setGlobalError(msg)
             }}
           />
-        ) : (
-          <section
-            id="panneau-audit"
-            role="tabpanel"
-            aria-labelledby="onglet-audit"
-            className="admin-carte"
-          >
-            <div className="admin-section-entete">
-              <div>
-                <h2 id="titre-audit" className="admin-section-titre">
-                  Journal d’audit immuable
-                </h2>
-                <p className="admin-section-desc">
-                  Consultation en lecture seule des actions sensibles et tentatives refusées.
-                  Aucune modification ni suppression n’est autorisée.
-                </p>
-              </div>
-            </div>
-
-            <form className="admin-filtres" onSubmit={handleAuditFilterSubmit} noValidate>
-              <div className="champ">
-                <label className="champ-label" htmlFor="filtre-action">
-                  Action
-                </label>
-                <select
-                  id="filtre-action"
-                  className="champ-input"
-                  value={auditForm.action}
-                  onChange={(event) =>
-                    setAuditForm((prev) => ({ ...prev, action: event.target.value }))
-                  }
-                >
-                  {AUDIT_ACTION_OPTIONS.map((option) => (
-                    <option key={option.value || 'all'} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="champ">
-                <label className="champ-label" htmlFor="filtre-resultat">
-                  Résultat
-                </label>
-                <select
-                  id="filtre-resultat"
-                  className="champ-input"
-                  value={auditForm.resultat}
-                  onChange={(event) =>
-                    setAuditForm((prev) => ({ ...prev, resultat: event.target.value }))
-                  }
-                >
-                  <option value="">Tous les résultats</option>
-                  <option value="succes">Succès</option>
-                  <option value="refus">Refus</option>
-                  <option value="echec">Échec</option>
-                </select>
-              </div>
-
-              <div className="champ">
-                <label className="champ-label" htmlFor="filtre-acteur">
-                  Identifiant acteur
-                </label>
-                <input
-                  id="filtre-acteur"
-                  type="text"
-                  inputMode="numeric"
-                  className="champ-input"
-                  placeholder="Ex. 12"
-                  value={auditForm.acteurId}
-                  onChange={(event) =>
-                    setAuditForm((prev) => ({ ...prev, acteurId: event.target.value }))
-                  }
-                />
-              </div>
-
-              <div className="champ">
-                <label className="champ-label" htmlFor="filtre-date-debut">
-                  Date de début
-                </label>
-                <input
-                  id="filtre-date-debut"
-                  type="date"
-                  className="champ-input"
-                  value={auditForm.dateDebut}
-                  onChange={(event) =>
-                    setAuditForm((prev) => ({ ...prev, dateDebut: event.target.value }))
-                  }
-                />
-              </div>
-
-              <div className="champ">
-                <label className="champ-label" htmlFor="filtre-date-fin">
-                  Date de fin
-                </label>
-                <input
-                  id="filtre-date-fin"
-                  type="date"
-                  className="champ-input"
-                  value={auditForm.dateFin}
-                  onChange={(event) =>
-                    setAuditForm((prev) => ({ ...prev, dateFin: event.target.value }))
-                  }
-                />
-              </div>
-
-              <div className="admin-filtres-actions">
-                <button
-                  type="submit"
-                  className="bouton-valider-entreprise"
-                  disabled={isLoadingAudit}
-                >
-                  Filtrer
-                </button>
-                <button
-                  type="button"
-                  className="bouton-secondaire-espace"
-                  onClick={handleResetAuditFilters}
-                  disabled={isLoadingAudit}
-                >
-                  Réinitialiser
-                </button>
-              </div>
-            </form>
-
-            {auditError ? <AlertBanner variant="error" message={auditError} /> : null}
-
-            {isLoadingAudit && !auditData ? (
-              <AlertBanner variant="info" message="Chargement du journal d’audit…" />
-            ) : auditData && auditData.results.length === 0 ? (
-              <AlertBanner
-                variant="info"
-                message="Aucun événement d’audit ne correspond aux critères sélectionnés."
-              />
-            ) : auditData ? (
-              <>
-                <div
-                  className="table-wrapper"
-                  tabIndex={0}
-                  role="region"
-                  aria-labelledby="titre-audit"
-                >
-                  <table className="admin-table">
-                    <caption className="sr-only">
-                      Journal d’audit en lecture seule des actions sensibles
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">ID</th>
-                        <th scope="col">Horodate</th>
-                        <th scope="col">Acteur</th>
-                        <th scope="col">Action</th>
-                        <th scope="col">Résultat</th>
-                        <th scope="col">Cible</th>
-                        <th scope="col">Détails</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {auditData.results.map((event) => {
-                        const actorDisplay =
-                          event.acteur_id !== null
-                            ? `#${event.acteur_id} (${event.acteur_role || 'rôle inconnu'})`
-                            : 'Anonyme'
-                        const targetDisplay = event.cible_id
-                          ? `${event.cible_type} #${event.cible_id}`
-                          : event.cible_type || '—'
-                        return (
-                          <tr key={event.id}>
-                            <th scope="row" data-label="ID">
-                              #{event.id}
-                            </th>
-                            <td data-label="Horodate">{formatDateTime(event.horodate)}</td>
-                            <td data-label="Acteur">{actorDisplay}</td>
-                            <td data-label="Action">
-                              <div className="admin-cell-primaire">
-                                {formatActionLabel(event.action)}
-                              </div>
-                              <div className="admin-cell-secondaire">{event.action}</div>
-                            </td>
-                            <td data-label="Résultat">
-                              <span
-                                className={`admin-statut ${
-                                  event.resultat === 'succes'
-                                    ? 'admin-statut--succes'
-                                    : 'admin-statut--refus'
-                                }`}
-                              >
-                                {AUDIT_RESULT_LABELS[event.resultat]}
-                              </span>
-                            </td>
-                            <td data-label="Cible">{targetDisplay}</td>
-                            <td data-label="Détails" className="admin-cell-details">
-                              {formatAuditDetails(event.details)}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="admin-pagination">
-                  <span className="admin-pagination-info">
-                    Page {currentAuditPage} · {auditData.count} événement(s)
-                  </span>
-                  <div className="admin-pagination-boutons">
-                    <button
-                      type="button"
-                      className="bouton-secondaire-espace"
-                      disabled={!auditData.previous || isLoadingAudit}
-                      onClick={() =>
-                        setAppliedAuditFilters((prev) => ({
-                          ...prev,
-                          page: Math.max(1, (prev.page ?? 1) - 1),
-                        }))
-                      }
-                    >
-                      Précédent
-                    </button>
-                    <button
-                      type="button"
-                      className="bouton-secondaire-espace"
-                      disabled={!auditData.next || isLoadingAudit}
-                      onClick={() =>
-                        setAppliedAuditFilters((prev) => ({
-                          ...prev,
-                          page: (prev.page ?? 1) + 1,
-                        }))
-                      }
-                    >
-                      Suivant
-                    </button>
-                  </div>
-                </div>
-              </>
-            ) : null}
-          </section>
-        )}
+        ) : null}
 
         <dialog
           ref={confirmDialogRef}
@@ -1008,9 +608,9 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
           aria-labelledby="dialog-validation-titre"
           onClose={handleDialogClose}
         >
-          <h2 id="dialog-validation-titre" className="admin-dialog-titre">
-            Confirmer la validation du compte entreprise
-          </h2>
+          <WorkspaceDialogHeading id="dialog-validation-titre" icon="building">
+            Valider le compte entreprise
+          </WorkspaceDialogHeading>
           {targetAccount ? (
             <div className="admin-dialog-corps">
               <p>
@@ -1055,25 +655,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                           </span>
                         ) : null}
                       </>
-                    ) : activeTab === 'assistant' ? (
-          <AdminAssistantPanel
-            reloadTick={assistantReload}
-            onSessionExpired={() => {
-              markSessionExpired()
-              onNavigate('/connexion', { replace: true })
-            }}
-            onForbidden={() => setAccessState('forbidden')}
-            onMfaRequired={() => onNavigate('/mfa', { replace: true })}
-            onSuccess={(msg) => {
-              setGlobalError(null)
-              setSuccessMessage(msg)
-            }}
-            onError={(msg) => {
-              setSuccessMessage(null)
-              setGlobalError(msg)
-            }}
-          />
-        ) : (
+                    ) : (
                       '—'
                     )}
                   </dd>
@@ -1148,6 +730,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             </button>
           </div>
         </dialog>
+      </div>
     </AppShell>
   )
 }

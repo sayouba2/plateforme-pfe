@@ -38,6 +38,7 @@ export function useAppRouter() {
       window.history.pushState(null, '', target)
     }
     setPathname(target)
+    window.scrollTo(0, 0)
   }, [])
 
   return { pathname, navigate }

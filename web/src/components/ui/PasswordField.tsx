@@ -1,4 +1,5 @@
 import { useState, type HTMLInputAutoCompleteAttribute } from 'react'
+import { Icon } from './Icon.tsx'
 
 interface PasswordFieldProps {
   readonly id: string
@@ -64,9 +65,11 @@ export function PasswordField({
           onClick={() => setVisible((prev) => !prev)}
           aria-pressed={visible}
           aria-controls={id}
+          aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+          title={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
           disabled={disabled}
         >
-          {visible ? 'Masquer' : 'Afficher'}
+          <Icon name={visible ? 'eyeOff' : 'eye'} />
         </button>
       </div>
       {hint ? (

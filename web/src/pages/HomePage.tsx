@@ -1,25 +1,23 @@
 import { homePathFor } from '../auth/routeGuard.ts'
+import { ThemeControl } from '../components/ui/ThemeControl.tsx'
 import { useAuth } from '../context/useAuth.ts'
 import { ROLE_LABELS } from '../types/auth.ts'
 
 const etapes = [
   {
-    numero: '01',
-    titre: 'Offres & Recrutement',
+    titre: 'Offres et candidatures',
     description:
-      'Les entreprises validées publient leurs offres, analysent les candidatures avec assistance IA et pilotent chaque étape jusqu’à l’acceptation.',
+      'Explorez les offres de stage, déposez votre CV et suivez vos candidatures.',
   },
   {
-    numero: '02',
-    titre: 'Conventions & Affectation',
+    titre: 'Conventions et affectations',
     description:
-      'Chaque candidature acceptée génère une convention approuvée par l’entreprise, validée par la faculté et associée à un encadrant et un tuteur.',
+      'L’entreprise approuve la convention, puis la faculté la valide et affecte un encadrant.',
   },
   {
-    numero: '03',
-    titre: 'Suivi & Évaluation',
+    titre: 'Suivi et évaluation',
     description:
-      'Dépôt sécurisé des rapports d’avancement et final, commentaires des encadrants, évaluation croisée et assistant réglementaire.',
+      'Déposez vos rapports, retrouvez les retours de vos encadrants et consultez votre évaluation.',
   },
 ]
 
@@ -31,6 +29,8 @@ export function HomePage({ onNavigate }: HomePageProps) {
   const { status, user } = useAuth()
   const spacePath = user ? homePathFor(user.role) : '/espace-etudiant'
   const isAuthenticated = status === 'authenticated' && user !== null
+  const isCompany = user?.role === 'responsable_entreprise'
+  const offersPath = isCompany ? '/espace-entreprise/offres' : '/offres'
 
   return (
     <div className="page">
@@ -48,79 +48,77 @@ export function HomePage({ onNavigate }: HomePageProps) {
             P
           </span>
           <span className="app-brand-texte">
-            <strong>Plateforme Stages PFE</strong>
+            <strong>Stages PFE</strong>
             <small>FST Marrakech</small>
           </span>
         </a>
-        <nav className="liens-entete" aria-label="Navigation d’accueil">
-          {isAuthenticated ? (
-            <>
-              <a
-                href="/offres"
-                onClick={(event) => {
-                  event.preventDefault()
-                  onNavigate('/offres')
-                }}
-              >
-                Catalogue des offres
-              </a>
-              <a
-                className="bouton"
-                href={spacePath}
-                onClick={(event) => {
-                  event.preventDefault()
-                  onNavigate(spacePath)
-                }}
-              >
-                Accéder à mon espace ({ROLE_LABELS[user.role]})
-              </a>
-            </>
-          ) : (
-            <>
-              <a
-                href="/connexion"
-                onClick={(event) => {
-                  event.preventDefault()
-                  onNavigate('/connexion')
-                }}
-              >
-                Se connecter
-              </a>
-              <a
-                href="/inscription-entreprise"
-                onClick={(event) => {
-                  event.preventDefault()
-                  onNavigate('/inscription-entreprise')
-                }}
-              >
-                Espace entreprise
-              </a>
-              <a
-                className="bouton"
-                href="/inscription"
-                onClick={(event) => {
-                  event.preventDefault()
-                  onNavigate('/inscription')
-                }}
-              >
-                Inscription étudiant
-              </a>
-            </>
-          )}
-        </nav>
+        <div className="accueil-entete-actions">
+          <nav className="liens-entete" aria-label="Navigation d’accueil">
+            {isAuthenticated ? (
+              <>
+                <a
+                  href={offersPath}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    onNavigate(offersPath)
+                  }}
+                >
+                  {isCompany ? 'Mes offres' : 'Catalogue des offres'}
+                </a>
+                <a
+                  className="bouton"
+                  href={spacePath}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    onNavigate(spacePath)
+                  }}
+                >
+                  Accéder à mon espace ({ROLE_LABELS[user.role]})
+                </a>
+              </>
+            ) : (
+              <>
+                <a
+                  href="/connexion"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    onNavigate('/connexion')
+                  }}
+                >
+                  Se connecter
+                </a>
+                <a
+                  href="/inscription-entreprise"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    onNavigate('/inscription-entreprise')
+                  }}
+                >
+                  Espace entreprise
+                </a>
+                <a
+                  className="bouton"
+                  href="/inscription"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    onNavigate('/inscription')
+                  }}
+                >
+                  Inscription étudiant
+                </a>
+              </>
+            )}
+          </nav>
+          <ThemeControl />
+        </div>
       </header>
 
-      <main id="accueil">
+      <main id="accueil" className="accueil-contenu">
         <section className="introduction" aria-labelledby="titre">
-          <p className="surtitre">Faculté des Sciences et Techniques · Marrakech</p>
-          <h1 id="titre">
-            Pilotez vos stages PFE,
-            <br />
-            <span>de la candidature à la soutenance.</span>
-          </h1>
+          <h1 id="titre">Votre stage PFE, de la candidature à l’évaluation</h1>
           <p className="description">
-            La plateforme officielle qui relie étudiants, entreprises partenaires, tuteurs,
-            encadrants académiques et administration dans un parcours unifié, tracé et sécurisé.
+            Trouvez une offre, suivez votre convention et consultez les retours sur vos rapports.
+            La plateforme réunit les étudiants, les entreprises partenaires et la faculté.
           </p>
           <div className="hero-actions">
             {isAuthenticated ? (
@@ -161,16 +159,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </div>
         </section>
 
-        <section aria-labelledby="parcours">
-          <h2 id="parcours" className="titre-parcours">
-            Un cycle complet, transparent pour chaque acteur.
-          </h2>
+        <section className="parcours-carte" aria-labelledby="parcours">
+          <h2 id="parcours" className="titre-parcours">Parcours du stage</h2>
           <ol className="etapes">
             {etapes.map((etape) => (
-              <li key={etape.numero}>
-                <span className="numero" aria-hidden="true">
-                  {etape.numero}
-                </span>
+              <li key={etape.titre}>
                 <h3>{etape.titre}</h3>
                 <p>{etape.description}</p>
               </li>
@@ -178,7 +171,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </ol>
         </section>
       </main>
-      <footer>FST Marrakech · Plateforme officielle de gestion des stages et PFE</footer>
+      <footer className="accueil-pied">Faculté des Sciences et Techniques de Marrakech</footer>
     </div>
   )
 }

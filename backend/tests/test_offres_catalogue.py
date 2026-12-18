@@ -142,41 +142,65 @@ def _client_connecte(email: str, mot_de_passe: str, *, enforce_csrf: bool = Fals
     "role",
     [
         Role.ETUDIANT,
-        Role.RESPONSABLE_ENTREPRISE,
         Role.TUTEUR_ENTREPRISE,
         Role.ENCADRANT_ACADEMIQUE,
         Role.ADMINISTRATEUR,
     ],
 )
-def test_catalogue_accessible_a_tous_les_roles_actifs(role):
+def test_catalogue_publie_interentreprises_accessible_aux_roles_autorises(role):
     _, entreprise, _ = _creer_entreprise(email=f"ent.matrice.{role}@fictif.ma")
     offre = _creer_offre(entreprise, title="Stage cybersécurité applicative")
+    _, autre_entreprise, _ = _creer_entreprise(email=f"autre.matrice.{role}@fictif.ma")
+    autre_offre = _creer_offre(autre_entreprise)
+    _creer_offre(autre_entreprise, status=StatutOffre.BROUILLON)
 
-    if role == Role.RESPONSABLE_ENTREPRISE:
-        acteur, _, mot_de_passe = _creer_entreprise(
-            email="lecteur.responsable@fictif.ma",
-            nom="Autre Entreprise (fictif)",
-            validee=True,
-        )
-    else:
-        acteur, mot_de_passe = _creer_utilisateur(
-            email=f"lecteur.{role}@uca.ac.ma",
-            role=role,
-        )
-
+    acteur, mot_de_passe = _creer_utilisateur(email=f"lecteur.{role}@uca.ac.ma", role=role)
     client = _client_connecte(acteur.email, mot_de_passe)
 
     rep_liste = client.get(URL_CATALOGUE)
     assert rep_liste.status_code == 200
     assert rep_liste["Cache-Control"] == "no-store"
     corps = rep_liste.json()
-    assert corps["count"] == 1
-    assert corps["results"][0]["id"] == offre.id
+    assert corps["count"] == 2
+    assert {item["id"] for item in corps["results"]} == {offre.id, autre_offre.id}
 
     rep_detail = client.get(_url_detail(offre.id))
     assert rep_detail.status_code == 200
     assert rep_detail["Cache-Control"] == "no-store"
     assert rep_detail.json()["title"] == "Stage cybersécurité applicative"
+
+
+@pytest.mark.django_db
+def test_catalogue_responsable_limite_a_entreprise_connectee():
+    responsable, entreprise, mot_de_passe = _creer_entreprise(email="rh.catalogue@fictif.ma")
+    _, autre_entreprise, _ = _creer_entreprise(email="rh.autre.catalogue@fictif.ma")
+    offre = _creer_offre(entreprise)
+    brouillon = _creer_offre(entreprise, status=StatutOffre.BROUILLON)
+    offre_externe = _creer_offre(autre_entreprise, title="Stage Robotique", location="Agadir")
+    client = _client_connecte(responsable.email, mot_de_passe)
+
+    reponse = client.get(URL_CATALOGUE)
+    assert reponse.status_code == 200
+    assert reponse.json()["count"] == 1
+    assert [item["id"] for item in reponse.json()["results"]] == [offre.id]
+
+    recherche = client.get(URL_CATALOGUE, {"q": "Robotique", "location": "Agadir"})
+    assert recherche.status_code == 200
+    assert recherche.json()["count"] == 0
+    assert recherche.json()["results"] == []
+
+    assert client.get(_url_detail(offre.id)).status_code == 200
+    inexistante = client.get(_url_detail(offre_externe.id + 1))
+    assert inexistante.status_code == 404
+    for inaccessible in [offre_externe, brouillon]:
+        detail = client.get(_url_detail(inaccessible.id))
+        assert detail.status_code == 404
+        assert detail.json() == inexistante.json()
+        assert detail["Cache-Control"] == "no-store"
+
+    gestion = client.get(f"{API}/company/offers")
+    assert gestion.status_code == 200
+    assert {item["id"] for item in gestion.json()["results"]} == {offre.id, brouillon.id}
 
 
 @pytest.mark.django_db

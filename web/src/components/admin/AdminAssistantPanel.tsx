@@ -6,8 +6,10 @@ import {
 import type { PaginatedResponse } from '../../types/admin.ts'
 import type { RagDocument } from '../../types/assistant.ts'
 import { ApiClientError } from '../../types/auth.ts'
-import { RegulatoryAssistantBox } from '../assistant/RegulatoryAssistantBox.tsx'
 import { AlertBanner } from '../ui/AlertBanner.tsx'
+import { Icon } from '../ui/Icon.tsx'
+import { IconButton } from '../ui/IconButton.tsx'
+import { WorkspaceDialogHeading, WorkspaceEmpty, WorkspaceHeading, WorkspaceIdentity, WorkspaceResults } from './WorkspaceBlocks.tsx'
 
 interface AdminAssistantPanelProps {
   readonly reloadTick: number
@@ -48,6 +50,7 @@ export function AdminAssistantPanel({
   const [docs, setDocs] = useState<PaginatedResponse<RagDocument> | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [panelError, setPanelError] = useState<string | null>(null)
+  const [isEditorOpen, setEditorOpen] = useState(false)
 
   const [titre, setTitre] = useState('')
   const [contenu, setContenu] = useState('')
@@ -178,99 +181,115 @@ export function AdminAssistantPanel({
   }
 
   return (
-    <div id="panneau-assistant" role="tabpanel" aria-labelledby="onglet-assistant">
+    <div id="panneau-assistant" className="workspace-assistant-panel">
       <section className="admin-carte" aria-labelledby="titre-base-rag">
-        <div>
-          <h2 id="titre-base-rag" className="admin-section-titre">
-            Base documentaire réglementaire
-          </h2>
-          <p className="admin-section-desc">
-            Formats texte/Markdown (512 Ko max). Aucune donnée personnelle, CV ou rapport étudiant
-            ne doit être indexé. Les rôles autorisés filtrent les recherches avant génération.
-          </p>
-        </div>
+        <WorkspaceHeading
+          id="titre-base-rag"
+          icon="file"
+          title="Base documentaire réglementaire"
+          description="Les rôles autorisés déterminent quels documents l’assistant peut consulter."
+          actions={(
+            <IconButton
+              icon={isEditorOpen ? 'close' : 'plus'}
+              label={isEditorOpen ? 'Fermer le formulaire' : 'Ajouter un document'}
+              aria-expanded={isEditorOpen}
+              aria-controls="editeur-document-reglementaire"
+              onClick={() => setEditorOpen((open) => !open)}
+            />
+          )}
+        />
 
-        <form className="admin-filtres" onSubmit={(e) => void handleAddDocument(e)} noValidate>
-          <div className="champ">
-            <label className="champ-label" htmlFor="rag-doc-titre">
-              Titre du document
-            </label>
-            <input
-              id="rag-doc-titre"
-              type="text"
-              maxLength={200}
-              className="champ-input"
-              value={titre}
-              disabled={isSubmitting}
-              onChange={(e) => setTitre(e.target.value)}
-            />
+        <div id="editeur-document-reglementaire" className="workspace-document-editor" hidden={!isEditorOpen}>
+          <div className="workspace-document-heading">
+            <span className="workspace-icon"><Icon name="plus" size={18} /></span>
+            <span><strong>Ajouter un document</strong><small>Texte ou Markdown · 512 Ko maximum</small></span>
           </div>
-          <div className="champ">
-            <label className="champ-label" htmlFor="rag-doc-format">
-              Format
-            </label>
-            <select
-              id="rag-doc-format"
-              className="champ-input"
-              value={format}
-              disabled={isSubmitting}
-              onChange={(e) => setFormat(e.target.value === 'markdown' ? 'markdown' : 'text')}
-            >
-              <option value="text">Texte brut (.txt)</option>
-              <option value="markdown">Markdown (.md)</option>
-            </select>
-          </div>
-          <div className="champ">
-            <label className="champ-label" htmlFor="rag-doc-contenu">
-              Contenu réglementaire
-            </label>
-            <textarea
-              id="rag-doc-contenu"
-              rows={4}
-              className="champ-input"
-              value={contenu}
-              disabled={isSubmitting}
-              onChange={(e) => setContenu(e.target.value)}
-            />
-          </div>
-          <fieldset className="champ">
-            <legend className="champ-label">Rôles autorisés à interroger ce document</legend>
-            {ALL_ROLES.map((role) => (
-              <label key={role.value} className="admin-cell-secondaire">
-                <input
-                  type="checkbox"
-                  checked={selectedRoles.includes(role.value)}
-                  onChange={() => toggleRole(role.value)}
-                />{' '}
-                {role.label}
+          <form className="workspace-document-form" onSubmit={(e) => void handleAddDocument(e)} noValidate>
+            <div className="champ">
+              <label className="champ-label" htmlFor="rag-doc-titre">
+                Titre du document
               </label>
-            ))}
-          </fieldset>
-          <label className="admin-cell-secondaire">
-            <input
-              type="checkbox"
-              checked={attestation}
-              onChange={(e) => setAttestation(e.target.checked)}
-            />{' '}
-            J’atteste que ce document est officiel et ne contient aucune donnée personnelle (loi
-            09-08).
-          </label>
-          <button type="submit" className="bouton-valider-entreprise" disabled={isSubmitting}>
-            {isSubmitting ? 'Indexation…' : 'Ajouter et indexer'}
-          </button>
-        </form>
+              <input
+                id="rag-doc-titre"
+                type="text"
+                maxLength={200}
+                className="champ-input"
+                value={titre}
+                disabled={isSubmitting}
+                onChange={(e) => setTitre(e.target.value)}
+              />
+            </div>
+            <div className="champ">
+              <label className="champ-label" htmlFor="rag-doc-format">
+                Format
+              </label>
+              <select
+                id="rag-doc-format"
+                className="champ-input"
+                value={format}
+                disabled={isSubmitting}
+                onChange={(e) => setFormat(e.target.value === 'markdown' ? 'markdown' : 'text')}
+              >
+                <option value="text">Texte brut (.txt)</option>
+                <option value="markdown">Markdown (.md)</option>
+              </select>
+            </div>
+            <div className="champ workspace-document-content">
+              <label className="champ-label" htmlFor="rag-doc-contenu">
+                Contenu réglementaire
+              </label>
+              <textarea
+                id="rag-doc-contenu"
+                rows={4}
+                className="champ-input"
+                value={contenu}
+                disabled={isSubmitting}
+                onChange={(e) => setContenu(e.target.value)}
+              />
+            </div>
+            <fieldset className="workspace-document-roles">
+              <legend className="champ-label">Rôles autorisés à interroger ce document</legend>
+              {ALL_ROLES.map((role) => (
+                <label key={role.value} className="workspace-role-option">
+                  <input
+                    type="checkbox"
+                    checked={selectedRoles.includes(role.value)}
+                    onChange={() => toggleRole(role.value)}
+                  />{' '}
+                  {role.label}
+                </label>
+              ))}
+            </fieldset>
+            <label className="workspace-document-attestation">
+              <input
+                type="checkbox"
+                checked={attestation}
+                onChange={(e) => setAttestation(e.target.checked)}
+              />{' '}
+              <span>J’atteste que ce document est officiel et ne contient aucune donnée personnelle, aucun CV ni rapport étudiant (loi 09-08).</span>
+            </label>
+            <div className="workspace-form-actions">
+              <button type="submit" className="bouton-valider-entreprise workspace-action" disabled={isSubmitting}>
+                <Icon name="upload" size={16} />
+                {isSubmitting ? 'Indexation…' : 'Ajouter et indexer'}
+              </button>
+            </div>
+          </form>
+        </div>
 
         {panelError ? <AlertBanner variant="error" message={panelError} /> : null}
 
         {isLoading && !docs ? (
           <AlertBanner variant="info" message="Chargement de la base documentaire…" />
         ) : docs && docs.results.length === 0 ? (
-          <AlertBanner variant="info" message="Aucun document réglementaire indexé." />
+          <WorkspaceEmpty icon="file" title="Aucun document réglementaire" detail="Utilisez Ajouter un document pour indexer une ressource officielle." />
         ) : docs ? (
           <>
+            <WorkspaceResults count={docs.count} label="documents réglementaires">
+              <span>{docs.results.filter((document) => document.statut === 'indexe').length} indexés sur cette page</span>
+            </WorkspaceResults>
             <div
               className="table-wrapper"
-              tabIndex={0}
               role="region"
               aria-labelledby="titre-base-rag"
             >
@@ -288,30 +307,35 @@ export function AdminAssistantPanel({
                 <tbody>
                   {docs.results.map((doc) => (
                     <tr key={doc.id}>
-                      <th scope="row">
-                        #{doc.id} · {doc.titre}
+                      <th scope="row" data-label="Document">
+                        <WorkspaceIdentity icon="file" name={doc.titre} detail={`#${doc.id} · ${doc.source_format === 'markdown' ? 'Markdown' : 'Texte brut'}`} />
                       </th>
                       <td data-label="Statut">
-                        <span className="admin-statut">
+                        <span className="admin-statut" data-status={doc.statut}>
                           {STATUS_LABELS[doc.statut] ?? doc.statut}
                         </span>
                       </td>
                       <td data-label="Fragments">{doc.nombre_fragments}</td>
                       <td data-label="Rôles autorisés">
-                        {doc.roles_autorises.length > 0
-                          ? doc.roles_autorises.join(', ')
-                          : 'Aucun (refus par défaut)'}
+                        {doc.roles_autorises.length > 0 ? (
+                          <div className="workspace-chip-list">
+                            {doc.roles_autorises.map((role) => (
+                              <span key={role} className="workspace-chip">
+                                {ALL_ROLES.find((option) => option.value === role)?.label ?? role}
+                              </span>
+                            ))}
+                          </div>
+                        ) : <span className="admin-cell-secondaire">Aucun (refus par défaut)</span>}
                       </td>
                       <td data-label="Action">
                         {doc.statut !== 'retire' ? (
-                          <button
-                            type="button"
-                            className="bouton-secondaire-espace"
+                          <IconButton
+                            icon="archive"
+                            label={`Retirer ${doc.titre}`}
+                            variant="danger"
                             disabled={isWithdrawing}
                             onClick={() => setWithdrawTarget(doc)}
-                          >
-                            Retirer
-                          </button>
+                          />
                         ) : (
                           <span className="admin-cell-secondaire">Retiré</span>
                         )}
@@ -327,34 +351,23 @@ export function AdminAssistantPanel({
                 Page {page} · {docs.count} document(s)
               </span>
               <div className="admin-pagination-boutons">
-                <button
-                  type="button"
-                  className="bouton-secondaire-espace"
+                <IconButton
+                  icon="chevronLeft"
+                  label="Page précédente"
                   disabled={!docs.previous || isLoading}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  Précédent
-                </button>
-                <button
-                  type="button"
-                  className="bouton-secondaire-espace"
+                />
+                <IconButton
+                  icon="chevronRight"
+                  label="Page suivante"
                   disabled={!docs.next || isLoading}
                   onClick={() => setPage((p) => p + 1)}
-                >
-                  Suivant
-                </button>
+                />
               </div>
             </div>
           </>
         ) : null}
       </section>
-
-      <RegulatoryAssistantBox
-        heading="Interroger l’assistant réglementaire"
-        onSessionExpired={onSessionExpired}
-        onMfaRequired={onMfaRequired}
-        service={service}
-      />
 
       <dialog
         ref={dialogRef}
@@ -368,9 +381,9 @@ export function AdminAssistantPanel({
       >
         {withdrawTarget ? (
           <div className="admin-dialog-corps">
-            <h1 id="titre-retrait-rag" className="admin-dialog-titre">
+            <WorkspaceDialogHeading id="titre-retrait-rag" icon="alert" danger>
               Retirer « {withdrawTarget.titre} » ?
-            </h1>
+            </WorkspaceDialogHeading>
             <p className="admin-section-desc">
               Tous les fragments associés seront désactivés et les caches RAG immédiatement purgés.
             </p>
@@ -386,7 +399,7 @@ export function AdminAssistantPanel({
               </button>
               <button
                 type="button"
-                className="bouton-valider-entreprise"
+                className="bouton-fermer-offre"
                 disabled={isWithdrawing}
                 onClick={() => void confirmWithdraw()}
               >

@@ -1,0 +1,953 @@
+.role-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-inline-size: 0;
+}
+
+.role-workspace .admin-carte {
+  min-inline-size: 0;
+  padding: clamp(16px, 2.3vw, 24px);
+  border-radius: 14px;
+}
+
+.role-workspace .admin-section-entete {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-block-end: 18px;
+}
+
+.role-workspace .admin-section-titre {
+  font-size: 1.075rem;
+  font-weight: 650;
+  text-wrap: balance;
+}
+
+.role-workspace .admin-section-entete > .admin-section-titre {
+  margin: 0;
+}
+
+.role-workspace .admin-section-desc {
+  max-inline-size: 75ch;
+}
+
+.role-workspace h3.admin-section-titre {
+  margin: 0;
+  font-size: .95rem;
+}
+
+.role-workspace-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.role-workspace-metric {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 14px clamp(12px, 2vw, 20px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
+}
+
+.role-workspace-metric:first-child {
+  background: var(--surface-subtle);
+}
+
+.role-workspace-metric dt,
+.role-workspace-metric .role-workspace-metric-detail {
+  color: var(--text-muted);
+  font-size: .8rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.role-workspace-metric dd {
+  margin: 0;
+  color: var(--text-main);
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.role-workspace .admin-onglets {
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin: 0 0 16px;
+  padding: 5px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.role-workspace .admin-onglet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.role-workspace .admin-onglet:hover {
+  background: var(--card-bg);
+  color: var(--text-main);
+}
+
+.role-workspace .admin-onglet[aria-selected='true'] {
+  border-color: var(--border);
+  background: var(--card-bg);
+  color: var(--text-main);
+  box-shadow: var(--shadow-sm);
+  font-weight: 650;
+}
+
+.role-workspace-tab-count {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 7px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.role-workspace .admin-filtres,
+.role-workspace .profil-grille,
+.role-workspace .card-subpanel {
+  border-color: var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.role-workspace .admin-filtres-actions,
+.role-workspace .admin-pagination-boutons {
+  flex-wrap: wrap;
+}
+
+.role-workspace .champ,
+.role-workspace .champ-input {
+  min-inline-size: 0;
+}
+
+.role-workspace .table-wrapper {
+  border-radius: 10px;
+}
+
+.role-workspace .admin-table {
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.role-workspace .admin-table thead th {
+  color: var(--text-muted);
+}
+
+.role-workspace .admin-table tbody tr {
+  --workspace-row-bg: var(--card-bg);
+  background: var(--workspace-row-bg);
+}
+
+.role-workspace .admin-table tbody tr:hover,
+.role-workspace .admin-table tbody tr[data-selected='true'] {
+  --workspace-row-bg: var(--surface-subtle);
+}
+
+.role-workspace .profil-grille dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.role-workspace .profil-grille dt {
+  color: var(--text-muted);
+  font-size: .8rem;
+}
+
+.role-workspace .admin-table tbody th,
+.role-workspace .admin-table tbody td {
+  overflow-wrap: anywhere;
+}
+
+.role-workspace .admin-table tbody th {
+  background: var(--workspace-row-bg);
+}
+
+.role-workspace .admin-statut {
+  max-inline-size: 100%;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-main);
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.role-workspace .admin-statut--succes,
+.role-workspace .admin-statut[data-status='evalue'] {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.role-workspace .admin-statut--attente {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.role-workspace .admin-statut--refus {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.role-workspace .admin-table .bouton-secondaire-espace,
+.role-workspace .admin-table .bouton-valider-entreprise {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: .8125rem;
+  white-space: normal;
+}
+
+.role-workspace-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 20px;
+  min-inline-size: 0;
+}
+
+.role-workspace-roster {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.role-workspace-roster-button {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  inline-size: 100%;
+  padding: 11px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.role-workspace-roster-button[aria-pressed='true'],
+.role-workspace-roster-button:hover {
+  border-color: var(--border);
+  background: var(--surface-subtle);
+}
+
+.role-workspace-roster-button[aria-pressed='true'] {
+  border-inline-start-color: var(--text-main);
+}
+
+.role-workspace .admin-sous-bloc,
+.role-workspace-report-list {
+  display: grid;
+  gap: 12px;
+  margin-block-start: 20px;
+  overflow-wrap: anywhere;
+}
+
+.role-workspace .candidate-list {
+  gap: 10px;
+}
+
+.role-workspace-report {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.role-workspace-report h4 {
+  margin: 0;
+  font-size: .9rem;
+}
+
+.role-workspace-report .admin-section-entete,
+.role-workspace-report .admin-filtres {
+  margin: 0;
+}
+
+.role-workspace .card-subpanel {
+  display: grid;
+  gap: 12px;
+  margin-block-start: 20px;
+}
+
+.role-workspace .alerte:last-child,
+.role-workspace > .alerte {
+  margin-block-end: 0;
+}
+
+@media (max-width: 780px) {
+  .role-workspace-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .role-workspace-roster {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(11rem, 45%);
+    overflow-x: auto;
+    padding: 4px;
+  }
+
+  .role-workspace-roster-button {
+    block-size: 100%;
+    align-content: start;
+    border-color: var(--border);
+  }
+}
+
+@media (max-width: 540px) {
+  .role-workspace-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .role-workspace-metric:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.workspace-heading,
+.workspace-report-header,
+.workspace-results,
+.workspace-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+
+.workspace-heading {
+  align-items: flex-start;
+  margin-block-end: 20px;
+}
+
+.workspace-heading .admin-section-titre {
+  margin: 0;
+}
+
+.workspace-heading .admin-section-desc {
+  margin-block-start: 3px;
+}
+
+.workspace-heading-actions,
+.workspace-subheading,
+.workspace-table-label,
+.workspace-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-heading-actions {
+  flex-wrap: wrap;
+}
+
+.workspace-identity {
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.workspace-heading .workspace-identity {
+  align-items: flex-start;
+}
+
+.workspace-identity-text {
+  display: grid;
+  gap: 1px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.workspace-icon,
+.workspace-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 38px;
+  block-size: 38px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  color: var(--text-main);
+}
+
+.workspace-avatar {
+  inline-size: 32px;
+  block-size: 32px;
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.workspace-action {
+  justify-content: center;
+  text-decoration: none;
+}
+
+.workspace-action svg,
+.workspace-subheading svg,
+.workspace-table-label svg {
+  flex: none;
+}
+
+.workspace-subheading h3 {
+  margin: 0;
+  font-size: .95rem;
+  font-weight: 650;
+}
+
+.role-workspace-metric dt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-block-end: 6px;
+  font-weight: 600;
+}
+
+.role-workspace-metric dt .workspace-icon {
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 8px;
+}
+
+.role-workspace-metric:first-child dt .workspace-icon {
+  background: var(--card-bg);
+}
+
+.role-workspace-metric .role-workspace-metric-progress {
+  margin-block-start: 7px;
+  font-size: initial;
+  line-height: 1;
+}
+
+.role-workspace-metric-progress progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 5px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  color: var(--control);
+  accent-color: var(--control);
+}
+
+.role-workspace-metric-progress progress::-webkit-progress-bar {
+  border-radius: 4px;
+  background: var(--surface-subtle);
+}
+
+.role-workspace-metric-progress progress::-webkit-progress-value {
+  border-radius: 4px;
+  background: var(--control);
+}
+
+.role-workspace-metric-progress progress::-moz-progress-bar {
+  border-radius: 4px;
+  background: var(--control);
+}
+
+.workspace-overview-links,
+.workspace-dossier-meta,
+.workspace-grade-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 12px;
+}
+
+.workspace-overview-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: var(--text-main);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.workspace-overview-link:hover {
+  border-color: var(--field-border);
+  background: var(--surface-subtle);
+}
+
+.workspace-overview-link-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.workspace-overview-link-copy > span,
+.workspace-results-details,
+.workspace-empty p {
+  color: var(--text-muted);
+  font-size: .83rem;
+  line-height: 1.45;
+}
+
+.workspace-empty {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 26px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--page-bg);
+  text-align: center;
+}
+
+.workspace-empty .workspace-icon {
+  margin-block-end: 4px;
+}
+
+.workspace-empty button {
+  margin-block-start: 6px;
+}
+
+.workspace-results {
+  padding: 10px 12px;
+  margin-block: 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--page-bg);
+  color: var(--text-muted);
+  font-size: .82rem;
+}
+
+.workspace-results strong {
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-results-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-list-toolbar {
+  align-items: center;
+  padding-block: 4px 10px;
+}
+
+.workspace-list-toolbar .filter-disclosure[data-open] {
+  flex: 1 0 100%;
+}
+
+.workspace-user-filters {
+  grid-template-columns: minmax(220px, 2fr) minmax(160px, 1fr) minmax(150px, 1fr) auto;
+  margin-block: 4px 12px;
+}
+
+@media (max-width: 900px) {
+  .workspace-user-filters {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  }
+}
+
+.workspace-search-input {
+  position: relative;
+}
+
+.workspace-search-input > svg {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 12px;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.workspace-search-input .champ-input {
+  padding-inline-start: 38px;
+}
+
+.workspace-assistant-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.workspace-table-label {
+  white-space: nowrap;
+}
+
+.workspace-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.workspace-chip {
+  display: inline-block;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: .72rem;
+  line-height: 1.35;
+  overflow-wrap: normal;
+}
+
+.role-workspace .admin-table tbody th,
+.role-workspace .admin-table tbody td {
+  vertical-align: middle;
+}
+
+.role-workspace .admin-table .admin-statut {
+  word-break: normal;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.role-workspace .admin-statut:is([data-status='validee'], [data-status='acceptee'], [data-status='indexe']) {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.role-workspace .admin-statut:is([data-status='approuvee'], [data-status='en_attente'], [data-status='entretien']) {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.role-workspace .admin-statut:is([data-status='rejetee'], [data-status='refusee'], [data-status='echec']) {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.workspace-inline-assign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-inline-assign .champ-input {
+  flex: 1 1 11rem;
+  min-block-size: 36px;
+  font-size: .82rem;
+}
+
+.workspace-user-filters .admin-filtres-actions button {
+  min-block-size: 44px;
+}
+.role-workspace .admin-dialog {
+  max-block-size: calc(100dvh - 40px);
+  padding: 22px;
+  overflow-y: auto;
+  border-radius: 14px;
+}
+
+.workspace-dialog-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.workspace-dialog-heading[data-danger='true'] .workspace-icon {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.role-workspace .admin-dialog-actions {
+  border-block-start: 1px solid var(--border);
+  margin-block-start: 4px;
+  padding-block-start: 14px;
+}
+
+.role-workspace-roster-button {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.role-workspace-roster-button > .admin-statut {
+  grid-row: 2;
+}
+
+.workspace-roster-arrow {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--text-muted);
+}
+
+.workspace-dossier-meta {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--page-bg);
+}
+
+.workspace-dossier-meta dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: .8rem;
+  font-weight: 500;
+}
+
+.workspace-dossier-meta dd {
+  margin: 5px 0 0;
+  color: var(--text-main);
+  font-size: .9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.workspace-dossier-meta dd > span:not(.admin-statut) {
+  display: block;
+  margin-block-start: 3px;
+  color: var(--text-muted);
+  font-size: .8rem;
+  font-weight: 400;
+}
+
+.workspace-convention {
+  display: grid;
+  gap: 10px;
+  margin-block-start: 20px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-convention p {
+  color: var(--text-muted);
+  font-size: .875rem;
+}
+
+.workspace-comments {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-comments li {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.workspace-comments li p {
+  color: var(--text-main);
+  font-size: .85rem;
+  white-space: pre-wrap;
+}
+
+.workspace-comment-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--border);
+}
+
+.workspace-grade-form,
+.workspace-document-form {
+  display: grid;
+  grid-template-columns: minmax(8rem, .5fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.workspace-grade-input {
+  position: relative;
+}
+
+.workspace-grade-input .champ-input {
+  padding-inline-end: 36px;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-grade-input > span {
+  position: absolute;
+  inset-inline-end: 8px;
+  inset-block-start: 50%;
+  color: var(--text-muted);
+  font-size: .8rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.workspace-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  grid-column: 1 / -1;
+}
+
+.workspace-grade {
+  display: grid;
+  gap: 6px;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card-bg);
+}
+
+.workspace-grade > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.workspace-grade > div > span,
+.workspace-grade p {
+  color: var(--text-muted);
+  font-size: .84rem;
+}
+
+.workspace-grade strong {
+  color: var(--text-main);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-grade small {
+  color: var(--text-muted);
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+.workspace-document-editor {
+  margin-block-end: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--page-bg);
+}
+
+.workspace-document-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px;
+  border-block-end: 1px solid var(--border);
+}
+
+.workspace-document-heading > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+
+.workspace-document-heading small {
+  color: var(--text-muted);
+}
+
+.workspace-document-form {
+  grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr);
+  padding: 14px;
+}
+
+.workspace-document-content,
+.workspace-document-roles,
+.workspace-document-attestation {
+  grid-column: 1 / -1;
+}
+
+.workspace-document-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.workspace-role-option,
+.workspace-document-attestation {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+  color: var(--text-main);
+  font-size: .86rem;
+  cursor: pointer;
+}
+
+.workspace-role-option {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+}
+
+.workspace-role-option:has(input:checked) {
+  border-color: var(--field-border);
+  background: var(--surface-subtle);
+}
+
+.workspace-document-attestation {
+  padding: 9px;
+  border-radius: 7px;
+  background: var(--surface-subtle);
+}
+
+@media (max-width: 600px) {
+  .workspace-comment-form,
+  .workspace-grade-form,
+  .workspace-document-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-form-actions button {
+    inline-size: 100%;
+  }
+}
+
+@container (width < 600px) {
+  .role-workspace .admin-table tbody th:has(.workspace-identity)::before {
+    display: none;
+  }
+}

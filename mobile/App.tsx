@@ -5,16 +5,16 @@ import {
   AppState,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
+  type TextInput,
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { ErreurApi, ErreurConfiguration, type Profil } from './src/api';
+import { Icon } from './src/icons';
 import {
   changerMotDePasseSession,
   fermerSession,
@@ -25,33 +25,23 @@ import {
   verifierSession,
 } from './src/session';
 import { StudentWorkspace } from './src/StudentWorkspace';
+import { AppHeader, ThemeProvider, useTheme } from './src/theme';
+import { Action, Field, Notice, Panel } from './src/ui';
 
 type Ecran = 'verification' | 'connexion' | 'profil' | 'blocage';
 
-function Bouton({ titre, agir, desactive = false, secondaire = false }: {
-  titre: string;
-  agir: () => void;
-  desactive?: boolean;
-  secondaire?: boolean;
-}) {
+export default function App() {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: desactive }}
-      disabled={desactive}
-      onPress={agir}
-      style={({ pressed }) => [
-        styles.bouton,
-        secondaire && styles.boutonSecondaire,
-        (pressed || desactive) && styles.boutonAttenue,
-      ]}
-    >
-      <Text style={[styles.texteBouton, secondaire && styles.texteBoutonSecondaire]}>{titre}</Text>
-    </Pressable>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <Application />
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 
-export default function App() {
+function Application() {
+  const { colors, mode } = useTheme();
   const [ecran, setEcran] = useState<Ecran>('verification');
   const [profil, setProfil] = useState<Profil | null>(null);
   const [accessActif, setAccessActif] = useState<string | null>(null);
@@ -228,133 +218,151 @@ export default function App() {
   }
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.page}>
-        <StatusBar style="dark" />
-        <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.contenu} keyboardShouldPersistTaps="handled">
-            <View style={styles.entete}>
-              <Text style={styles.monogramme} accessible={false}>P</Text>
-              <Text style={styles.marque}>Plateforme PFE</Text>
+    <SafeAreaView style={[styles.page, { backgroundColor: colors.surface }]}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <KeyboardAvoidingView
+        style={[styles.page, { backgroundColor: colors.background }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <AppHeader />
+        {profil && accessActif && ecran === 'profil' ? (
+          <StudentWorkspace
+            access={accessActif}
+            profil={profil}
+            occupe={occupe}
+            prenomEdition={prenomEdition}
+            nomEdition={nomEdition}
+            mdpActuel={mdpActuel}
+            mdpNouveau={mdpNouveau}
+            mdpConfirmation={mdpConfirmation}
+            succes={succes}
+            erreur={erreur}
+            onPrenomChange={setPrenomEdition}
+            onNomChange={setNomEdition}
+            onMdpActuelChange={setMdpActuel}
+            onMdpNouveauChange={setMdpNouveau}
+            onMdpConfirmationChange={setMdpConfirmation}
+            onEnregistrerProfil={() => void enregistrerProfil()}
+            onModifierMotDePasse={() => void modifierMotDePasse()}
+            onDeconnecter={() => void deconnecter()}
+            onSessionExpiree={gererSessionExpiree}
+          />
+        ) : (
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.defilement}>
+            <View style={styles.contenu}>
+              {ecran === 'verification' ? (
+                <Panel>
+                  <ActivityIndicator color={colors.accent} />
+                  <Text style={[styles.description, styles.centre, { color: colors.secondary }]} accessibilityLiveRegion="polite">
+                    Vérification de la session…
+                  </Text>
+                </Panel>
+              ) : (
+                <>
+                  {ecran === 'connexion' && (
+                    <View style={[styles.illustration, { backgroundColor: colors.accentSurface }]} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                      <View style={[styles.halo, { borderColor: colors.border }]} />
+                      <View style={[styles.ficheArriere, { backgroundColor: colors.subtle, borderColor: colors.border }]} />
+                      <View style={[styles.fiche, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                        <View style={[styles.puce, { backgroundColor: colors.accentSurface }]}>
+                          <Icon name="briefcase" color={colors.accent} size={19} />
+                        </View>
+                        <View style={[styles.trait, { backgroundColor: colors.border }]} />
+                        <View style={[styles.traitCourt, { backgroundColor: colors.border }]} />
+                        <View style={[styles.validation, { backgroundColor: colors.accent }]}>
+                          <Icon name="check" color={colors.onAccent} size={16} />
+                        </View>
+                      </View>
+                    </View>
+                  )}
+                  <View style={styles.introduction}>
+                    <Text style={[styles.surtitre, { color: colors.accent }]}>Espace étudiant</Text>
+                    <Text style={[styles.titre, { color: colors.text }]} accessibilityRole="header">
+                      {ecran === 'connexion' ? 'Connexion' : 'Connexion indisponible'}
+                    </Text>
+                    {ecran === 'connexion' && (
+                      <Text style={[styles.description, { color: colors.secondary }]}>
+                        Accédez aux offres de stage et suivez vos candidatures.
+                      </Text>
+                    )}
+                  </View>
+                  <Panel>
+                    {ecran === 'connexion' && (
+                      <>
+                        <View style={styles.groupeChamp}>
+                          <Text style={[styles.label, { color: colors.text }]}>Adresse e-mail</Text>
+                          <Field
+                            icon="mail"
+                            accessibilityLabel="Adresse e-mail"
+                            value={email}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            autoComplete="username"
+                            keyboardType="email-address"
+                            maxLength={254}
+                            editable={!occupe}
+                            onChangeText={setEmail}
+                            returnKeyType="next"
+                            onSubmitEditing={() => champMotDePasse.current?.focus()}
+                          />
+                        </View>
+                        <View style={styles.groupeChamp}>
+                          <Text style={[styles.label, { color: colors.text }]}>Mot de passe</Text>
+                          <Field
+                            icon="lock"
+                            ref={champMotDePasse}
+                            accessibilityLabel="Mot de passe"
+                            value={motDePasse}
+                            autoCapitalize="none"
+                            autoComplete="current-password"
+                            secureTextEntry
+                            maxLength={128}
+                            editable={!occupe}
+                            onChangeText={setMotDePasse}
+                            returnKeyType="go"
+                            onSubmitEditing={() => void connecter()}
+                          />
+                        </View>
+                      </>
+                    )}
+
+                    {!!erreur && <Notice erreur>{erreur}</Notice>}
+                    {ecran === 'connexion' && (
+                      <Action icon="arrow-right" disabled={occupe} onPress={() => void connecter()}>
+                        {occupe ? 'Connexion…' : 'Se connecter'}
+                      </Action>
+                    )}
+                    {ecran === 'blocage' && <Action onPress={() => void reprendre()}>Réessayer</Action>}
+                  </Panel>
+                  <Text style={[styles.pied, { color: colors.secondary }]}>FST Marrakech · Stages et PFE</Text>
+                </>
+              )}
             </View>
-
-            {ecran === 'verification' ? (
-              <View style={styles.carte}>
-                <ActivityIndicator color="#176653" />
-                <Text style={styles.description} accessibilityLiveRegion="polite">Vérification de la session…</Text>
-              </View>
-            ) : (
-              <>
-                <Text style={styles.titre} accessibilityRole="header">
-                  {ecran === 'profil' ? 'Espace étudiant' : 'Connexion'}
-                </Text>
-                <View style={styles.carte}>
-                  {ecran === 'connexion' && (
-                    <>
-                      <Text style={styles.label}>Adresse e-mail</Text>
-                      <TextInput
-                        style={styles.champ}
-                        accessibilityLabel="Adresse e-mail"
-                        value={email}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        autoComplete="username"
-                        keyboardType="email-address"
-                        maxLength={254}
-                        editable={!occupe}
-                        onChangeText={setEmail}
-                        returnKeyType="next"
-                        onSubmitEditing={() => champMotDePasse.current?.focus()}
-                      />
-                      <Text style={styles.label}>Mot de passe</Text>
-                      <TextInput
-                        ref={champMotDePasse}
-                        style={styles.champ}
-                        accessibilityLabel="Mot de passe"
-                        value={motDePasse}
-                        autoCapitalize="none"
-                        autoComplete="current-password"
-                        secureTextEntry
-                        maxLength={128}
-                        editable={!occupe}
-                        onChangeText={setMotDePasse}
-                        returnKeyType="go"
-                        onSubmitEditing={() => void connecter()}
-                      />
-                    </>
-                  )}
-
-                  {profil && accessActif && ecran === 'profil' && (
-                    <StudentWorkspace
-                      access={accessActif}
-                      profil={profil}
-                      occupe={occupe}
-                      prenomEdition={prenomEdition}
-                      nomEdition={nomEdition}
-                      mdpActuel={mdpActuel}
-                      mdpNouveau={mdpNouveau}
-                      mdpConfirmation={mdpConfirmation}
-                      succes={succes}
-                      erreur={erreur}
-                      onPrenomChange={setPrenomEdition}
-                      onNomChange={setNomEdition}
-                      onMdpActuelChange={setMdpActuel}
-                      onMdpNouveauChange={setMdpNouveau}
-                      onMdpConfirmationChange={setMdpConfirmation}
-                      onEnregistrerProfil={() => void enregistrerProfil()}
-                      onModifierMotDePasse={() => void modifierMotDePasse()}
-                      onDeconnecter={() => void deconnecter()}
-                      onSessionExpiree={gererSessionExpiree}
-                    />
-                  )}
-
-                  {ecran !== 'profil' && !!erreur && (
-                    <Text style={styles.erreur} accessibilityRole="alert" accessibilityLiveRegion="polite">{erreur}</Text>
-                  )}
-
-                  {ecran === 'connexion' && (
-                    <Bouton titre={occupe ? 'Connexion…' : 'Se connecter'} desactive={occupe} agir={() => void connecter()} />
-                  )}
-                  {ecran === 'blocage' && (
-                    <Bouton titre="Réessayer" agir={() => void reprendre()} />
-                  )}
-                </View>
-              </>
-            )}
-
-            <Text style={styles.pied}>FST Marrakech · Stages et PFE</Text>
           </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </SafeAreaProvider>
+        )}
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f7f8f4' },
-  contenu: { padding: 24, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  entete: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 40 },
-  monogramme: {
-    backgroundColor: '#176653', color: '#fff', fontSize: 24, fontWeight: '700',
-    textAlign: 'center', lineHeight: 40, width: 40, height: 40, borderRadius: 12, overflow: 'hidden',
-  },
-  marque: { fontSize: 18, fontWeight: '700', color: '#172d32' },
-  titre: { fontSize: 32, fontWeight: '700', color: '#172d32', marginBottom: 20 },
-  carte: { borderWidth: 1, borderColor: '#d5dfd6', backgroundColor: '#fff', borderRadius: 16, padding: 20, gap: 12 },
-  label: { color: '#172d32', fontSize: 15, fontWeight: '600' },
-  champ: {
-    minHeight: 50, borderWidth: 1, borderColor: '#91a19a', borderRadius: 8, paddingHorizontal: 12,
-    paddingVertical: 10, color: '#172d32', fontSize: 16, marginBottom: 4,
-  },
-  description: { color: '#435650', fontSize: 16, lineHeight: 24 },
-  erreur: { color: '#842721', backgroundColor: '#fbebe9', fontSize: 15, lineHeight: 22, padding: 12, borderRadius: 6 },
-  bouton: {
-    minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center',
-    backgroundColor: '#176653', borderRadius: 8, alignItems: 'center', marginTop: 4,
-  },
-  boutonSecondaire: { backgroundColor: '#eef3ef' },
-  boutonAttenue: { opacity: 0.65 },
-  texteBouton: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  texteBoutonSecondaire: { color: '#172d32' },
-  pied: { color: '#52665e', fontSize: 12, marginTop: 32 },
+  page: { flex: 1 },
+  defilement: { flexGrow: 1, justifyContent: 'center', padding: 20, paddingVertical: 32 },
+  contenu: { maxWidth: 420, width: '100%', alignSelf: 'center', gap: 17 },
+  illustration: { height: 132, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  halo: { position: 'absolute', width: 185, height: 185, borderRadius: 100, borderWidth: 1, top: -28, right: -23 },
+  ficheArriere: { width: 66, height: 78, position: 'absolute', borderRadius: 11, borderWidth: 1, transform: [{ translateX: 23 }, { rotate: '13deg' }] },
+  fiche: { width: 70, height: 87, borderRadius: 11, borderWidth: 1, gap: 7, padding: 9, transform: [{ translateX: -9 }, { rotate: '-7deg' }] },
+  puce: { width: 29, height: 29, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  trait: { height: 4, borderRadius: 3, width: '100%' },
+  traitCourt: { height: 4, borderRadius: 3, width: '67%' },
+  validation: { position: 'absolute', right: -11, bottom: 7, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  introduction: { gap: 7 },
+  surtitre: { fontSize: 13, fontWeight: '700' },
+  titre: { fontSize: 38, fontWeight: '800' },
+  description: { fontSize: 16, lineHeight: 24 },
+  centre: { textAlign: 'center' },
+  groupeChamp: { gap: 6 },
+  label: { fontSize: 14, fontWeight: '700' },
+  pied: { fontSize: 13, textAlign: 'center' },
 });

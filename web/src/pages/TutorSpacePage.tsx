@@ -1,8 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { evaluateRouteAccess } from '../auth/routeGuard.ts'
+import { WorkspaceEmpty, WorkspaceHeading, WorkspaceIdentity } from '../components/admin/WorkspaceBlocks.tsx'
+import { WorkspaceOverview } from '../components/admin/WorkspaceOverview.tsx'
+import { WorkspaceDate, WorkspaceGrade, WorkspaceGradeEditor, WorkspaceReportCard } from '../components/admin/WorkspaceStageBlocks.tsx'
 import { AppShell } from '../components/layout/AppShell.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
+import { tutorSections, type SupervisionSectionId } from '../components/layout/workspaceRoutes.ts'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
+import { Icon } from '../components/ui/Icon.tsx'
+import { IconButton } from '../components/ui/IconButton.tsx'
 import { useAuth } from '../context/useAuth.ts'
 import { accountService } from '../services/accountService.ts'
 import { recruitmentService } from '../services/recruitmentService.ts'
@@ -13,12 +19,14 @@ import {
   type SupervisorEvaluation,
   type SupervisorStageDetail,
 } from '../types/internships.ts'
+import './RoleWorkspace.css'
 
 interface TutorSpacePageProps {
+  readonly section: SupervisionSectionId
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
 }
 
-export function TutorSpacePage({ onNavigate }: TutorSpacePageProps) {
+export function TutorSpacePage({ section, onNavigate }: TutorSpacePageProps) {
   const { status, user, markSessionExpired } = useAuth()
   const decision = evaluateRouteAccess(status, user)
   const redirectTarget = decision.action === 'redirect' ? decision.to : null
@@ -28,6 +36,8 @@ export function TutorSpacePage({ onNavigate }: TutorSpacePageProps) {
     'loading',
   )
   const [stages, setStages] = useState<readonly SupervisorStageDetail[]>([])
+  const [stageCount, setStageCount] = useState<number | null>(null)
+  const [reloadTick, setReloadTick] = useState(0)
   const [selectedStageId, setSelectedStageId] = useState<number | null>(null)
   const [reports, setReports] = useState<readonly StageReport[]>([])
   const [evaluation, setEvaluation] = useState<SupervisorEvaluation | null>(null)
@@ -54,6 +64,7 @@ export function TutorSpacePage({ onNavigate }: TutorSpacePageProps) {
         if (!active || controller.signal.aborted) return
         setTutor(profile)
         setStages(page.results)
+        setStageCount(page.count)
         if (page.results[0]) setSelectedStageId(page.results[0].id)
         setAccessState('ready')
       },
@@ -78,7 +89,7 @@ export function TutorSpacePage({ onNavigate }: TutorSpacePageProps) {
       active = false
       controller.abort()
     }
-  }, [decision.action, user, markSessionExpired, onNavigate])
+  }, [decision.action, user, reloadTick, markSessionExpired, onNavigate])
 
   useEffect(() => {
     if (selectedStageId === null) return
@@ -171,180 +182,224 @@ export function TutorSpacePage({ onNavigate }: TutorSpacePageProps) {
     )
   }
 
-  const activeStage = stages.find((s) => s.id === selectedStageId) ?? stages[0] ?? null
+  const activeSection = tutorSections.find(({ id }) => id === section) ?? tutorSections[0]
+  const activeStage = stages.find((stage) => stage.id === selectedStageId) ?? stages[0] ?? null
+  const stageCountDetail = stageCount !== stages.length ? 'Sur la page affichée' : undefined
 
   return (
     <AppShell
       user={tutor ?? user}
-      currentPath="/espace-tuteur"
-      title="Suivi de mes stagiaires"
-      subtitle="Consultez les rapports PDF de vos stagiaires, partagez vos retours et complétez la fiche d’évaluation entreprise."
+      currentPath={activeSection.path}
+      title={activeSection.label}
+      subtitle="Consultez les rapports, commentez-les et complétez les évaluations de l’entreprise."
+      sections={tutorSections}
+      activeSection={section}
+      onSectionChange={(id) => {
+        const next = tutorSections.find((item) => item.id === id)
+        if (next) onNavigate(next.path)
+      }}
+      headerActions={
+        <IconButton
+          icon="refresh"
+          label="Actualiser mes stagiaires"
+          onClick={() => setReloadTick((prev) => prev + 1)}
+          disabled={isBusy}
+        />
+      }
       onNavigate={onNavigate}
     >
-      {successMsg ? <AlertBanner variant="success" message={successMsg} /> : null}
-      {errorMsg ? <AlertBanner variant="error" message={errorMsg} /> : null}
+      <div className="role-workspace">
+        {successMsg ? <AlertBanner variant="success" message={successMsg} /> : null}
+        {errorMsg ? <AlertBanner variant="error" message={errorMsg} /> : null}
 
-      <section className="admin-carte" aria-labelledby="titre-stages-tuteur">
-        <h2 id="titre-stages-tuteur" className="admin-section-titre">
-          Mes stagiaires affectés ({stages.length})
-        </h2>
-        {stages.length === 0 ? (
-          <AlertBanner
-            variant="info"
-            message="Aucun stagiaire ne vous est encore affecté par votre entreprise."
-          />
-        ) : (
-          <div className="candidate-list">
-            {stages.map((st) => (
-              <div
-                key={st.id}
-                className={`candidate-card ${activeStage?.id === st.id ? 'candidate-card--selected' : ''}`}
-              >
-                <div className="candidate-card-head">
-                  <div>
-                    <div className="candidate-title-row">
-                      <h3 className="candidate-name">
-                        {st.student.first_name} {st.student.last_name}
-                      </h3>
-                      <span className="admin-statut admin-statut--succes">
-                        {STAGE_STATUS_LABELS[st.statut]}
-                      </span>
-                    </div>
-                    <p className="candidate-sub">
-                      {st.offer.title} · {st.company.nom} · Début : {st.date_debut}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="bouton-secondaire-espace"
-                    onClick={() => setSelectedStageId(st.id)}
-                  >
-                    {activeStage?.id === st.id ? 'Sélectionné' : 'Ouvrir le suivi'}
-                  </button>
-                </div>
+        {section === 'overview' ? (
+          <>
+            {stageCount !== null ? (
+              <WorkspaceOverview
+                label="Vue d’ensemble de vos stages"
+                metrics={[
+                  { label: 'Stages affectés', value: stageCount, icon: 'users' },
+                  {
+                    label: 'En cours',
+                    value: stages.filter((stage) => stage.statut === 'en_cours').length,
+                    detail: stageCountDetail,
+                    icon: 'clock',
+                    total: stages.length,
+                  },
+                  {
+                    label: 'Évalués',
+                    value: stages.filter((stage) => stage.statut === 'evalue').length,
+                    detail: stageCountDetail,
+                    icon: 'check',
+                    total: stages.length,
+                  },
+                ]}
+              />
+            ) : null}
+
+            <section className="admin-carte" aria-labelledby="titre-overview-tuteur">
+              <WorkspaceHeading id="titre-overview-tuteur" icon="dashboard" title="Accès rapide" />
+              <div className="workspace-overview-links">
+                <button
+                  type="button"
+                  className="workspace-overview-link"
+                  onClick={() => onNavigate('/espace-tuteur/stagiaires')}
+                >
+                  <span className="workspace-icon"><Icon name="users" size={20} /></span>
+                  <span className="workspace-overview-link-copy">
+                    <strong>Mes stagiaires</strong>
+                    <span>Suivre les rapports déposés, commenter et saisir l’évaluation entreprise.</span>
+                  </span>
+                  <Icon name="arrowRight" size={17} />
+                </button>
               </div>
-            ))}
+            </section>
+          </>
+        ) : (
+          <div className={activeStage ? 'role-workspace-split' : undefined}>
+            <section className="admin-carte" aria-labelledby="titre-stages-tuteur">
+              <WorkspaceHeading id="titre-stages-tuteur" icon="users" title="Mes stagiaires" />
+              {stages.length === 0 ? (
+                <WorkspaceEmpty
+                  icon="users"
+                  title="Aucun stagiaire affecté"
+                  detail="Les stagiaires confiés par votre entreprise apparaîtront ici."
+                />
+              ) : (
+                <ul className="role-workspace-roster">
+                  {stages.map((stage) => (
+                    <li key={stage.id}>
+                      <button
+                        type="button"
+                        className="role-workspace-roster-button"
+                        aria-pressed={activeStage?.id === stage.id}
+                        aria-controls="suivi-stage-tuteur"
+                        onClick={() => setSelectedStageId(stage.id)}
+                      >
+                        <WorkspaceIdentity
+                          name={`${stage.student.first_name} ${stage.student.last_name}`}
+                          detail={stage.offer.title}
+                        />
+                        <span className="admin-statut" data-status={stage.statut}>
+                          {STAGE_STATUS_LABELS[stage.statut]}
+                        </span>
+                        <span className="workspace-roster-arrow"><Icon name="chevronRight" size={16} /></span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {activeStage ? (
+              <section
+                id="suivi-stage-tuteur"
+                className="admin-carte"
+                aria-labelledby="titre-detail-tuteur"
+              >
+                <WorkspaceHeading
+                  id="titre-detail-tuteur"
+                  icon="clipboard"
+                  title={`${activeStage.student.first_name} ${activeStage.student.last_name}`}
+                  description={activeStage.offer.title}
+                  actions={<span className="admin-statut" data-status={activeStage.statut}>{STAGE_STATUS_LABELS[activeStage.statut]}</span>}
+                />
+                <dl className="workspace-dossier-meta">
+                  <div>
+                    <dt><Icon name="building" size={15} /> Entreprise</dt>
+                    <dd>{activeStage.company.nom}</dd>
+                  </div>
+                  <div>
+                    <dt><Icon name="calendar" size={15} /> Début du stage</dt>
+                    <dd><WorkspaceDate value={activeStage.date_debut} /></dd>
+                  </div>
+                </dl>
+
+                <div className="role-workspace-report-list">
+                  <div className="workspace-subheading">
+                    <Icon name="file" size={17} />
+                    <h3 className="admin-section-titre">Rapports déposés</h3>
+                    <span className="role-workspace-tab-count">{reports.length}</span>
+                  </div>
+
+                  {reports.length === 0 ? (
+                    <WorkspaceEmpty icon="file" title="Aucun rapport déposé" />
+                  ) : (
+                    <div className="candidate-list">
+                      {reports.map((report) => (
+                        <WorkspaceReportCard
+                          key={report.id}
+                          report={report}
+                          downloadUrl={recruitmentService.reportDownloadUrl(report.id)}
+                        >
+                          <form
+                            className="workspace-comment-form"
+                            onSubmit={(event) => {
+                              event.preventDefault()
+                              void handleComment(report.id)
+                            }}
+                          >
+                            <label className="sr-only" htmlFor={`tutor-report-comment-${report.id}`}>
+                              Commentaire sur {report.titre || report.fichier_nom_original}
+                            </label>
+                            <input
+                              id={`tutor-report-comment-${report.id}`}
+                              type="text"
+                              className="champ-input"
+                              placeholder="Ajouter un commentaire sur ce rapport"
+                              value={commentByReport[report.id] ?? ''}
+                              onChange={(event) =>
+                                setCommentByReport((prev) => ({ ...prev, [report.id]: event.target.value }))
+                              }
+                            />
+                            <IconButton
+                              type="submit"
+                              icon="send"
+                              label="Envoyer le commentaire"
+                              disabled={isBusy || !(commentByReport[report.id] ?? '').trim()}
+                            />
+                          </form>
+                        </WorkspaceReportCard>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="card-subpanel">
+                  <div className="workspace-subheading">
+                    <Icon name="clipboard" size={17} />
+                    <h3 className="admin-section-titre">Fiche d’évaluation entreprise</h3>
+                  </div>
+                  {evaluation?.note_entreprise !== null && evaluation?.note_entreprise !== undefined ? (
+                    <WorkspaceGrade
+                      label="Note entreprise soumise"
+                      note={evaluation.note_entreprise}
+                      appreciation={evaluation.appreciation_entreprise}
+                    />
+                  ) : activeStage.statut === 'termine' ? (
+                    <WorkspaceGradeEditor
+                      id="evaluation-tuteur"
+                      note={noteInput}
+                      appreciation={appreciationInput}
+                      onNoteChange={setNoteInput}
+                      onAppreciationChange={setAppreciationInput}
+                      onSubmit={(event) => void handleSubmitEvaluation(event)}
+                      disabled={isBusy}
+                      submitLabel={isBusy ? 'Enregistrement…' : 'Enregistrer l’évaluation'}
+                    />
+                  ) : (
+                    <WorkspaceEmpty
+                      icon="lock"
+                      title="Évaluation à venir"
+                      detail="La fiche sera disponible après le dépôt du rapport final par le stagiaire."
+                    />
+                  )}
+                </div>
+              </section>
+            ) : null}
           </div>
         )}
-      </section>
-
-      {activeStage ? (
-        <section className="admin-carte" aria-labelledby="titre-detail-tuteur">
-          <h2 id="titre-detail-tuteur" className="admin-section-titre">
-            Rapports &amp; évaluation — {activeStage.student.first_name}{' '}
-            {activeStage.student.last_name}
-          </h2>
-
-          {reports.length === 0 ? (
-            <AlertBanner variant="info" message="Aucun rapport déposé par le stagiaire." />
-          ) : (
-            <div className="candidate-list">
-              {reports.map((rep) => (
-                <article key={rep.id} className="candidate-card">
-                  <div className="candidate-card-head">
-                    <div>
-                      <h4>{rep.titre || rep.fichier_nom_original}</h4>
-                      <p className="candidate-sub">
-                        {rep.type_rapport === 'final' ? 'Rapport final' : 'Rapport d’avancement'} ·{' '}
-                        {rep.fichier_nom_original}
-                      </p>
-                    </div>
-                    <a
-                      className="bouton-secondaire-espace"
-                      href={recruitmentService.reportDownloadUrl(rep.id)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Télécharger le PDF
-                    </a>
-                  </div>
-
-                  {rep.commentaires.length > 0 ? (
-                    <ul className="pipeline-history">
-                      {rep.commentaires.map((c) => (
-                        <li key={c.id} className="pipeline-history-item">
-                          <strong>{c.auteur_nom}</strong>
-                          <p className="pipeline-history-note">{c.contenu}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-
-                  <div className="inline-assign">
-                    <input
-                      type="text"
-                      className="champ-input"
-                      placeholder="Ajouter un commentaire sur ce rapport…"
-                      value={commentByReport[rep.id] ?? ''}
-                      onChange={(e) =>
-                        setCommentByReport((prev) => ({ ...prev, [rep.id]: e.target.value }))
-                      }
-                    />
-                    <button
-                      type="button"
-                      className="bouton-secondaire-espace"
-                      disabled={isBusy || !(commentByReport[rep.id] ?? '').trim()}
-                      onClick={() => void handleComment(rep.id)}
-                    >
-                      Commenter
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-
-          <div className="card-subpanel">
-            <h3 className="admin-section-titre">Fiche d’évaluation entreprise</h3>
-            {evaluation?.note_entreprise !== null && evaluation?.note_entreprise !== undefined ? (
-              <p>
-                Note entreprise soumise : <strong>{evaluation.note_entreprise} / 20</strong> —{' '}
-                {evaluation.appreciation_entreprise || 'Aucune appréciation complémentaire.'}
-              </p>
-            ) : activeStage.statut === 'termine' ? (
-              <form className="formulaire" onSubmit={(e) => void handleSubmitEvaluation(e)}>
-                <div className="champ">
-                  <label className="champ-label" htmlFor="tutor-note">
-                    Note entreprise sur 20
-                  </label>
-                  <input
-                    id="tutor-note"
-                    type="number"
-                    min="0"
-                    max="20"
-                    step="0.25"
-                    required
-                    className="champ-input"
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                  />
-                </div>
-                <div className="champ">
-                  <label className="champ-label" htmlFor="tutor-appreciation">
-                    Appréciation globale
-                  </label>
-                  <textarea
-                    id="tutor-appreciation"
-                    className="champ-input champ-zone"
-                    rows={3}
-                    maxLength={2000}
-                    value={appreciationInput}
-                    onChange={(e) => setAppreciationInput(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className="bouton-auth-principal app-header-cta" disabled={isBusy}>
-                  Enregistrer la fiche d’évaluation
-                </button>
-              </form>
-            ) : (
-              <AlertBanner
-                variant="info"
-                message="La fiche d’évaluation entreprise sera ouverte dès le dépôt du rapport final par le stagiaire."
-              />
-            )}
-          </div>
-        </section>
-      ) : null}
+      </div>
     </AppShell>
   )
 }

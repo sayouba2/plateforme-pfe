@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { ErreurApi, interrogerAssistant, type ReponseAssistant } from './api';
+import { Icon } from './icons';
+import { useTheme } from './theme';
+import { Action, Field, Notice, Panel, PanelHeading } from './ui';
 
 const MAX_QUESTION_CARACTERES = 500;
 
@@ -11,6 +14,7 @@ interface StudentAssistantTabProps {
 }
 
 export function StudentAssistantTab({ access, onSessionExpiree }: StudentAssistantTabProps) {
+  const { colors } = useTheme();
   const [question, setQuestion] = useState('');
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState('');
@@ -57,83 +61,64 @@ export function StudentAssistantTab({ access, onSessionExpiree }: StudentAssista
 
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitre}>Assistant réglementaire</Text>
-      <Text style={styles.description}>
-        Posez vos questions sur les règles de stage de la FST. Seuls les documents autorisés aux
-        étudiants sont consultés (500 caractères max).
-      </Text>
-
-      <TextInput
-        style={styles.champ}
-        accessibilityLabel="Question à l'assistant réglementaire"
-        placeholder="Ex. Quelle est la durée réglementaire du stage PFE ?"
-        value={question}
-        onChangeText={setQuestion}
-        multiline
-        maxLength={MAX_QUESTION_CARACTERES}
-        editable={!envoi}
-      />
-      <Pressable
-        style={[styles.bouton, envoi && styles.desactive]}
-        disabled={envoi}
-        onPress={() => void poserQuestion()}
-      >
-        <Text style={styles.texteBouton}>
+      <Panel>
+        <PanelHeading icon="message">Votre question</PanelHeading>
+        <Text style={[styles.description, { color: colors.secondary }]}>
+          Posez une question sur le règlement des stages de la FST.
+        </Text>
+        <Field
+          accessibilityLabel="Question à l’assistant réglementaire"
+          placeholder="Quelle est la durée réglementaire du stage PFE ?"
+          value={question}
+          onChangeText={setQuestion}
+          multiline
+          maxLength={MAX_QUESTION_CARACTERES}
+          editable={!envoi}
+        />
+        <Text style={[styles.compteur, { color: colors.secondary }]}>
+          {question.length} / {MAX_QUESTION_CARACTERES}
+        </Text>
+        {!!erreur && <Notice erreur>{erreur}</Notice>}
+        <Action icon="arrow-right" disabled={envoi} onPress={() => void poserQuestion()}>
           {envoi ? 'Recherche en cours…' : 'Poser ma question'}
-        </Text>
-      </Pressable>
-
-      {!!erreur && (
-        <Text style={styles.erreur} accessibilityRole="alert">
-          {erreur}
-        </Text>
-      )}
+        </Action>
+      </Panel>
 
       {resultat && (
-        <View style={styles.carte}>
-          <Text style={styles.avertissement}>{resultat.avertissement}</Text>
-          <Text style={styles.reponse}>{resultat.reponse}</Text>
+        <Panel>
+          <PanelHeading icon="clipboard">Réponse</PanelHeading>
+          <Text style={[styles.avertissement, { color: colors.secondary, backgroundColor: colors.subtle }]}>{resultat.avertissement}</Text>
+          <Text style={[styles.description, { color: colors.text }]}>{resultat.reponse}</Text>
           {resultat.sources.length > 0 && (
-            <View style={styles.sourcesBloc}>
-              <Text style={styles.sourcesTitre}>Sources ({resultat.sources.length})</Text>
+            <View style={[styles.sourcesBloc, { borderColor: colors.border }]}>
+              <Text style={[styles.sourcesTitre, { color: colors.text }]} accessibilityRole="header">
+                Sources ({resultat.sources.length})
+              </Text>
               {resultat.sources.map((src) => (
-                <Text key={src.fragment_id} style={styles.sourceItem}>
-                  • {src.document_titre} : {src.extrait}
-                </Text>
+                <View key={src.fragment_id} style={[styles.source, { backgroundColor: colors.subtle }]}>
+                  <View style={styles.sourceEntete}>
+                    <Icon name="document" color={colors.accent} size={16} />
+                    <Text style={[styles.sourceTitre, { color: colors.text }]}>{src.document_titre}</Text>
+                  </View>
+                  <Text style={[styles.description, { color: colors.secondary }]}>{src.extrait}</Text>
+                </View>
               ))}
             </View>
           )}
-        </View>
+        </Panel>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { gap: 10 },
-  sectionTitre: { color: '#176653', fontSize: 16, fontWeight: '700' },
-  description: { color: '#435650', fontSize: 14, lineHeight: 20 },
-  champ: {
-    minHeight: 84, borderWidth: 1, borderColor: '#91a19a', borderRadius: 8,
-    paddingHorizontal: 12, paddingVertical: 8, color: '#172d32', fontSize: 15,
-    textAlignVertical: 'top',
-  },
-  bouton: {
-    minHeight: 44, backgroundColor: '#176653', borderRadius: 8,
-    justifyContent: 'center', alignItems: 'center',
-  },
-  desactive: { opacity: 0.6 },
-  texteBouton: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  erreur: { color: '#842721', backgroundColor: '#fbebe9', fontSize: 14, padding: 10, borderRadius: 6 },
-  carte: {
-    borderWidth: 1, borderColor: '#dce2dc', borderRadius: 10, padding: 14,
-    gap: 8, backgroundColor: '#fbfcfa',
-  },
-  avertissement: {
-    color: '#172d32', backgroundColor: '#eef3ef', fontSize: 12, padding: 8, borderRadius: 6,
-  },
-  reponse: { color: '#172d32', fontSize: 14, lineHeight: 21 },
-  sourcesBloc: { gap: 4, borderTopWidth: 1, borderTopColor: '#e5eae6', paddingTop: 8 },
-  sourcesTitre: { color: '#176653', fontWeight: '700', fontSize: 13 },
-  sourceItem: { color: '#435650', fontSize: 13, lineHeight: 19 },
+  section: { gap: 12 },
+  description: { fontSize: 14, lineHeight: 21 },
+  compteur: { alignSelf: 'flex-end', fontSize: 12, fontVariant: ['tabular-nums'] },
+  avertissement: { fontSize: 13, lineHeight: 19, padding: 9, borderRadius: 8, overflow: 'hidden' },
+  sourcesBloc: { gap: 9, borderTopWidth: 1, paddingTop: 10 },
+  sourcesTitre: { fontWeight: '800', fontSize: 16 },
+  source: { gap: 5, borderRadius: 9, padding: 10 },
+  sourceEntete: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  sourceTitre: { flex: 1, fontWeight: '700', fontSize: 14 },
 });

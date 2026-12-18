@@ -1,3 +1,5 @@
+import { Icon } from './Icon.tsx'
+
 interface SubmitButtonProps {
   readonly label: string
   readonly loadingLabel: string
@@ -19,6 +21,7 @@ export function SubmitButton({
       aria-busy={isLoading}
     >
       {isLoading ? loadingLabel : label}
+      {isLoading ? <Icon name="clock" size={16} /> : <Icon name="arrowRight" size={16} />}
     </button>
   )
 }

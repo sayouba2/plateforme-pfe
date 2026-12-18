@@ -18,6 +18,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.mobile import AuthentificationMobile
+from apps.accounts.models import Role
 from apps.accounts.permissions import EstAccesCatalogueAutorise, EstResponsableEntrepriseValidee
 from apps.core.authentication import AuthentificationSession
 
@@ -202,6 +203,7 @@ class VueCatalogueOffres(generics.GenericAPIView):
     Ne renvoie exclusivement que les offres publiées rattachées à une entreprise validée
     (règle R3) et active ; tout accès anonyme est refusé (401, règle R8).
     Accepte la session web et le JWT mobile étudiant.
+    Un responsable entreprise est limité aux offres de sa propre entreprise.
     """
 
     authentication_classes = [AuthentificationSession, AuthentificationMobile]
@@ -209,7 +211,7 @@ class VueCatalogueOffres(generics.GenericAPIView):
     serializer_class = OffreCatalogueSerializer
 
     def get_queryset(self):
-        return (
+        offres = (
             Offre.objects.select_related("company")
             .filter(
                 status=StatutOffre.PUBLIEE,
@@ -218,6 +220,10 @@ class VueCatalogueOffres(generics.GenericAPIView):
             )
             .order_by("-published_at", "-id")
         )
+        utilisateur = self.request.user
+        if getattr(utilisateur, "role", None) == Role.RESPONSABLE_ENTREPRISE:
+            offres = offres.filter(company__responsable_id=utilisateur.pk)
+        return offres
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
@@ -228,6 +234,7 @@ class VueCatalogueOffres(generics.GenericAPIView):
 @extend_schema_view(
     get=extend_schema(
         summary="Rechercher et lister les offres publiées (catalogue paginé)",
+        description="Un responsable entreprise consulte les offres de sa propre entreprise.",
         parameters=[
             OpenApiParameter(
                 "q",
@@ -279,6 +286,7 @@ class CatalogueOffresView(generics.ListAPIView, VueCatalogueOffres):
 @extend_schema_view(
     get=extend_schema(
         summary="Consulter le détail d'une offre publiée",
+        description="Une offre hors du périmètre du compte répond 404.",
         responses={200: OffreCatalogueSerializer},
     )
 )

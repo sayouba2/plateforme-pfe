@@ -146,7 +146,7 @@ export function RegisterStudentPage({
   }
 
   return (
-    <AuthLayout titre="Inscription">
+    <AuthLayout titre="Inscription étudiant" sousTitre="Créez votre compte avec votre adresse institutionnelle." presentation="etudiant">
       {submitError ? <AlertBanner variant="error" message={submitError} /> : null}
 
       <form className="formulaire" onSubmit={handleSubmit} noValidate>

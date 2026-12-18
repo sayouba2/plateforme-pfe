@@ -102,7 +102,7 @@ Exemple de règle de sécurité qui en découle : un étudiant ne peut jamais fa
 | R5 | Un encadrant ne voit que les étudiants qui lui sont affectés | API1 |
 | R6 | Le score IA est consultatif : affiché avec sa justification, jamais utilisé pour décider seul | LLM01, LLM07 |
 | R7 | CV et rapports : PDF de 5 Mo maximum (type réel vérifié), accessibles aux seuls rôles autorisés | API4, A01 |
-| R8 | Les offres ne sont visibles que par les utilisateurs connectés | API6 |
+| R8 | Le catalogue des offres publiées est réservé aux comptes autorisés. Un responsable entreprise consulte uniquement les offres de son entreprise | API1, API6 |
 | R9 | Toute action d'administration (validation, affectation, désactivation) est journalisée | A09 |
 
 **Précisions sur les candidatures et la concurrence**
