@@ -1,52 +1,56 @@
-# Application mobile étudiante
+# Application mobile étudiante (Jôbizz / Plateforme PFE)
 
-React Native 0.86, Expo SDK 57 et TypeScript strict. Le parcours étudiant permet de se
-connecter, d’afficher le profil de la session et de se déconnecter. L’inscription et la
-confirmation de l’adresse institutionnelle se font sur le web.
+React Native 0.86, Expo SDK 57 et TypeScript strict. Application dédiée au rôle **Étudiant** :
+parcours d'accueil, connexion, catalogue et recherche d'offres, suggestions IA, candidatures avec
+dépôt de CV PDF, suivi de stage/rapports, assistant réglementaire et profil.
+
+## Prérequis
+
+- Node.js 24 LTS (`.nvmrc`)
+- SDK Android (`ANDROID_HOME`) + émulateur Android (AVD) ou appareil physique, et **JDK 21** (`JAVA_HOME`)
+- Pour iOS : macOS et Xcode (`npx expo run:ios`)
+
+> **Important** : le module natif `react-native-ssl-public-key-pinning` exige un build natif (`expo run:android` / `expo run:ios`). **Expo Go ne peut pas ouvrir cette application.**
+
+## Configuration locale
+
+Copier le modèle public [config.local.example](config.local.example) vers `mobile/.env.local` (ignoré par Git) :
+
+```bash
+cp -n mobile/config.local.example mobile/.env.local
+```
+
+| Variable | Valeur attendue |
+| --- | --- |
+| `EXPO_PUBLIC_API_URL` | Origine **HTTPS** de l'API avec nom de domaine (ex. `https://api.example.org/api/v1`). HTTP en clair, IP et `localhost` sont refusés. |
+| `EXPO_PUBLIC_API_SPKI_PINS` | Au moins **2 empreintes SPKI SHA-256 distinctes** en Base64 (44 caractères terminant par `=`), séparées par une virgule, sans préfixe `sha256/`. |
+
+Les empreintes sont calculées à partir des clés **publiques** de la chaîne TLS. Aucun secret ne doit être placé dans `EXPO_PUBLIC_*` ni dans `app.json`.
 
 ## Développement
 
-Utiliser Node.js 24 LTS conformément à `.nvmrc`. Depuis `mobile/` :
+Depuis `mobile/` :
 
 ```bash
-export EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1
 npm ci
-npx expo run:android
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 npx expo run:android
 ```
 
-`npx expo run:ios` nécessite macOS et Xcode. Le module de pinning exige un nouveau build
-natif. Expo Go ne peut pas ouvrir la session de cette application.
+Pour relancer uniquement Metro après le premier build natif :
 
-Fournir au build les variables publiques suivantes :
+```bash
+adb reverse tcp:8081 tcp:8081
+npx expo start --clear
+```
 
-| Variable | Valeur |
-| --- | --- |
-| `EXPO_PUBLIC_API_URL` | Origine HTTPS de l’API, avec ou sans le préfixe `/api/v1`. |
-| `EXPO_PUBLIC_API_SPKI_PINS` | Empreintes SPKI SHA-256 encodées en Base64 et séparées par des virgules. Fournir l’empreinte active et au moins une empreinte de secours distincte. |
+En développement local sans domaine public, voir la procédure de tunnel HTTPS temporaire dans le [README racine](../README.md#démarrer-lapplication-mobile-android-natif).
 
-Les empreintes sont calculées à partir des clés **publiques** et vérifiées par l’exploitant
-avant le build. Aucun secret ne doit être placé dans les variables `EXPO_PUBLIC_*` ou dans
-`app.json`.
+## Sécurité et session étudiante
 
-## Session étudiante
-
-Les routes `POST /api/v1/auth/mobile/login`, `POST /api/v1/auth/mobile/refresh` et
-`POST /api/v1/auth/mobile/logout` ouvrent, renouvellent ou révoquent la session mobile. Le profil utilise
-`GET /api/v1/auth/mobile/me` avec l’en-tête `Authorization: Bearer …`.
-
-Le jeton d’accès reste en mémoire. Le jeton de renouvellement est conservé dans SecureStore,
-remplacé après chaque rotation. L’application l’efface après confirmation de la révocation
-ou si le serveur répond que la session n’est plus valide. Si la requête échoue autrement, le
-jeton reste dans SecureStore et l’application propose de réessayer.
-
-Le transport initialise le pinning natif avant la première requête et refuse de démarrer si
-la configuration HTTPS, les empreintes ou le module natif sont absents. L’API configurée
-doit servir toutes les routes d’authentification directement. Le transport React Native
-peut suivre une redirection avant que l’application vérifie l’URL de réponse.
-
-`app.json` refuse le trafic HTTP en clair dans la configuration native, bloque les
-permissions de microphone et d’ancien stockage externe et exclut SecureStore des sauvegardes
-Android. L’inspection réseau Expo est désactivée.
+- Authentification JWT dédiée : `POST /api/v1/auth/mobile/login`, `POST /api/v1/auth/mobile/refresh`, `POST /api/v1/auth/mobile/logout`, `GET /api/v1/auth/mobile/me`.
+- Le jeton d'accès reste en mémoire ; le jeton de renouvellement est stocké dans `expo-secure-store` (Keychain / Keystore, exclu des sauvegardes Android) avec rotation à chaque rafraîchissement.
+- Le transport initialise le pinning natif avant la première requête et refuse de démarrer si la configuration HTTPS, les empreintes ou le module natif sont absents.
+- `app.json` interdit le trafic en clair (`usesCleartextTraffic: false`), bloque les permissions inutiles et désactive les sauvegardes Android (`allowBackup: false`).
 
 ## Vérifications
 
@@ -57,10 +61,6 @@ npm run check:dependencies
 npm run build
 npm audit --audit-level=high
 ```
-
-`npm run build` exporte les bundles Android et iOS. Vérifier le pinning avec des empreintes
-valides et invalides sur un build natif Android et iOS avant livraison. L’APK de release est
-également analysé avec MobSF.
 
 Références : [Expo SecureStore SDK 57](https://docs.expo.dev/versions/v57.0.0/sdk/securestore.md),
 [SSL public key pinning](https://github.com/frw/react-native-ssl-public-key-pinning).
