@@ -24,6 +24,7 @@ import {
   restaurerSession,
   verifierSession,
 } from './src/session';
+import { StudentWorkspace } from './src/StudentWorkspace';
 
 type Ecran = 'verification' | 'connexion' | 'profil' | 'blocage';
 
@@ -53,6 +54,7 @@ function Bouton({ titre, agir, desactive = false, secondaire = false }: {
 export default function App() {
   const [ecran, setEcran] = useState<Ecran>('verification');
   const [profil, setProfil] = useState<Profil | null>(null);
+  const [accessActif, setAccessActif] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
   const [prenomEdition, setPrenomEdition] = useState('');
@@ -67,7 +69,9 @@ export default function App() {
   const verrou = useRef(false);
   const champMotDePasse = useRef<TextInput>(null);
 
-  const synchroniserProfil = useCallback((p: Profil | null) => {
+  const synchroniserProfil = useCallback((p: Profil | null, jeton: string | null) => {
+    access.current = jeton;
+    setAccessActif(jeton);
     setProfil(p);
     setPrenomEdition(p?.first_name ?? '');
     setNomEdition(p?.last_name ?? '');
@@ -82,12 +86,11 @@ export default function App() {
       const session = access.current
         ? await verifierSession(access.current)
         : await restaurerSession();
-      access.current = session?.access ?? null;
-      synchroniserProfil(session?.profil ?? null);
+      synchroniserProfil(session?.profil ?? null, session?.access ?? null);
       setErreur(enSession && !session ? 'Votre session a expiré. Veuillez vous reconnecter.' : '');
       setEcran(session ? 'profil' : 'connexion');
     } catch (cause) {
-      synchroniserProfil(null);
+      synchroniserProfil(null, null);
       setErreur(cause instanceof ErreurConfiguration
         ? cause.message
         : 'Votre session n’a pas pu être vérifiée. Réessayez dans un instant.');
@@ -119,8 +122,7 @@ export default function App() {
     setMotDePasse('');
     try {
       const session = await ouvrirSession(adresse, motDePasse);
-      access.current = session.access;
-      synchroniserProfil(session.profil);
+      synchroniserProfil(session.profil, session.access);
       setEmail('');
       setSucces('');
       setEcran('profil');
@@ -146,12 +148,11 @@ export default function App() {
     setSucces('');
     try {
       const misAJour = await modifierProfilSession(access.current, p, n);
-      synchroniserProfil(misAJour);
+      synchroniserProfil(misAJour, access.current);
       setSucces('Votre profil étudiant a été mis à jour.');
     } catch (cause) {
       if (cause instanceof ErreurApi && cause.statut === 401) {
-        access.current = null;
-        synchroniserProfil(null);
+        synchroniserProfil(null, null);
         setEcran('connexion');
         setErreur('Votre session a expiré. Veuillez vous reconnecter.');
       } else {
@@ -184,14 +185,13 @@ export default function App() {
     setMdpConfirmation('');
     try {
       const nouvelAccess = await changerMotDePasseSession(access.current, actuel, nouveau);
-      access.current = nouvelAccess;
+      synchroniserProfil(profil, nouvelAccess);
       setSucces('Mot de passe mis à jour. Vos autres sessions ont été révoquées.');
     } catch (cause) {
       if (cause instanceof ErreurApi && cause.statut === 422) {
         setErreur('Mot de passe actuel incorrect ou nouveau mot de passe trop faible.');
       } else if (cause instanceof ErreurApi && cause.statut === 401) {
-        access.current = null;
-        synchroniserProfil(null);
+        synchroniserProfil(null, null);
         setEcran('connexion');
         setErreur('Votre session a expiré. Veuillez vous reconnecter.');
       } else {
@@ -203,6 +203,12 @@ export default function App() {
     }
   }
 
+  const gererSessionExpiree = useCallback(() => {
+    synchroniserProfil(null, null);
+    setEcran('connexion');
+    setErreur('Votre session a expiré. Veuillez vous reconnecter.');
+  }, [synchroniserProfil]);
+
   async function deconnecter() {
     if (verrou.current) return;
     verrou.current = true;
@@ -211,8 +217,7 @@ export default function App() {
     setSucces('');
     try {
       await fermerSession();
-      access.current = null;
-      synchroniserProfil(null);
+      synchroniserProfil(null, null);
       setEcran('connexion');
     } catch {
       setErreur('La déconnexion n’a pas été confirmée. Réessayez.');
@@ -279,88 +284,36 @@ export default function App() {
                     </>
                   )}
 
-                  {profil && ecran === 'profil' && (
-                    <>
-                      <View style={styles.identite}>
-                        <Text style={styles.nom}>{profil.first_name} {profil.last_name}</Text>
-                        <Text style={styles.description}>{profil.email} · Étudiant (protégé)</Text>
-                      </View>
-
-                      <Text style={styles.sectionTitre}>Modifier mon profil</Text>
-                      <Text style={styles.label}>Prénom</Text>
-                      <TextInput
-                        style={styles.champ}
-                        accessibilityLabel="Prénom"
-                        value={prenomEdition}
-                        maxLength={150}
-                        editable={!occupe}
-                        onChangeText={setPrenomEdition}
-                      />
-                      <Text style={styles.label}>Nom</Text>
-                      <TextInput
-                        style={styles.champ}
-                        accessibilityLabel="Nom"
-                        value={nomEdition}
-                        maxLength={150}
-                        editable={!occupe}
-                        onChangeText={setNomEdition}
-                      />
-                      <Bouton
-                        titre={occupe ? 'Enregistrement…' : 'Enregistrer le profil'}
-                        desactive={occupe}
-                        agir={() => void enregistrerProfil()}
-                      />
-
-                      <Text style={styles.sectionTitre}>Changer mon mot de passe</Text>
-                      <Text style={styles.label}>Mot de passe actuel</Text>
-                      <TextInput
-                        style={styles.champ}
-                        accessibilityLabel="Mot de passe actuel"
-                        value={mdpActuel}
-                        autoCapitalize="none"
-                        secureTextEntry
-                        maxLength={128}
-                        editable={!occupe}
-                        onChangeText={setMdpActuel}
-                      />
-                      <Text style={styles.label}>Nouveau mot de passe (12 caractères min.)</Text>
-                      <TextInput
-                        style={styles.champ}
-                        accessibilityLabel="Nouveau mot de passe"
-                        value={mdpNouveau}
-                        autoCapitalize="none"
-                        secureTextEntry
-                        maxLength={128}
-                        editable={!occupe}
-                        onChangeText={setMdpNouveau}
-                      />
-                      <Text style={styles.label}>Confirmer le nouveau mot de passe</Text>
-                      <TextInput
-                        style={styles.champ}
-                        accessibilityLabel="Confirmer le nouveau mot de passe"
-                        value={mdpConfirmation}
-                        autoCapitalize="none"
-                        secureTextEntry
-                        maxLength={128}
-                        editable={!occupe}
-                        onChangeText={setMdpConfirmation}
-                      />
-                      <Bouton
-                        titre={occupe ? 'Mise à jour…' : 'Changer le mot de passe'}
-                        desactive={occupe}
-                        agir={() => void modifierMotDePasse()}
-                      />
-                    </>
+                  {profil && accessActif && ecran === 'profil' && (
+                    <StudentWorkspace
+                      access={accessActif}
+                      profil={profil}
+                      occupe={occupe}
+                      prenomEdition={prenomEdition}
+                      nomEdition={nomEdition}
+                      mdpActuel={mdpActuel}
+                      mdpNouveau={mdpNouveau}
+                      mdpConfirmation={mdpConfirmation}
+                      succes={succes}
+                      erreur={erreur}
+                      onPrenomChange={setPrenomEdition}
+                      onNomChange={setNomEdition}
+                      onMdpActuelChange={setMdpActuel}
+                      onMdpNouveauChange={setMdpNouveau}
+                      onMdpConfirmationChange={setMdpConfirmation}
+                      onEnregistrerProfil={() => void enregistrerProfil()}
+                      onModifierMotDePasse={() => void modifierMotDePasse()}
+                      onDeconnecter={() => void deconnecter()}
+                      onSessionExpiree={gererSessionExpiree}
+                    />
                   )}
 
-                  {!!succes && <Text style={styles.succes} accessibilityLiveRegion="polite">{succes}</Text>}
-                  {!!erreur && <Text style={styles.erreur} accessibilityRole="alert" accessibilityLiveRegion="polite">{erreur}</Text>}
+                  {ecran !== 'profil' && !!erreur && (
+                    <Text style={styles.erreur} accessibilityRole="alert" accessibilityLiveRegion="polite">{erreur}</Text>
+                  )}
 
                   {ecran === 'connexion' && (
                     <Bouton titre={occupe ? 'Connexion…' : 'Se connecter'} desactive={occupe} agir={() => void connecter()} />
-                  )}
-                  {ecran === 'profil' && (
-                    <Bouton titre={occupe ? 'Déconnexion…' : 'Se déconnecter'} desactive={occupe} secondaire agir={() => void deconnecter()} />
                   )}
                   {ecran === 'blocage' && (
                     <Bouton titre="Réessayer" agir={() => void reprendre()} />
@@ -394,10 +347,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10, color: '#172d32', fontSize: 16, marginBottom: 4,
   },
   description: { color: '#435650', fontSize: 16, lineHeight: 24 },
-  identite: { gap: 6 },
-  nom: { color: '#172d32', fontSize: 20, fontWeight: '700' },
-  sectionTitre: { color: '#176653', fontSize: 16, fontWeight: '700', marginTop: 12 },
-  succes: { color: '#0f5132', backgroundColor: '#d1e7dd', fontSize: 15, lineHeight: 22, padding: 12, borderRadius: 6 },
   erreur: { color: '#842721', backgroundColor: '#fbebe9', fontSize: 15, lineHeight: 22, padding: 12, borderRadius: 6 },
   bouton: {
     minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center',

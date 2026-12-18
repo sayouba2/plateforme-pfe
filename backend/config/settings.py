@@ -8,6 +8,7 @@ variables du conteneur ou de la CI ailleurs). Voir config.local.example à la ra
 
 from datetime import timedelta
 from pathlib import Path
+from tempfile import gettempdir
 from urllib.parse import urlsplit
 
 import environ
@@ -41,9 +42,9 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.audit",
     "apps.offers",
+    "apps.applications",
     # Applications métier à créer au fil des phases :
-    # "apps.applications", "apps.agreements",
-    # "apps.internships", "apps.evaluations", "apps.assistant",
+    # "apps.agreements", "apps.internships", "apps.evaluations", "apps.assistant",
 ]
 
 MIDDLEWARE = [
@@ -114,6 +115,16 @@ CONFIRMATION_TOKEN_TTL = env.int("CONFIRMATION_TOKEN_TTL_SECONDS", default=24 * 
 PASSWORD_RESET_TOKEN_TTL = env.int("PASSWORD_RESET_TOKEN_TTL_SECONDS", default=30 * 60)
 # MFA TOTP administrateur obligatoire hors développement (ADM-01 / AS-ADM01 / PRD §8).
 ADMIN_MFA_REQUIRED = env.bool("DJANGO_ADMIN_MFA_REQUIRED", default=not DEBUG)
+# Candidatures & fichiers privés (F11, R2, R7, ASVS V5).
+MAX_ACTIVE_APPLICATIONS = env.int("MAX_ACTIVE_APPLICATIONS", default=10)
+_DEFAULT_PRIVATE_MEDIA = (
+    str(BASE_DIR / "var" / "private_media")
+    if DEBUG
+    else str(Path(gettempdir()) / "pfe_private_media")
+)
+PRIVATE_MEDIA_ROOT = Path(env("DJANGO_PRIVATE_MEDIA_ROOT", default=_DEFAULT_PRIVATE_MEDIA))
+DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 # Par défaut, aucun e-mail n'est réellement envoyé (tests et développement isolé).
 EMAIL_BACKEND = env(
     "DJANGO_EMAIL_BACKEND",
