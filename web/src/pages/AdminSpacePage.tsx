@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { evaluateRouteAccess } from '../auth/routeGuard.ts'
+import { AdminUsersPanel } from '../components/admin/AdminUsersPanel.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { useAuth } from '../context/useAuth.ts'
@@ -20,7 +21,7 @@ interface AdminSpacePageProps {
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
 }
 
-type AdminTab = 'entreprises' | 'audit'
+type AdminTab = 'entreprises' | 'utilisateurs' | 'audit'
 type AdminAccessState = 'loading' | 'verified' | 'forbidden' | 'unavailable'
 
 interface AuditFilterFormState {
@@ -47,6 +48,11 @@ const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ readonly value: string; readonly lab
   { value: 'auth_connexion', label: 'Connexion' },
   { value: 'auth_echec', label: 'Échec de connexion' },
   { value: 'auth_deconnexion', label: 'Déconnexion' },
+  { value: 'modification_profil', label: 'Modification du profil' },
+  { value: 'changement_mot_de_passe', label: 'Changement de mot de passe' },
+  { value: 'mfa_activation', label: 'Activation MFA' },
+  { value: 'mfa_verification', label: 'Vérification MFA' },
+  { value: 'consultation_utilisateurs', label: 'Consultation des utilisateurs' },
   { value: 'validation_convention', label: 'Décision sur une convention' },
   { value: 'affectation_encadrant', label: 'Affectation d’un encadrant' },
   { value: 'desactivation_compte', label: 'Désactivation d’un compte' },
@@ -153,6 +159,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
   const [auditForm, setAuditForm] = useState<AuditFilterFormState>(INITIAL_AUDIT_FORM)
   const [appliedAuditFilters, setAppliedAuditFilters] = useState<AuditLogFilters>({ page: 1 })
   const [auditReload, setAuditReload] = useState(0)
+  const [usersReload, setUsersReload] = useState(0)
   const [auditData, setAuditData] = useState<PaginatedResponse<AuditEvent> | null>(null)
   const [isLoadingAudit, setIsLoadingAudit] = useState(false)
   const [auditError, setAuditError] = useState<string | null>(null)
@@ -455,6 +462,8 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
               onClick={() => {
                 if (activeTab === 'entreprises') {
                   setPendingReload((prev) => prev + 1)
+                } else if (activeTab === 'utilisateurs') {
+                  setUsersReload((prev) => prev + 1)
                 } else {
                   setAuditReload((prev) => prev + 1)
                 }
@@ -485,6 +494,17 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             onClick={() => setActiveTab('entreprises')}
           >
             Comptes entreprise en attente ({pendingData?.count ?? 0})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="onglet-utilisateurs"
+            aria-selected={activeTab === 'utilisateurs'}
+            aria-controls="panneau-utilisateurs"
+            className={`admin-onglet ${activeTab === 'utilisateurs' ? 'admin-onglet--actif' : ''}`}
+            onClick={() => setActiveTab('utilisateurs')}
+          >
+            Utilisateurs (F43)
           </button>
           <button
             type="button"
@@ -677,6 +697,25 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
               </>
             ) : null}
           </section>
+        ) : activeTab === 'utilisateurs' ? (
+          <AdminUsersPanel
+            currentAdminId={user.id}
+            reloadTick={usersReload}
+            onSessionExpired={() => {
+              markSessionExpired()
+              onNavigate('/connexion', { replace: true })
+            }}
+            onForbidden={() => setAccessState('forbidden')}
+            onMfaRequired={() => onNavigate('/mfa', { replace: true })}
+            onSuccess={(msg) => {
+              setGlobalError(null)
+              setSuccessMessage(msg)
+            }}
+            onError={(msg) => {
+              setSuccessMessage(null)
+              setGlobalError(msg)
+            }}
+          />
         ) : (
           <section
             id="panneau-audit"

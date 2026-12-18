@@ -1,5 +1,8 @@
 import { getAppConfig, type AppConfig } from '../config/env.ts'
 import type {
+  AdminPasswordResetResult,
+  AdminUserAccount,
+  AdminUserFilters,
   AuditEvent,
   AuditLogFilters,
   PaginatedResponse,
@@ -13,6 +16,12 @@ export interface AdminService {
     signal?: AbortSignal,
   ): Promise<PaginatedResponse<PendingCompanyAccount>>
   validateCompanyAccount(accountId: number): Promise<PendingCompanyAccount>
+  listUsers(
+    filters?: AdminUserFilters,
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<AdminUserAccount>>
+  deactivateUser(userId: number): Promise<AdminUserAccount>
+  initiateUserPasswordReset(userId: number): Promise<AdminPasswordResetResult>
   listAuditLogs(
     filters?: AuditLogFilters,
     signal?: AbortSignal,
@@ -53,6 +62,36 @@ export function createAdminService(deps: AdminServiceDeps = {}): AdminService {
       return httpClient.request<PendingCompanyAccount>({
         method: 'POST',
         path: `/admin/company-accounts/${accountId}/validate`,
+        body: { confirmation: true },
+      })
+    },
+
+    listUsers(filters: AdminUserFilters = {}, signal?: AbortSignal) {
+      const query = buildQuery({
+        role: filters.role,
+        is_active: filters.is_active || undefined,
+        q: filters.q,
+        page: filters.page ?? 1,
+      })
+      return httpClient.request<PaginatedResponse<AdminUserAccount>>({
+        method: 'GET',
+        path: `/admin/users${query}`,
+        ...(signal ? { signal } : {}),
+      })
+    },
+
+    deactivateUser(userId: number) {
+      return httpClient.request<AdminUserAccount>({
+        method: 'POST',
+        path: `/admin/users/${userId}/deactivate`,
+        body: { confirmation: true },
+      })
+    },
+
+    initiateUserPasswordReset(userId: number) {
+      return httpClient.request<AdminPasswordResetResult>({
+        method: 'POST',
+        path: `/admin/users/${userId}/password-reset`,
         body: { confirmation: true },
       })
     },

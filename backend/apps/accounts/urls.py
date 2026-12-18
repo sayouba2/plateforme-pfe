@@ -61,6 +61,21 @@ urlpatterns = [
         admin_views.ValiderCompteEntrepriseView.as_view(),
         name="admin-company-account-validate",
     ),
+    path(
+        "admin/users",
+        admin_views.ListeUtilisateursAdminView.as_view(),
+        name="admin-users-list",
+    ),
+    path(
+        "admin/users/<int:pk>/deactivate",
+        admin_views.DesactiverUtilisateurAdminView.as_view(),
+        name="admin-user-deactivate",
+    ),
+    path(
+        "admin/users/<int:pk>/password-reset",
+        admin_views.ReinitialiserMotDePasseAdminView.as_view(),
+        name="admin-user-password-reset",
+    ),
     path("auth/mobile/login", mobile.MobileLoginView.as_view(), name="auth-mobile-login"),
     path("auth/mobile/refresh", mobile.MobileRefreshView.as_view(), name="auth-mobile-refresh"),
     path("auth/mobile/logout", mobile.MobileLogoutView.as_view(), name="auth-mobile-logout"),
