@@ -16,6 +16,16 @@ urlpatterns = [
         views.ConfirmationEtudiantView.as_view(),
         name="auth-confirmation-etudiant",
     ),
+    path(
+        "auth/register/company",
+        views.InscriptionEntrepriseView.as_view(),
+        name="auth-inscription-entreprise",
+    ),
+    path(
+        "auth/register/company/confirm",
+        views.ConfirmationEntrepriseView.as_view(),
+        name="auth-confirmation-entreprise",
+    ),
     path("auth/login", views.ConnexionView.as_view(), name="auth-connexion"),
     path("auth/logout", views.DeconnexionView.as_view(), name="auth-deconnexion"),
     path("me", views.MonCompteView.as_view(), name="mon-compte"),

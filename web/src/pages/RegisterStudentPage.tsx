@@ -250,7 +250,18 @@ export function RegisterStudentPage({
       </form>
 
       <p className="auth-pied-carte">
-        Déjà inscrit ?{' '}
+        Vous représentez une entreprise ?{' '}
+        <a
+          className="lien-texte"
+          href="/inscription-entreprise"
+          onClick={(event) => {
+            event.preventDefault()
+            onNavigate('/inscription-entreprise')
+          }}
+        >
+          Inscrire une entreprise
+        </a>
+        {' · '}
         <a
           className="lien-texte"
           href="/connexion"

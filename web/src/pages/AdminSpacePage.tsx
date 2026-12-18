@@ -10,7 +10,11 @@ import type {
   PaginatedResponse,
   PendingCompanyAccount,
 } from '../types/admin.ts'
-import { ApiClientError, type AuthenticatedUser } from '../types/auth.ts'
+import {
+  ApiClientError,
+  COMPANY_LEGAL_FORM_LABELS,
+  type AuthenticatedUser,
+} from '../types/auth.ts'
 
 interface AdminSpacePageProps {
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
@@ -526,6 +530,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                     <thead>
                       <tr>
                         <th scope="col">Entreprise</th>
+                        <th scope="col">Informations juridiques</th>
                         <th scope="col">Responsable</th>
                         <th scope="col">Adresse e-mail</th>
                         <th scope="col">E-mail confirmé</th>
@@ -537,10 +542,21 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                       {pendingData.results.map((account) => {
                         const managerName =
                           `${account.first_name} ${account.last_name}`.trim() || '—'
-                        const companyTitle = account.entreprise?.nom ?? 'Non renseignée'
-                        const companyMeta = [account.entreprise?.secteur, account.entreprise?.ville]
+                        const company = account.entreprise
+                        const companyTitle = company?.nom ?? 'Non renseignée'
+                        const companyMeta = [company?.secteur, company?.ville]
                           .filter(Boolean)
                           .join(' · ')
+                        const legalFormLabel = company?.forme_juridique
+                          ? (COMPANY_LEGAL_FORM_LABELS[company.forme_juridique] ??
+                            company.forme_juridique)
+                          : ''
+                        const hasLegalInfo = Boolean(
+                          legalFormLabel ||
+                            company?.ice ||
+                            company?.identifiant_fiscal ||
+                            company?.registre_commerce,
+                        )
                         return (
                           <tr key={account.id}>
                             <th scope="row" data-label="Entreprise">
@@ -549,6 +565,41 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                                 <div className="admin-cell-secondaire">{companyMeta}</div>
                               ) : null}
                             </th>
+                            <td data-label="Informations juridiques">
+                              {hasLegalInfo ? (
+                                <div className="admin-juridique-liste">
+                                  {legalFormLabel ? (
+                                    <div className="admin-cell-primaire">{legalFormLabel}</div>
+                                  ) : null}
+                                  {company?.ice ? (
+                                    <div className="admin-cell-secondaire">
+                                      ICE : {company.ice}{' '}
+                                      {company.ice_cle_valide === true ? (
+                                        <span className="admin-statut admin-statut--succes">
+                                          Clé mod 97 valide
+                                        </span>
+                                      ) : company.ice_cle_valide === false ? (
+                                        <span className="admin-statut admin-statut--attente">
+                                          Clé à vérifier
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  ) : null}
+                                  {company?.identifiant_fiscal ? (
+                                    <div className="admin-cell-secondaire">
+                                      IF / IFU : {company.identifiant_fiscal}
+                                    </div>
+                                  ) : null}
+                                  {company?.registre_commerce ? (
+                                    <div className="admin-cell-secondaire">
+                                      RC : {company.registre_commerce}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ) : (
+                                <span className="admin-cell-secondaire">Non renseignées</span>
+                              )}
+                            </td>
                             <td data-label="Responsable">{managerName}</td>
                             <td data-label="Adresse e-mail">{account.email}</td>
                             <td data-label="E-mail confirmé">
@@ -878,6 +929,48 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                   </dd>
                 </div>
                 <div className="profil-item">
+                  <dt>Forme juridique</dt>
+                  <dd>
+                    {targetAccount.entreprise?.forme_juridique
+                      ? (COMPANY_LEGAL_FORM_LABELS[targetAccount.entreprise.forme_juridique] ??
+                        targetAccount.entreprise.forme_juridique)
+                      : '—'}
+                  </dd>
+                </div>
+                <div className="profil-item">
+                  <dt>ICE</dt>
+                  <dd>
+                    {targetAccount.entreprise?.ice ? (
+                      <>
+                        {targetAccount.entreprise.ice}{' '}
+                        {targetAccount.entreprise.ice_cle_valide === true ? (
+                          <span className="admin-statut admin-statut--succes">
+                            Clé mod 97 valide
+                          </span>
+                        ) : targetAccount.entreprise.ice_cle_valide === false ? (
+                          <span className="admin-statut admin-statut--attente">
+                            Clé à vérifier
+                          </span>
+                        ) : null}
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </dd>
+                </div>
+                <div className="profil-item">
+                  <dt>Identifiant fiscal (IF / IFU)</dt>
+                  <dd>{targetAccount.entreprise?.identifiant_fiscal || '—'}</dd>
+                </div>
+                <div className="profil-item">
+                  <dt>Registre de commerce (RC / RCE)</dt>
+                  <dd>{targetAccount.entreprise?.registre_commerce || '—'}</dd>
+                </div>
+                <div className="profil-item">
+                  <dt>Adresse du siège</dt>
+                  <dd>{targetAccount.entreprise?.adresse || '—'}</dd>
+                </div>
+                <div className="profil-item">
                   <dt>Responsable</dt>
                   <dd>
                     {`${targetAccount.first_name} ${targetAccount.last_name}`.trim()} (#
@@ -889,6 +982,26 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
                   <dd>{targetAccount.email}</dd>
                 </div>
               </dl>
+              <p className="admin-liens-officiels">
+                Vérification officielle (portails externes) :{' '}
+                <a
+                  className="lien-texte"
+                  href="https://www.ice.gov.ma/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Portail ICE
+                </a>
+                {' · '}
+                <a
+                  className="lien-texte"
+                  href="https://www.directinfo.ma/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  DirectInfo (OMPIC)
+                </a>
+              </p>
               <p className="admin-dialog-note">
                 Cette décision est journalisée de manière immuable avec votre identifiant
                 administrateur.

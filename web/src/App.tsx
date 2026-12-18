@@ -6,12 +6,14 @@ import { ProtectedRoute } from './components/layout/ProtectedRoute.tsx'
 import { AuthProvider } from './context/AuthContext.tsx'
 import { AdminSpacePage } from './pages/AdminSpacePage.tsx'
 import { CompanyOffersPage } from './pages/CompanyOffersPage.tsx'
+import { ConfirmCompanyEmailPage } from './pages/ConfirmCompanyEmailPage.tsx'
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { OfferDetailPage } from './pages/OfferDetailPage.tsx'
 import { OfferFormPage } from './pages/OfferFormPage.tsx'
 import { OffersCatalogPage } from './pages/OffersCatalogPage.tsx'
+import { RegisterCompanyPage } from './pages/RegisterCompanyPage.tsx'
 import { RegisterStudentPage } from './pages/RegisterStudentPage.tsx'
 import { StudentSpacePage } from './pages/StudentSpacePage.tsx'
 import { useAppRouter } from './router/useAppRouter.ts'
@@ -31,8 +33,16 @@ function AppRoutes() {
     return <RegisterStudentPage onNavigate={navigate} />
   }
 
+  if (pathname === '/inscription-entreprise') {
+    return <RegisterCompanyPage onNavigate={navigate} />
+  }
+
   if (pathname === '/confirmation') {
     return <ConfirmEmailPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/confirmation-entreprise') {
+    return <ConfirmCompanyEmailPage onNavigate={navigate} />
   }
 
   if (pathname === '/espace-etudiant') {

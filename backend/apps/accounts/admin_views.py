@@ -25,9 +25,24 @@ User = get_user_model()
 
 
 class EntrepriseResumeSerializer(serializers.ModelSerializer):
+    ice_cle_valide = serializers.BooleanField(read_only=True, allow_null=True)
+
     class Meta:
         model = Entreprise
-        fields = ["id", "nom", "secteur", "ville", "creee_le", "validee_le"]
+        fields = [
+            "id",
+            "nom",
+            "secteur",
+            "ville",
+            "forme_juridique",
+            "ice",
+            "ice_cle_valide",
+            "identifiant_fiscal",
+            "registre_commerce",
+            "adresse",
+            "creee_le",
+            "validee_le",
+        ]
         read_only_fields = fields
 
 

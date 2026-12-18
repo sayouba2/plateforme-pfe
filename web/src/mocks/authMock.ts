@@ -1,13 +1,18 @@
 import {
   ApiClientError,
   type AuthenticatedUser,
+  type CompanyRegistrationPayload,
   type LoginPayload,
   type StudentRegistrationPayload,
   type StudentRegistrationResponse,
 } from '../types/auth.ts'
 import {
   isInstitutionalStudentEmail,
+  isValidCompanyLegalForm,
   isValidEmailSyntax,
+  isValidIceFormat,
+  isValidIfFormat,
+  isValidRcFormat,
   normalizeEmail,
   validatePasswordLength,
 } from '../validation/authValidation.ts'
@@ -18,7 +23,18 @@ export interface AuthMockOptions {
 }
 
 const DEMO_SESSION_KEY = 'pfe_mock_session_email'
-const FORBIDDEN_CLIENT_KEYS = new Set(['role', 'status', 'owner', 'company_id', 'grade'])
+const FORBIDDEN_CLIENT_KEYS = new Set([
+  'role',
+  'status',
+  'owner',
+  'company_id',
+  'grade',
+  'is_active',
+  'is_staff',
+  'is_superuser',
+  'est_validee',
+  'validee_le',
+])
 
 const MOCK_USERS: Readonly<Record<string, AuthenticatedUser & { readonly active: boolean }>> = {
   'etudiant.test@uca.ac.ma': {
@@ -85,6 +101,8 @@ function wait(ms: number): Promise<void> {
 export interface AuthMockDriver {
   registerStudent(payload: StudentRegistrationPayload): Promise<StudentRegistrationResponse>
   confirmStudentEmail(token: string): Promise<void>
+  registerCompany(payload: CompanyRegistrationPayload): Promise<StudentRegistrationResponse>
+  confirmCompanyEmail(token: string): Promise<void>
   login(payload: LoginPayload): Promise<AuthenticatedUser>
   getMe(): Promise<AuthenticatedUser>
   logout(): Promise<void>
@@ -162,6 +180,91 @@ export function createAuthMockDriver(options: AuthMockOptions = {}): AuthMockDri
     },
 
     async confirmStudentEmail(token: string): Promise<void> {
+      await wait(latencyMs)
+
+      if (!token.trim()) {
+        throw new ApiClientError({
+          status: 422,
+          code: 'VALIDATION_ERROR',
+          message: 'Certains champs sont invalides.',
+          fieldErrors: { token: ['Ce champ est obligatoire.'] },
+        })
+      }
+
+      if (token === 'jeton-invalide') {
+        throw new ApiClientError({
+          status: 422,
+          code: 'CONFIRMATION_LINK_INVALID',
+          message: 'Ce lien est invalide, expiré ou déjà utilisé.',
+        })
+      }
+    },
+
+    async registerCompany(
+      payload: CompanyRegistrationPayload,
+    ): Promise<StudentRegistrationResponse> {
+      await wait(latencyMs)
+
+      for (const key of Object.keys(payload)) {
+        if (FORBIDDEN_CLIENT_KEYS.has(key)) {
+          throw new ApiClientError({
+            status: 422,
+            code: 'VALIDATION_ERROR',
+            message: 'Champ non autorisé.',
+            fieldErrors: { [key]: ['Champ non autorisé.'] },
+          })
+        }
+      }
+
+      const fieldErrors: Record<string, string[]> = {}
+      const email = normalizeEmail(payload.email)
+      if (!payload.first_name.trim()) {
+        fieldErrors.first_name = ['Ce champ est obligatoire.']
+      }
+      if (!payload.last_name.trim()) {
+        fieldErrors.last_name = ['Ce champ est obligatoire.']
+      }
+      if (!isValidEmailSyntax(email)) {
+        fieldErrors.email = ['Veuillez saisir une adresse e-mail valide.']
+      }
+      if (payload.company_name.trim().length < 2) {
+        fieldErrors.company_name = ['Le nom de l’entreprise doit contenir au moins 2 caractères.']
+      }
+      if (!isValidCompanyLegalForm(payload.company_legal_form)) {
+        fieldErrors.company_legal_form = ['La forme juridique est invalide.']
+      }
+      if (!isValidIceFormat(payload.company_ice)) {
+        fieldErrors.company_ice = ['L’ICE doit contenir exactement 15 chiffres.']
+      }
+      if (!isValidIfFormat(payload.company_if)) {
+        fieldErrors.company_if = ['L’identifiant fiscal doit contenir entre 7 et 10 chiffres.']
+      }
+      if (!isValidRcFormat(payload.company_rc)) {
+        fieldErrors.company_rc = ['Le registre de commerce est invalide.']
+      }
+      if (payload.company_address.trim().length < 5) {
+        fieldErrors.company_address = ['L’adresse du siège doit contenir au moins 5 caractères.']
+      }
+      const passwordError = validatePasswordLength(payload.password)
+      if (passwordError) {
+        fieldErrors.password = [passwordError]
+      }
+
+      if (Object.keys(fieldErrors).length > 0) {
+        throw new ApiClientError({
+          status: 422,
+          code: 'VALIDATION_ERROR',
+          message: 'Certains champs sont invalides.',
+          fieldErrors,
+        })
+      }
+
+      return {
+        detail: "Si l'adresse est admissible, un e-mail vient d'être envoyé.",
+      }
+    },
+
+    async confirmCompanyEmail(token: string): Promise<void> {
       await wait(latencyMs)
 
       if (!token.trim()) {

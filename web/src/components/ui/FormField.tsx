@@ -5,11 +5,13 @@ interface FormFieldProps {
   readonly name: string
   readonly label: string
   readonly type?: InputHTMLAttributes<HTMLInputElement>['type']
+  readonly inputMode?: InputHTMLAttributes<HTMLInputElement>['inputMode']
   readonly value: string
   readonly onChange: (value: string) => void
   readonly autoComplete?: HTMLInputAutoCompleteAttribute | undefined
   readonly placeholder?: string | undefined
   readonly hint?: string | undefined
+  readonly hintTone?: 'default' | 'success' | 'warning'
   readonly error?: string | undefined
   readonly required?: boolean
   readonly disabled?: boolean
@@ -21,11 +23,13 @@ export function FormField({
   name,
   label,
   type = 'text',
+  inputMode,
   value,
   onChange,
   autoComplete,
   placeholder,
   hint,
+  hintTone = 'default',
   error,
   required = false,
   disabled = false,
@@ -34,6 +38,12 @@ export function FormField({
   const hintId = hint ? `${id}-hint` : undefined
   const errorId = error ? `${id}-error` : undefined
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined
+  const hintClass =
+    hintTone === 'success'
+      ? 'champ-aide champ-aide--valide'
+      : hintTone === 'warning'
+        ? 'champ-aide champ-aide--attention'
+        : 'champ-aide'
 
   return (
     <div className="champ">
@@ -50,6 +60,7 @@ export function FormField({
         id={id}
         name={name}
         type={type}
+        inputMode={inputMode}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         autoComplete={autoComplete}
@@ -62,7 +73,7 @@ export function FormField({
         className={`champ-input${error ? ' champ-input--erreur' : ''}`}
       />
       {hint ? (
-        <p id={hintId} className="champ-aide">
+        <p id={hintId} className={hintClass}>
           {hint}
         </p>
       ) : null}

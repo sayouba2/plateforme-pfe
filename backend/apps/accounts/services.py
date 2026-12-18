@@ -65,6 +65,25 @@ def envoyer_confirmation(utilisateur, jeton: str) -> None:
     )
 
 
+def envoyer_confirmation_entreprise(utilisateur, jeton: str) -> None:
+    lien = f"{settings.PUBLIC_WEB_URL}/confirmation-entreprise#token={jeton}"
+    duree_heures = settings.CONFIRMATION_TOKEN_TTL // 3600
+    _envoyer(
+        utilisateur.email,
+        "Confirmez votre adresse e-mail entreprise",
+        (
+            "Bonjour,\n\n"
+            "Une demande d'inscription entreprise a été enregistrée sur la plateforme "
+            "de gestion des stages / PFE.\n"
+            f"Pour confirmer votre adresse e-mail, ouvrez ce lien :\n\n{lien}\n\n"
+            f"Ce lien expire dans {duree_heures} heures et ne sert qu'une fois.\n"
+            "Après confirmation de votre adresse, votre compte restera en attente de "
+            "validation par un administrateur avant toute connexion.\n"
+            "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n"
+        ),
+    )
+
+
 def envoyer_information_compte(email: str) -> None:
     _envoyer(
         email,
@@ -131,19 +150,74 @@ def inscrire_etudiant(donnees: dict) -> None:
         envoyer_confirmation(utilisateur, jeton)
 
 
-def confirmer_adresse(jeton: str) -> None:
-    """Active un compte en attente. Lève ``ConfirmationInvalide`` sinon."""
+def inscrire_responsable_entreprise(donnees: dict) -> None:
+    """Crée un compte entreprise inactif et son entreprise en attente (F01, R3, #129, #136).
+
+    Réponse publique identique en cas de doublon ; aucun compte existant n'est altéré.
+    Si un compte ``responsable_entreprise`` existant attend encore sa confirmation e-mail,
+    son lien est renouvelé (l'ancien devient inutilisable).
+    """
+    email = donnees["email"]
+    try:
+        with transaction.atomic():
+            utilisateur = User.objects.select_for_update().filter(email__iexact=email).first()
+            if utilisateur is None:
+                utilisateur = User.objects.create_user(
+                    username=email,
+                    email=email,
+                    first_name=donnees["first_name"],
+                    last_name=donnees["last_name"],
+                    password=donnees["password"],
+                    role=Role.RESPONSABLE_ENTREPRISE,
+                    is_active=False,
+                    en_attente_confirmation=True,
+                )
+                Entreprise.objects.create(
+                    responsable=utilisateur,
+                    nom=donnees["company_name"],
+                    secteur=donnees.get("company_sector", ""),
+                    ville=donnees.get("company_city", ""),
+                    forme_juridique=donnees["company_legal_form"],
+                    ice=donnees["company_ice"],
+                    identifiant_fiscal=donnees["company_if"],
+                    registre_commerce=donnees["company_rc"],
+                    adresse=donnees["company_address"],
+                    validee_le=None,
+                    validee_par=None,
+                )
+            jeton = None
+            if (
+                utilisateur.role == Role.RESPONSABLE_ENTREPRISE
+                and utilisateur.en_attente_confirmation
+                and not utilisateur.is_active
+            ):
+                jeton = _preparer_confirmation(utilisateur)
+    except IntegrityError:
+        logger.info("Inscription entreprise concurrente pour une même adresse ignorée.")
+        return
+
+    if jeton is None:
+        envoyer_information_compte(utilisateur.email)
+    else:
+        envoyer_confirmation_entreprise(utilisateur, jeton)
+
+
+def confirmer_adresse(jeton: str, *, role_attendu: str | None = None) -> None:
+    """Confirme un jeton en attente. Lève ``ConfirmationInvalide`` sinon.
+
+    R3 : un responsable entreprise reste ``is_active=False`` après confirmation
+    jusqu'à la validation administrative dédiée (F40, #45).
+    """
     empreinte = hacher_jeton(jeton)
     with transaction.atomic():
-        utilisateur = (
-            User.objects.select_for_update()
-            .filter(
-                confirmation_token_hash=empreinte,
-                en_attente_confirmation=True,
-                is_active=False,
-            )
-            .first()
+        queryset = User.objects.select_for_update().filter(
+            confirmation_token_hash=empreinte,
+            en_attente_confirmation=True,
+            is_active=False,
         )
+        if role_attendu is not None:
+            queryset = queryset.filter(role=role_attendu)
+        utilisateur = queryset.first()
         maintenant = timezone.now()
         if (
             utilisateur is None
