@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/v1/", include("apps.offers.urls")),
     path("api/v1/", include("apps.applications.urls")),
     path("api/v1/", include("apps.internships.urls")),
+    path("api/v1/", include("apps.assistant.urls")),
 ]
 
 if settings.API_DOCS_ENABLED:

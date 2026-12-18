@@ -6,7 +6,7 @@ import {
 type Methode = 'GET' | 'POST' | 'PATCH';
 
 const ROUTE_AUTORISEE =
-  /^\/(?:auth\/mobile\/(?:login|refresh|logout|me|profile|password)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?|my-stages(?:\?[^#]*)?|stages\/[1-9]\d*\/(?:reports|evaluation))$/;
+  /^\/(?:auth\/mobile\/(?:login|refresh|logout|me|profile|password)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?|my-stages(?:\?[^#]*)?|stages\/[1-9]\d*\/(?:reports|evaluation)|assistant\/query)$/;
 
 export type Jetons = { access: string; refresh: string };
 export type Profil = { id: number; email: string; first_name: string; last_name: string; role: 'etudiant' };
@@ -80,6 +80,23 @@ export type EvaluationEtudiant = {
   note_entreprise: string;
   appreciation_entreprise: string;
   finalisee_le: string;
+};
+
+export type SourceAssistant = {
+  fragment_id: number;
+  document_id: number;
+  document_titre: string;
+  extrait: string;
+};
+
+export type ReponseAssistant = {
+  reponse: string;
+  sans_source: boolean;
+  sources: SourceAssistant[];
+  avertissement: string;
+  indicatif: boolean;
+  modele_version: string;
+  prompt_version: string;
 };
 
 export type PageReponse<T> = {
@@ -399,6 +416,22 @@ export async function consulterEvaluationStage(
   const reponse = await requete(`/stages/${stageId}/evaluation`, undefined, access, 'GET');
   if (typeof reponse === 'object' && reponse !== null && 'stage_id' in reponse) {
     return reponse as EvaluationEtudiant;
+  }
+  throw new ErreurApi(0);
+}
+
+export async function interrogerAssistant(
+  access: string,
+  question: string,
+): Promise<ReponseAssistant> {
+  const reponse = await requete(
+    '/assistant/query',
+    { question: question.trim().slice(0, 500) },
+    access,
+    'POST',
+  );
+  if (typeof reponse === 'object' && reponse !== null && 'reponse' in reponse) {
+    return reponse as ReponseAssistant;
   }
   throw new ErreurApi(0);
 }

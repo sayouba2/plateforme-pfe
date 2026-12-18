@@ -44,8 +44,7 @@ INSTALLED_APPS = [
     "apps.offers",
     "apps.applications",
     "apps.internships",
-    # Applications métier à créer au fil des phases :
-    # "apps.evaluations", "apps.assistant",
+    "apps.assistant",
 ]
 
 MIDDLEWARE = [
@@ -126,6 +125,18 @@ _DEFAULT_PRIVATE_MEDIA = (
 PRIVATE_MEDIA_ROOT = Path(env("DJANGO_PRIVATE_MEDIA_ROOT", default=_DEFAULT_PRIVATE_MEDIA))
 DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
+# Politique dédiée à l'assistant réglementaire RAG (F04, F44, AS-ADM10..12, D5).
+# Seuils distincts des 5 Mo de CV/rapports afin de borner l'extraction et l'inférence.
+RAG_MAX_DOCUMENT_BYTES = env.int("RAG_MAX_DOCUMENT_BYTES", default=512 * 1024)
+RAG_MAX_DOCUMENT_CHARS = env.int("RAG_MAX_DOCUMENT_CHARS", default=50_000)
+RAG_MAX_FRAGMENTS_PER_DOCUMENT = env.int("RAG_MAX_FRAGMENTS_PER_DOCUMENT", default=80)
+RAG_MAX_QUESTION_CHARS = env.int("RAG_MAX_QUESTION_CHARS", default=500)
+RAG_MAX_RESPONSE_CHARS = env.int("RAG_MAX_RESPONSE_CHARS", default=2000)
+RAG_MAX_CONCURRENT_REQUESTS = env.int("RAG_MAX_CONCURRENT_REQUESTS", default=4)
+RAG_OLLAMA_BASE_URL = env("RAG_OLLAMA_BASE_URL", default="")
+RAG_OLLAMA_MODEL = env("RAG_OLLAMA_MODEL", default="llama3.2:3b")
+RAG_OLLAMA_TIMEOUT_SECONDS = env.int("RAG_OLLAMA_TIMEOUT_SECONDS", default=15)
+
 # Par défaut, aucun e-mail n'est réellement envoyé (tests et développement isolé).
 EMAIL_BACKEND = env(
     "DJANGO_EMAIL_BACKEND",
@@ -199,6 +210,8 @@ REST_FRAMEWORK = {
         "connexion": env("DJANGO_THROTTLE_CONNEXION", default="5/min"),
         "mfa": env("DJANGO_THROTTLE_MFA", default="5/min"),
         "reset": env("DJANGO_THROTTLE_RESET", default="5/hour"),
+        "rag_query": env("DJANGO_THROTTLE_RAG_QUERY", default="20/min"),
+        "rag_ingest": env("DJANGO_THROTTLE_RAG_INGEST", default="10/hour"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     # Format d'erreur commun : 422 pour une saisie invalide, 401 sans session.
@@ -257,6 +270,8 @@ SPECTACULAR_SETTINGS = {
         "StatutConventionEnum": "apps.internships.models.StatutConvention",
         "StatutStageEnum": "apps.internships.models.StatutStage",
         "TypeRapportEnum": "apps.internships.models.TypeRapport",
+        "StatutDocumentRagEnum": "apps.assistant.models.StatutDocumentRag",
+        "FormatDocumentRagEnum": "apps.assistant.models.FormatDocumentRag",
     },
 }
 
