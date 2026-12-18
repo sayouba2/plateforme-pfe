@@ -107,13 +107,13 @@ tracée, et les événements ne contiennent ni secrets ni contenu de documents p
 | AUT-01 | Chaque permission de rôle × chacun des cinq rôles | Le seul rôle attendu passe ; les autres reçoivent 403 | Tests des permissions du socle réussis localement : `test_comptes.py` |
 | AUT-02 | Compte désactivé ou anonyme sur chaque permission | Refus, même avec une identité injectée dans la requête de test | Tests des permissions du socle réussis localement |
 | AUT-03 | Rôle inconnu / privilèges Django incohérents écrits directement en base | Contrainte SQL en échec | Tests réussis localement sur PostgreSQL |
-| OBJ-01 | Lire, modifier, lister ou télécharger un objet d'un autre propriétaire | 404 ou absence dans la liste | À livrer avec chaque domaine métier |
-| OBJ-02 | Tuteur/encadrant réaffecté ; stage d'une autre entreprise | Ancien accès refusé | À livrer avec les affectations |
-| PROP-01 | Injection de rôle, propriétaire, entreprise, statut ou note dans un payload générique | Champs protégés ; aucune élévation de privilèges | À livrer avec les serializers |
-| CAND-01 | Dix candidatures soumises, puis une onzième | Dix réussites puis 409 | À livrer avec F11 |
-| CAND-02 | Deux soumissions simultanées à partir de neuf actives | Un seul succès ; dix actives en base | Test transactionnel PostgreSQL à livrer |
-| CAND-03 | Deux candidatures pour la même offre, y compris après retrait | Contrainte d'unicité ; 409 explicite | À livrer avec F11 |
-| ETAT-01 | Acceptation concurrente, double convention ou transition depuis un état final | Une seule transition et une seule convention | À livrer avec F23/F24/F41 |
+| OBJ-01 | Lire, modifier, lister ou télécharger un objet d'un autre propriétaire | 404 ou absence dans la liste | Couvert sur offres, candidatures, stages encadrant (`test_offres_brouillon.py`, `test_candidatures.py`, `test_conventions_stages_suivi.py`) |
+| OBJ-02 | Tuteur/encadrant réaffecté ; stage d'une autre entreprise | Ancien accès refusé | Couvert sur réaffectation d'encadrant (`test_conventions_stages_suivi.py`, PostgreSQL) |
+| PROP-01 | Injection de rôle, propriétaire, entreprise, statut ou note dans un payload générique | Champs protégés ; aucune élévation de privilèges | Couvert sur comptes, profils, offres, candidatures, conventions, affectations |
+| CAND-01 | Dix candidatures soumises, puis une onzième | Dix réussites puis 409 | Couvert (`test_candidatures.py`) |
+| CAND-02 | Deux soumissions simultanées à partir de neuf actives | Un seul succès ; dix actives en base | Couvert sur PostgreSQL (`test_candidatures.py`) |
+| CAND-03 | Deux candidatures pour la même offre, y compris après retrait | Contrainte d'unicité ; 409 explicite | Couvert (`test_candidatures.py`) |
+| ETAT-01 | Acceptation concurrente, double convention ou transition depuis un état final | Une seule transition et une seule convention | Couvert sur PostgreSQL (`test_conventions_stages_suivi.py`) |
 | EVAL-01 | Note seule, fiche seule, puis les deux | `terminé`, `terminé`, puis `évalué` ; pas de double validation | À livrer avec F32/F33 |
 | RAG-01 | Requête proche d'un fragment réservé à un autre rôle | Aucun fragment ni citation hors périmètre | À livrer avec F04 |
 
