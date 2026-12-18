@@ -9,6 +9,7 @@ urlpatterns = [
     path("api/v1/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.audit.urls")),
     path("api/v1/", include("apps.offers.urls")),
+    path("api/v1/", include("apps.applications.urls")),
 ]
 
 if settings.API_DOCS_ENABLED:

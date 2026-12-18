@@ -92,6 +92,8 @@ Puis se connecter sur le web avec `responsable.demo@example.com`.
 | AS-ENT05 (#141) | transition interdite, champs forgés ou concurrence | `409 INVALID_STATE`, `422` strict, `select_for_update` PostgreSQL, `CheckConstraint` | `test_offres_publication.py`, `web/tests/offers.test.ts` |
 | AS-E13 (#142) | consulter un brouillon, une offre fermée ou d'entreprise non validée | queryset `PUBLISHED` + entreprise validée et active, `404` uniforme anti-énumération | `test_offres_catalogue.py`, `web/tests/catalog.test.ts` |
 | AS-OFF-SEARCH (#143) | accès anonyme (R8), SQLi, saturation pagination/débit ou fuite BOPLA | `401` sans session, ORM paramétré + `SerializerStrict` (`422`), plafond 100, throttle DRF, liste blanche publique | `test_offres_catalogue.py`, `web/tests/catalog.test.ts` |
+| AS-ETU04 (#158) | faux PDF / JS embarqué / path traversal / > 5 Mo (R7) / doublon R1 / dépassement R2 en concurrence | validation `%PDF-` + structure + rejet `/JavaScript`/`/JS`/`/Launch`, clé UUID privée, `UniqueConstraint` R1, `select_for_update()` R2 ≤ 10 | `test_candidatures.py` |
+| AS-ETU05 (#159) | accès ou retrait d'une candidature tierce (BOLA), contournement R1 par retrait, vol de CV PDF | `404` BOLA, retrait `soumise → retiree` conservant l'historique et R1, téléchargement contrôlé `attachment` + `nosniff` + `no-store` + audit | `test_candidatures.py` |
 
 ## Preuves de démonstration
 

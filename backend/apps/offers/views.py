@@ -17,7 +17,9 @@ from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.mobile import AuthentificationMobile
 from apps.accounts.permissions import EstAccesCatalogueAutorise, EstResponsableEntrepriseValidee
+from apps.core.authentication import AuthentificationSession
 
 from .exceptions import OffreNonModifiable, TransitionInvalide
 from .models import Offre, StatutOffre
@@ -199,8 +201,10 @@ class VueCatalogueOffres(generics.GenericAPIView):
 
     Ne renvoie exclusivement que les offres publiées rattachées à une entreprise validée
     (règle R3) et active ; tout accès anonyme est refusé (401, règle R8).
+    Accepte la session web et le JWT mobile étudiant.
     """
 
+    authentication_classes = [AuthentificationSession, AuthentificationMobile]
     permission_classes = [IsAuthenticated, EstAccesCatalogueAutorise]
     serializer_class = OffreCatalogueSerializer
 

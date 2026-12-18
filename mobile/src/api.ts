@@ -3,21 +3,51 @@ import {
   isSslPinningAvailable,
 } from 'react-native-ssl-public-key-pinning';
 
-type Route =
-  | '/auth/mobile/login'
-  | '/auth/mobile/refresh'
-  | '/auth/mobile/logout'
-  | '/auth/mobile/me'
-  | '/auth/mobile/profile'
-  | '/auth/mobile/password';
-
 type Methode = 'GET' | 'POST' | 'PATCH';
+
+const ROUTE_AUTORISEE =
+  /^\/(?:auth\/mobile\/(?:login|refresh|logout|me|profile|password)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?)$/;
 
 export type Jetons = { access: string; refresh: string };
 export type Profil = { id: number; email: string; first_name: string; last_name: string; role: 'etudiant' };
 
+export type OffreCatalogue = {
+  id: number;
+  title: string;
+  description: string;
+  skills: string;
+  location: string;
+  start_date: string;
+  application_deadline: string;
+  company_name: string;
+  company_sector: string;
+  company_city: string;
+};
+
+export type StatutCandidature = 'soumise' | 'acceptee' | 'refusee' | 'retiree';
+
+export type CandidatureEtudiant = {
+  id: number;
+  offer_id: number;
+  offer_title: string;
+  offer_location: string;
+  company_name: string;
+  statut: StatutCandidature;
+  message_motivation: string;
+  cv_nom_original: string;
+  cv_taille: number;
+  soumise_le: string;
+};
+
+export type PageReponse<T> = {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+};
+
 export class ErreurApi extends Error {
-  constructor(readonly statut: number) {
+  constructor(readonly statut: number, readonly code?: string) {
     super('La requête a été refusée.');
   }
 }
@@ -68,13 +98,29 @@ export function preparerTransport(): Promise<string> {
   return transport;
 }
 
+function extraireCodeErreur(texte: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(texte);
+    if (typeof parsed === 'object' && parsed !== null && 'code' in parsed && typeof parsed.code === 'string') {
+      return parsed.code;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 async function requete(
-  route: Route,
-  corps?: Record<string, string>,
+  route: string,
+  corps?: Record<string, string> | FormData,
   access?: string,
   methode?: Methode,
 ): Promise<unknown> {
+  if (!ROUTE_AUTORISEE.test(route)) {
+    throw new ErreurApi(0);
+  }
   const url = (await preparerTransport()) + route;
+  const estFormData = typeof FormData !== 'undefined' && corps instanceof FormData;
   const verbe: Methode = methode ?? (corps ? 'POST' : 'GET');
 
   // Le fetch global d’Expo SDK 57 emploie un autre transport natif.
@@ -83,18 +129,18 @@ async function requete(
     const demande = new XMLHttpRequest();
     const refuser = () => reject(new ErreurApi(0));
     demande.open(verbe, url);
-    demande.timeout = 12000;
+    demande.timeout = 20000;
     demande.withCredentials = false;
     demande.setRequestHeader('Accept', 'application/json');
     demande.setRequestHeader('Cache-Control', 'no-store');
     if (access) demande.setRequestHeader('Authorization', 'Bearer ' + access);
-    if (corps) demande.setRequestHeader('Content-Type', 'application/json');
+    if (corps && !estFormData) demande.setRequestHeader('Content-Type', 'application/json');
 
     demande.onerror = demande.ontimeout = demande.onabort = refuser;
     demande.onload = () => {
       if (demande.responseURL !== url) return refuser();
       if (demande.status < 200 || demande.status >= 300) {
-        reject(new ErreurApi(demande.status));
+        reject(new ErreurApi(demande.status, extraireCodeErreur(demande.responseText)));
         return;
       }
       if (demande.status === 204) {
@@ -107,7 +153,11 @@ async function requete(
         refuser();
       }
     };
-    demande.send(corps ? JSON.stringify(corps) : null);
+    if (estFormData) {
+      demande.send(corps);
+    } else {
+      demande.send(corps ? JSON.stringify(corps) : null);
+    }
   });
 }
 
@@ -184,4 +234,78 @@ export async function changerMotDePasse(
       'POST',
     ),
   );
+}
+
+function verifierPage<T>(reponse: unknown): PageReponse<T> {
+  if (
+    typeof reponse === 'object' &&
+    reponse !== null &&
+    'count' in reponse &&
+    typeof reponse.count === 'number' &&
+    'results' in reponse &&
+    Array.isArray(reponse.results)
+  ) {
+    return {
+      count: reponse.count,
+      next: 'next' in reponse && typeof reponse.next === 'string' ? reponse.next : null,
+      previous: 'previous' in reponse && typeof reponse.previous === 'string' ? reponse.previous : null,
+      results: reponse.results as T[],
+    };
+  }
+  throw new ErreurApi(0);
+}
+
+export async function listerOffres(
+  access: string,
+  options: { q?: string; page?: number } = {},
+): Promise<PageReponse<OffreCatalogue>> {
+  const params = new URLSearchParams();
+  if (options.q?.trim()) params.set('q', options.q.trim().slice(0, 100));
+  if (options.page && options.page > 1) params.set('page', String(options.page));
+  const suffixe = params.toString() ? `?${params.toString()}` : '';
+  return verifierPage<OffreCatalogue>(await requete(`/offers${suffixe}`, undefined, access, 'GET'));
+}
+
+export async function postulerOffre(
+  access: string,
+  offreId: number,
+  cv: { uri: string; name: string },
+  messageMotivation: string,
+): Promise<CandidatureEtudiant> {
+  const form = new FormData();
+  // React Native FormData accepte { uri, name, type } pour envoyer un fichier PDF natif.
+  form.append('cv', {
+    uri: cv.uri,
+    name: cv.name,
+    type: 'application/pdf',
+  } as unknown as Blob);
+  if (messageMotivation.trim()) {
+    form.append('message_motivation', messageMotivation.trim().slice(0, 2000));
+  }
+  const reponse = await requete(`/offers/${offreId}/apply`, form, access, 'POST');
+  if (typeof reponse === 'object' && reponse !== null && 'id' in reponse) {
+    return reponse as CandidatureEtudiant;
+  }
+  throw new ErreurApi(0);
+}
+
+export async function listerCandidatures(
+  access: string,
+  page = 1,
+): Promise<PageReponse<CandidatureEtudiant>> {
+  const suffixe = page > 1 ? `?page=${page}` : '';
+  return verifierPage<CandidatureEtudiant>(
+    await requete(`/applications${suffixe}`, undefined, access, 'GET'),
+  );
+}
+
+export async function retirerCandidature(
+  access: string,
+  candidatureId: number,
+): Promise<CandidatureEtudiant> {
+  const reponse = await requete(`/applications/${candidatureId}/withdraw`, {}, access, 'POST');
+  if (typeof reponse === 'object' && reponse !== null && 'id' in reponse) {
+    return reponse as CandidatureEtudiant;
+  }
+  throw new ErreurApi(0);
 }
