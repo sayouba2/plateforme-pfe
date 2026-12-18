@@ -89,7 +89,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
   }
 
   return (
-    <AuthLayout titre="Connexion">
+    <AuthLayout titre="Connexion" sousTitre="Utilisez l’adresse e-mail associée à votre compte." presentation="connexion">
       {sessionExpiredNotice && !submitError ? (
         <AlertBanner
           variant="info"

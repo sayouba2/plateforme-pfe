@@ -50,7 +50,7 @@ encore valides doit être couverte par les tests d'authentification.
 
 | Action | Étudiant | Responsable | Tuteur | Encadrant | Administrateur |
 | --- | --- | --- | --- | --- | --- |
-| Rechercher / consulter les offres publiées (F10) | Oui | Oui | Oui | Oui | Oui |
+| Rechercher / consulter les offres publiées (F10) | Oui | Offre | Oui | Oui | Oui |
 | Consulter une offre non publiée (F20) | — | Offre | — | — | Admin |
 | Créer / modifier / fermer une offre (F20) | — | Offre | — | — | — |
 | Postuler avec un CV (F11) | Soi | — | — | — | — |
@@ -107,7 +107,7 @@ tracée, et les événements ne contiennent ni secrets ni contenu de documents p
 | AUT-01 | Chaque permission de rôle × chacun des cinq rôles | Le seul rôle attendu passe ; les autres reçoivent 403 | Tests des permissions du socle réussis localement : `test_comptes.py` |
 | AUT-02 | Compte désactivé ou anonyme sur chaque permission | Refus, même avec une identité injectée dans la requête de test | Tests des permissions du socle réussis localement |
 | AUT-03 | Rôle inconnu / privilèges Django incohérents écrits directement en base | Contrainte SQL en échec | Tests réussis localement sur PostgreSQL |
-| OBJ-01 | Lire, modifier, lister ou télécharger un objet d'un autre propriétaire | 404 ou absence dans la liste | Couvert sur offres, candidatures, stages encadrant (`test_offres_brouillon.py`, `test_candidatures.py`, `test_conventions_stages_suivi.py`) |
+| OBJ-01 | Lire, modifier, lister ou télécharger un objet d'un autre propriétaire | 404 ou absence dans la liste | Couvert sur offres, candidatures, stages encadrant (`test_offres_brouillon.py`, `test_offres_catalogue.py`, `test_candidatures.py`, `test_conventions_stages_suivi.py`) |
 | OBJ-02 | Tuteur/encadrant réaffecté ; stage d'une autre entreprise | Ancien accès refusé | Couvert sur réaffectation d'encadrant (`test_conventions_stages_suivi.py`, PostgreSQL) |
 | PROP-01 | Injection de rôle, propriétaire, entreprise, statut ou note dans un payload générique | Champs protégés ; aucune élévation de privilèges | Couvert sur comptes, profils, offres, candidatures, conventions, affectations |
 | CAND-01 | Dix candidatures soumises, puis une onzième | Dix réussites puis 409 | Couvert (`test_candidatures.py`) |

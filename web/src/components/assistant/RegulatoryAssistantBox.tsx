@@ -7,6 +7,7 @@ import {
 import type { RagQueryResponse } from '../../types/assistant.ts'
 import { ApiClientError } from '../../types/auth.ts'
 import { AlertBanner } from '../ui/AlertBanner.tsx'
+import { Icon } from '../ui/Icon.tsx'
 import { AssistantAnswerContent } from './assistantAnswerContent.ts'
 
 interface RegulatoryAssistantBoxProps {
@@ -75,26 +76,29 @@ export function RegulatoryAssistantBox({
   }
 
   return (
-    <section className="admin-carte" aria-labelledby="titre-assistant-rag">
-      <div>
+    <section className="admin-carte assistant-panel" aria-labelledby="titre-assistant-rag">
+      <header className="ui-panel-header">
+        <span className="ui-icon-tile"><Icon name="sparkles" /></span>
+        <div>
         <h2 id="titre-assistant-rag" className="admin-section-titre">
           {heading}
         </h2>
         <p className="admin-section-desc">
-          Posez une question sur les règlements de stage autorisés à votre rôle (réponse indicative
-          affichée en texte brut, {RAG_MAX_QUESTION_LENGTH} caractères max).
+          Posez une question sur les règles de stage et consultez les passages cités dans la réponse.
         </p>
-      </div>
+        </div>
+      </header>
 
-      <form className="admin-filtres" onSubmit={(e) => void handleSubmit(e)} noValidate>
+      <form className="assistant-composer" onSubmit={(e) => void handleSubmit(e)} noValidate>
         <div className="champ">
           <label className="champ-label" htmlFor="question-assistant-rag">
             Votre question
           </label>
-          <input
+          <textarea
             id="question-assistant-rag"
-            type="text"
-            className="champ-input"
+            rows={3}
+            className="champ-input champ-zone"
+            aria-describedby="question-assistant-compteur"
             maxLength={RAG_MAX_QUESTION_LENGTH}
             placeholder="Ex. Quelle est la durée réglementaire d’un stage PFE ?"
             value={question}
@@ -102,13 +106,21 @@ export function RegulatoryAssistantBox({
             onChange={(e) => setQuestion(e.target.value)}
           />
         </div>
-        <button type="submit" className="bouton-valider-entreprise" disabled={isQuerying}>
-          {isQuerying ? 'Recherche…' : 'Interroger l’assistant'}
-        </button>
+        <div className="assistant-composer-footer">
+          <span id="question-assistant-compteur">{question.length} / {RAG_MAX_QUESTION_LENGTH}</span>
+          <button type="submit" className="bouton-auth-principal app-header-cta" disabled={isQuerying}>
+            {isQuerying ? 'Recherche…' : 'Envoyer la question'} <Icon name="arrowRight" size={16} />
+          </button>
+        </div>
       </form>
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
-      {result ? <AssistantAnswerContent answer={result} /> : null}
+      {result ? (
+        <div className="assistant-answer" aria-live="polite">
+          <h3><Icon name="message" size={18} /> Réponse de l’assistant</h3>
+          <AssistantAnswerContent answer={result} />
+        </div>
+      ) : null}
     </section>
   )
 }

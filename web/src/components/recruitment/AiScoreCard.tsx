@@ -1,3 +1,5 @@
+import { Icon } from '../ui/Icon.tsx'
+
 interface AiScoreCardProps {
   readonly score: number | null | undefined
   readonly strengths?: readonly string[]
@@ -30,11 +32,12 @@ export function AiScoreCard({
   return (
     <div className="ai-card" aria-live="polite">
       <div className="ai-card-header">
-        <div>
-          <h4 className="ai-card-title">Évaluation de compatibilité IA (OpenAI)</h4>
-          <p className="ai-card-hint">
-            Analyse consultative réalisée sur profil et CV anonymisés.
-          </p>
+        <div className="ui-panel-header">
+          <span className="ui-icon-tile"><Icon name="sparkles" /></span>
+          <div>
+            <h4 className="ai-card-title">Compatibilité avec l’offre</h4>
+            <p className="ai-card-hint">Analyse IA consultative sur profil et CV anonymisés.</p>
+          </div>
         </div>
         {onCompute ? (
           <button
@@ -43,6 +46,7 @@ export function AiScoreCard({
             disabled={isLoading}
             onClick={onCompute}
           >
+            <Icon name="sparkles" size={16} />
             {isLoading
               ? 'Analyse OpenAI en cours…'
               : hasScore
@@ -56,17 +60,16 @@ export function AiScoreCard({
         <div className="ai-card-body">
           <div className="ai-score-row">
             <span className={`ai-score-pill ${scoreTone(score)}`}>{score} / 100</span>
-            <div className="ai-score-bar" aria-hidden="true">
-              <div className={`ai-score-fill ${scoreTone(score)}`} style={{ width: `${score}%` }} />
-            </div>
+            <meter className={`ai-score-meter ${scoreTone(score)}`} min={0} max={100} value={score}
+              aria-label="Score de compatibilité indicatif" />
           </div>
 
           {justification ? <p className="ai-justification">{justification}</p> : null}
 
           <div className="ai-columns">
             {strengths.length > 0 ? (
-              <div className="ai-list-block">
-                <h5>Points forts identifiés</h5>
+              <div className="ai-list-block ai-list-block--strengths">
+                <h5><Icon name="check" size={15} /> Points forts identifiés</h5>
                 <ul>
                   {strengths.map((item) => (
                     <li key={item}>{item}</li>
@@ -76,8 +79,8 @@ export function AiScoreCard({
             ) : null}
 
             {missingSkills.length > 0 ? (
-              <div className="ai-list-block">
-                <h5>Points d’attention / compétences manquantes</h5>
+              <div className="ai-list-block ai-list-block--skills">
+                <h5><Icon name="info" size={15} /> Compétences à renforcer</h5>
                 <ul>
                   {missingSkills.map((item) => (
                     <li key={item}>{item}</li>

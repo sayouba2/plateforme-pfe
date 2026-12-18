@@ -213,6 +213,7 @@ export function RegisterCompanyPage({
   return (
     <AuthLayout
       titre="Inscription entreprise"
+      presentation="entreprise"
       sousTitre="Déposez la demande de compte responsable entreprise. Une confirmation d’e-mail puis une validation administrative sont requises."
     >
       {submitError ? <AlertBanner variant="error" message={submitError} /> : null}

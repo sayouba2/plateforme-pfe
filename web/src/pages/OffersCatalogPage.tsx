@@ -1,6 +1,11 @@
 import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { AppShell } from '../components/layout/AppShell.tsx'
+import { CompanyMark } from '../components/offers/CompanyMark.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
+import { EmptyState } from '../components/ui/EmptyState.tsx'
+import { FilterDisclosure } from '../components/ui/FilterDisclosure.tsx'
+import { Icon } from '../components/ui/Icon.tsx'
+import { IconButton } from '../components/ui/IconButton.tsx'
 import {
   CATALOG_MAX_QUERY_LENGTH,
   catalogOfferService,
@@ -130,6 +135,7 @@ export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) 
   }
 
   const totalPages = pageData ? Math.max(1, Math.ceil(pageData.count / PAGE_SIZE)) : 1
+  const activeFilterCount = Number(Boolean(appliedSearch.q)) + Number(Boolean(appliedSearch.location))
   const hasFilters = Boolean(
     queryInput.trim() || locationInput.trim() || appliedSearch.q || appliedSearch.location,
   )
@@ -138,179 +144,161 @@ export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) 
     <AppShell
       user={user}
       currentPath="/offres"
-      title="Catalogue des offres de stage"
+      title={user.role === 'administrateur' ? 'Catalogue des offres de stage' : 'Offres de stage'}
       subtitle="Parcourez les offres publiées par nos entreprises partenaires validées et filtrez par mots-clés ou lieu."
       onNavigate={onNavigate}
     >
-      <div className="admin-carte">
-          <search>
-            <form
-              className="catalogue-recherche"
-              action="/offres"
-              method="GET"
-              aria-label="Rechercher des offres de stage"
-              onSubmit={handleSearchSubmit}
-            >
-              <div className="champ">
-                <label className="champ-label" htmlFor="catalogue-q">
-                  Mots-clés
-                </label>
-                <input
-                  id="catalogue-q"
-                  name="q"
-                  type="search"
-                  className="champ-input"
-                  maxLength={CATALOG_MAX_QUERY_LENGTH}
-                  enterKeyHint="search"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder="Ex. Django, cybersécurité, data…"
-                  value={queryInput}
-                  onChange={(event) => setQueryInput(event.target.value)}
-                />
+      <FilterDisclosure label="Filtrer les offres" activeCount={activeFilterCount}>
+      <search className="offer-search">
+        <form
+          className="catalogue-recherche"
+          action="/offres"
+          method="GET"
+          aria-label="Rechercher des offres de stage"
+          onSubmit={handleSearchSubmit}
+        >
+          <div className="champ">
+            <label className="champ-label" htmlFor="catalogue-q">Mots-clés</label>
+            <div className="field-with-icon">
+              <Icon name="search" />
+              <input
+                id="catalogue-q"
+                name="q"
+                type="search"
+                className="champ-input"
+                maxLength={CATALOG_MAX_QUERY_LENGTH}
+                enterKeyHint="search"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Ex. Django, cybersécurité, data…"
+                value={queryInput}
+                onChange={(event) => setQueryInput(event.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="champ">
+            <label className="champ-label" htmlFor="catalogue-location">Lieu</label>
+            <div className="field-with-icon">
+              <Icon name="pin" />
+              <input
+                id="catalogue-location"
+                name="location"
+                type="text"
+                className="champ-input"
+                maxLength={CATALOG_MAX_QUERY_LENGTH}
+                enterKeyHint="search"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Ex. Marrakech"
+                value={locationInput}
+                onChange={(event) => setLocationInput(event.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="catalogue-recherche-actions">
+            <button type="submit" className="bouton-auth-principal">Rechercher</button>
+            {hasFilters && <IconButton icon="refresh" label="Effacer les filtres" onClick={handleReset} />}
+          </div>
+        </form>
+      </search>
+      </FilterDisclosure>
+
+      {errorMessage && <AlertBanner variant="error" message={errorMessage} />}
+
+      <section className="offer-results" aria-labelledby="offer-results-title">
+        <header className="offer-results-heading">
+          <h2 id="offer-results-title">Offres publiées</h2>
+          <p className="catalogue-resume" role="status">
+            {isLoading ? 'Chargement…' : pageData ? formatResultSummary(pageData.count, appliedSearch) : ''}
+          </p>
+        </header>
+        {isLoading && (
+          <div className="catalogue-grille" aria-hidden="true">
+            {[1, 2, 3].map((item) => (
+              <div className="catalogue-carte offer-card-skeleton" key={item}>
+                <span /><span /><span />
               </div>
+            ))}
+          </div>
+        )}
 
-              <div className="champ">
-                <label className="champ-label" htmlFor="catalogue-location">
-                  Lieu
-                </label>
-                <input
-                  id="catalogue-location"
-                  name="location"
-                  type="text"
-                  className="champ-input"
-                  maxLength={CATALOG_MAX_QUERY_LENGTH}
-                  enterKeyHint="search"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder="Ex. Marrakech"
-                  value={locationInput}
-                  onChange={(event) => setLocationInput(event.target.value)}
-                />
-              </div>
+        {pageData && (pageData.results.length > 0 ? (
+          <ul className="catalogue-grille">
+            {pageData.results.map((offer) => {
+              const detailPath = `/offres/${offer.id}`
+              return (
+                <li key={offer.id}>
+                  <article className="catalogue-carte offer-result-card">
+                    <div className="offer-card-company">
+                      <CompanyMark name={offer.company_name} />
+                      <div>
+                        <p>{offer.company_name}</p>
+                        {offer.company_sector && <small>{offer.company_sector}</small>}
+                      </div>
+                    </div>
+                    <h3 className="catalogue-carte-titre">
+                      <a href={detailPath} onClick={follow(detailPath)}>{offer.title}</a>
+                    </h3>
+                    <p className="offer-card-description">{offer.description}</p>
+                    <dl className="offer-card-meta">
+                      <div>
+                        <dt><Icon name="pin" size={15} /><span className="sr-only">Lieu</span></dt>
+                        <dd>{offer.location}</dd>
+                      </div>
+                      <div>
+                        <dt><Icon name="calendar" size={15} /> Début</dt>
+                        <dd><time dateTime={offer.start_date}>{offer.start_date}</time></dd>
+                      </div>
+                    </dl>
+                    {offer.skills && <p className="offer-card-skills">{offer.skills}</p>}
+                    <footer className="offer-card-footer">
+                      <span>Jusqu’au <time dateTime={offer.application_deadline}>{offer.application_deadline}</time></span>
+                      <a href={detailPath} onClick={follow(detailPath)}>
+                        Voir l’offre <span className="sr-only">{offer.title}</span>
+                        <Icon name="arrowRight" size={16} />
+                      </a>
+                    </footer>
+                  </article>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <EmptyState
+            icon="search"
+            title={hasFilters ? 'Aucune offre correspondante' : 'Aucune offre publiée'}
+            action={hasFilters && (
+              <button type="button" className="bouton-secondaire-espace" onClick={handleReset}>
+                Effacer les filtres
+              </button>
+            )}
+          >
+            {hasFilters ? 'Essayez un autre mot-clé ou un autre lieu.' : 'Les prochaines offres apparaîtront ici.'}
+          </EmptyState>
+        ))}
 
-              <div className="catalogue-recherche-actions">
-                <button type="submit" className="bouton-auth-principal">
-                  Rechercher
-                </button>
-                {hasFilters ? (
-                  <button
-                    type="button"
-                    className="bouton-secondaire-espace"
-                    onClick={handleReset}
-                  >
-                    Réinitialiser
-                  </button>
-                ) : null}
-              </div>
-            </form>
-          </search>
-
-          {errorMessage ? <AlertBanner variant="error" message={errorMessage} /> : null}
-
-          {isLoading ? (
-            <p className="catalogue-chargement">Chargement des offres publiées…</p>
-          ) : null}
-
-          {!isLoading && pageData ? (
-            <>
-              <p className="catalogue-resume" role="status" aria-live="polite">
-                {formatResultSummary(pageData.count, appliedSearch)}
-              </p>
-
-              {pageData.results.length > 0 ? (
-                <ul className="catalogue-grille">
-                  {pageData.results.map((offer) => {
-                    const detailPath = `/offres/${offer.id}`
-                    return (
-                      <li key={offer.id}>
-                        <article className="catalogue-carte">
-                          <div className="catalogue-carte-entete">
-                            <h2 className="catalogue-carte-titre">
-                              <a
-                                className="lien-texte"
-                                href={detailPath}
-                                onClick={follow(detailPath)}
-                              >
-                                {offer.title}
-                              </a>
-                            </h2>
-                            <p className="catalogue-carte-entreprise">
-                              {offer.company_name}
-                              {offer.company_sector ? ` · ${offer.company_sector}` : ''}
-                            </p>
-                          </div>
-
-                          <dl className="catalogue-carte-meta">
-                            <div>
-                              <dt>Lieu</dt>
-                              <dd>{offer.location}</dd>
-                            </div>
-                            <div>
-                              <dt>Début</dt>
-                              <dd>{offer.start_date}</dd>
-                            </div>
-                            <div>
-                              <dt>Date limite</dt>
-                              <dd>{offer.application_deadline}</dd>
-                            </div>
-                          </dl>
-
-                          {offer.skills ? (
-                            <p className="catalogue-carte-competences">
-                              <strong>Compétences :</strong> {offer.skills}
-                            </p>
-                          ) : null}
-
-                          <div className="catalogue-carte-actions">
-                            <a
-                              className="bouton-secondaire-espace catalogue-lien-detail"
-                              href={detailPath}
-                              onClick={follow(detailPath)}
-                            >
-                              Voir le détail
-                              <span className="sr-only"> de {offer.title}</span>
-                            </a>
-                          </div>
-                        </article>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : null}
-
-              {pageData.previous || pageData.next ? (
-                <nav className="catalogue-pagination" aria-label="Pagination du catalogue">
-                  <button
-                    type="button"
-                    className="bouton-secondaire-espace"
-                    disabled={!pageData.previous}
-                    onClick={() =>
-                      setAppliedSearch((current) => ({ ...current, page: current.page - 1 }))
-                    }
-                  >
-                    Précédent
-                  </button>
-                  <span className="catalogue-page-indicateur">
-                    Page {appliedSearch.page} sur {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    className="bouton-secondaire-espace"
-                    disabled={!pageData.next}
-                    onClick={() =>
-                      setAppliedSearch((current) => ({ ...current, page: current.page + 1 }))
-                    }
-                  >
-                    Suivant
-                  </button>
-                </nav>
-              ) : null}
-            </>
-          ) : null}
-      </div>
+        {pageData && (pageData.previous || pageData.next) && (
+          <nav className="catalogue-pagination" aria-label="Pagination du catalogue">
+            <IconButton
+              icon="chevronLeft"
+              label="Page précédente"
+              disabled={!pageData.previous}
+              onClick={() => setAppliedSearch((current) => ({ ...current, page: current.page - 1 }))}
+            />
+            <span className="catalogue-page-indicateur">Page {appliedSearch.page} sur {totalPages}</span>
+            <IconButton
+              icon="chevronRight"
+              label="Page suivante"
+              disabled={!pageData.next}
+              onClick={() => setAppliedSearch((current) => ({ ...current, page: current.page + 1 }))}
+            />
+          </nav>
+        )}
+      </section>
     </AppShell>
   )
 }

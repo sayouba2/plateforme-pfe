@@ -4,23 +4,23 @@ import type { RagQueryResponse } from '../../types/assistant.ts'
 export function AssistantAnswerContent({ answer }: { readonly answer: RagQueryResponse }) {
   return createElement(
     'div',
-    { className: 'admin-sous-bloc' },
+    { className: 'assistant-answer-content' },
     createElement('p', { className: 'alerte alerte--info', role: 'status' }, answer.avertissement),
     createElement('p', { className: 'assistant-reponse-texte' }, answer.reponse),
     answer.sources.length > 0
       ? createElement(
           'div',
-          null,
+          { className: 'assistant-sources' },
           createElement('h3', { className: 'admin-cell-primaire' }, `Sources citées (${answer.sources.length})`),
           createElement(
             'ul',
-            null,
+            { className: 'assistant-source-list' },
             ...answer.sources.map((src) =>
               createElement(
                 'li',
                 { key: src.fragment_id },
                 createElement('strong', null, src.document_titre),
-                ` : ${src.extrait}`,
+                createElement('p', null, src.extrait),
               ),
             ),
           ),

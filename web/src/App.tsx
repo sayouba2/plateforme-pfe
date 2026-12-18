@@ -1,8 +1,12 @@
 import './App.css'
+import './workspace-components.css'
+import { adminSections } from './components/admin/adminSections.ts'
+import { companySectionForPath, COMPANY_SECTIONS } from './components/company/companySections.ts'
 import { AuthenticatedRoute } from './components/layout/AuthenticatedRoute.tsx'
 import { AuthLayout } from './components/layout/AuthLayout.tsx'
 import { CompanyRoute } from './components/layout/CompanyRoute.tsx'
 import { ProtectedRoute } from './components/layout/ProtectedRoute.tsx'
+import { studentSections, supervisorSections, tutorSections } from './components/layout/workspaceRoutes.ts'
 import { AuthProvider } from './context/AuthContext.tsx'
 import { AdminSpacePage } from './pages/AdminSpacePage.tsx'
 import { CompanyOffersPage } from './pages/CompanyOffersPage.tsx'
@@ -67,19 +71,22 @@ function AppRoutes() {
     return <ProfilePage onNavigate={navigate} />
   }
 
-  if (pathname === '/espace-encadrant') {
-    return <SupervisorSpacePage onNavigate={navigate} />
+  const supervisorSection = supervisorSections.find(({ path }) => path === pathname)
+  if (supervisorSection) {
+    return <SupervisorSpacePage onNavigate={navigate} section={supervisorSection.id} />
   }
 
-  if (pathname === '/espace-tuteur') {
-    return <TutorSpacePage onNavigate={navigate} />
+  const tutorSection = tutorSections.find(({ path }) => path === pathname)
+  if (tutorSection) {
+    return <TutorSpacePage onNavigate={navigate} section={tutorSection.id} />
   }
 
-  if (pathname === '/espace-etudiant') {
+  const studentSection = studentSections.find(({ path }) => path === pathname)
+  if (studentSection) {
     return (
       <ProtectedRoute onNavigate={navigate}>
         {(profile, refresh) => (
-          <StudentSpacePage user={profile} onRefresh={refresh} onNavigate={navigate} />
+          <StudentSpacePage user={profile} onRefresh={refresh} onNavigate={navigate} section={studentSection.id} />
         )}
       </ProtectedRoute>
     )
@@ -87,7 +94,7 @@ function AppRoutes() {
 
   if (pathname === '/offres') {
     return (
-      <AuthenticatedRoute onNavigate={navigate}>
+      <AuthenticatedRoute onNavigate={navigate} redirectCompanyTo={COMPANY_SECTIONS[1].path}>
         {(user) => <OffersCatalogPage user={user} onNavigate={navigate} />}
       </AuthenticatedRoute>
     )
@@ -96,20 +103,22 @@ function AppRoutes() {
   const catalogOfferMatch = /^\/offres\/([1-9]\d*)$/.exec(pathname)
   if (catalogOfferMatch) {
     return (
-      <AuthenticatedRoute onNavigate={navigate}>
+      <AuthenticatedRoute onNavigate={navigate} redirectCompanyTo={COMPANY_SECTIONS[1].path}>
         {() => <OfferDetailPage offerId={Number(catalogOfferMatch[1])} onNavigate={navigate} />}
       </AuthenticatedRoute>
     )
   }
 
-  if (pathname === '/administration') {
-    return <AdminSpacePage onNavigate={navigate} />
+  const adminSection = adminSections.find(({ path }) => path === pathname)
+  if (adminSection) {
+    return <AdminSpacePage onNavigate={navigate} initialSection={adminSection.id} />
   }
 
-  if (pathname === '/espace-entreprise') {
+  const companySection = companySectionForPath(pathname)
+  if (companySection) {
     return (
       <CompanyRoute onNavigate={navigate}>
-        <CompanyOffersPage onNavigate={navigate} />
+        <CompanyOffersPage onNavigate={navigate} initialSection={companySection} />
       </CompanyRoute>
     )
   }

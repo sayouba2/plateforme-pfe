@@ -7,14 +7,17 @@ import { AuthLayout } from './AuthLayout.tsx'
 
 interface AuthenticatedRouteProps {
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
+  readonly redirectCompanyTo?: string
   readonly children: (user: AuthenticatedUser) => ReactNode
 }
 
 /** Exige une session authentifiée avant d'afficher une page (règle R8). */
-export function AuthenticatedRoute({ onNavigate, children }: AuthenticatedRouteProps) {
+export function AuthenticatedRoute({ onNavigate, redirectCompanyTo, children }: AuthenticatedRouteProps) {
   const { status, user } = useAuth()
   const decision = evaluateRouteAccess(status, user)
-  const redirectTarget = decision.action === 'redirect' ? decision.to : null
+  const redirectTarget = decision.action === 'redirect'
+    ? decision.to
+    : user?.role === 'responsable_entreprise' ? redirectCompanyTo : undefined
 
   useEffect(() => {
     if (redirectTarget) {
@@ -30,7 +33,7 @@ export function AuthenticatedRoute({ onNavigate, children }: AuthenticatedRouteP
     )
   }
 
-  if (decision.action === 'redirect' || !user) {
+  if (redirectTarget || !user) {
     return null
   }
 

@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AlertBanner } from '../ui/AlertBanner.tsx'
+import { FilterDisclosure } from '../ui/FilterDisclosure.tsx'
+import { Icon } from '../ui/Icon.tsx'
+import { IconButton } from '../ui/IconButton.tsx'
+import { WorkspaceDialogHeading, WorkspaceEmpty, WorkspaceHeading, WorkspaceIdentity, WorkspaceResults } from './WorkspaceBlocks.tsx'
 import { adminService, type AdminService } from '../../services/adminService.ts'
 import type {
   AdminUserAccount,
@@ -166,101 +170,110 @@ export function AdminUsersPanel({
   }
 
   const currentPage = appliedFilters.page ?? 1
+  const activeFilterCount =
+    Number(Boolean(appliedFilters.q)) +
+    Number(Boolean(appliedFilters.role)) +
+    Number(Boolean(appliedFilters.is_active))
 
   return (
     <section
       id="panneau-utilisateurs"
-      role="tabpanel"
-      aria-labelledby="onglet-utilisateurs"
+      aria-labelledby="titre-utilisateurs"
       className="admin-carte"
     >
-      <div className="admin-section-entete">
-        <div>
-          <h2 id="titre-utilisateurs" className="admin-section-titre">
-            Gestion des utilisateurs
-          </h2>
-          <p className="admin-section-desc">
-            Désactivez un compte en conservant l’historique ou déclenchez l’envoi d’un lien de
-            réinitialisation vers son adresse enregistrée.
-          </p>
-        </div>
-      </div>
+      <WorkspaceHeading
+        id="titre-utilisateurs"
+        icon="users"
+        title="Gestion des utilisateurs"
+        description="Consultez les accès, désactivez un compte ou envoyez un lien de réinitialisation."
+      />
 
-      <form className="admin-filtres" onSubmit={handleFilterSubmit} noValidate>
-        <div className="champ">
-          <label className="champ-label" htmlFor="filtre-user-q">
-            Recherche (nom ou e-mail)
-          </label>
-          <input
-            id="filtre-user-q"
-            type="search"
-            className="champ-input"
-            placeholder="Ex. salma@uca.ac.ma"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            maxLength={100}
-          />
-        </div>
+      <FilterDisclosure label="Filtrer les utilisateurs" activeCount={activeFilterCount}>
+        <form className="admin-filtres workspace-user-filters" onSubmit={handleFilterSubmit} noValidate>
+          <div className="champ workspace-search-field">
+            <label className="champ-label" htmlFor="filtre-user-q">
+              Recherche (nom ou e-mail)
+            </label>
+            <div className="workspace-search-input">
+              <Icon name="search" size={17} />
+              <input
+                id="filtre-user-q"
+                type="search"
+                className="champ-input"
+                placeholder="Nom ou adresse e-mail"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                maxLength={100}
+              />
+            </div>
+          </div>
 
-        <div className="champ">
-          <label className="champ-label" htmlFor="filtre-user-role">
-            Rôle
-          </label>
-          <select
-            id="filtre-user-role"
-            className="champ-input"
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-          >
-            <option value="">Tous les rôles</option>
-            {Object.entries(ROLE_LABELS).map(([val, label]) => (
-              <option key={val} value={val}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
+          <div className="champ">
+            <label className="champ-label" htmlFor="filtre-user-role">
+              Rôle
+            </label>
+            <select
+              id="filtre-user-role"
+              className="champ-input"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+            >
+              <option value="">Tous les rôles</option>
+              {Object.entries(ROLE_LABELS).map(([val, label]) => (
+                <option key={val} value={val}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <div className="champ">
-          <label className="champ-label" htmlFor="filtre-user-etat">
-            État
-          </label>
-          <select
-            id="filtre-user-etat"
-            className="champ-input"
-            value={activeFilter}
-            onChange={(e) => setActiveFilter(e.target.value as '' | 'true' | 'false')}
-          >
-            <option value="">Tous les états</option>
-            <option value="true">Actif</option>
-            <option value="false">Inactif</option>
-          </select>
-        </div>
+          <div className="champ">
+            <label className="champ-label" htmlFor="filtre-user-etat">
+              État
+            </label>
+            <select
+              id="filtre-user-etat"
+              className="champ-input"
+              value={activeFilter}
+              onChange={(e) => setActiveFilter(e.target.value as '' | 'true' | 'false')}
+            >
+              <option value="">Tous les états</option>
+              <option value="true">Actif</option>
+              <option value="false">Inactif</option>
+            </select>
+          </div>
 
-        <div className="admin-filtres-actions">
-          <button type="submit" className="bouton-valider-entreprise" disabled={isLoading}>
-            Filtrer
-          </button>
-          <button
-            type="button"
-            className="bouton-secondaire-espace"
-            onClick={handleResetFilters}
-            disabled={isLoading}
-          >
-            Réinitialiser
-          </button>
-        </div>
-      </form>
+          <div className="admin-filtres-actions">
+            <button type="submit" className="bouton-valider-entreprise" disabled={isLoading}>
+              Filtrer
+            </button>
+            <IconButton
+              icon="refresh"
+              label="Réinitialiser les filtres"
+              onClick={handleResetFilters}
+              disabled={isLoading}
+            />
+          </div>
+        </form>
+      </FilterDisclosure>
 
       {panelError ? <AlertBanner variant="error" message={panelError} /> : null}
 
       {isLoading && !data ? (
         <AlertBanner variant="info" message="Chargement des comptes utilisateurs…" />
       ) : data && data.results.length === 0 ? (
-        <AlertBanner variant="info" message="Aucun utilisateur ne correspond à ces critères." />
+        <WorkspaceEmpty
+          icon="search"
+          title="Aucun utilisateur trouvé"
+          detail="Modifiez les critères de recherche pour afficher d’autres comptes."
+          action={<button type="button" className="bouton-secondaire-espace" onClick={handleResetFilters}>Réinitialiser les filtres</button>}
+        />
       ) : data ? (
         <>
-          <div className="table-wrapper" tabIndex={0} role="region" aria-labelledby="titre-utilisateurs">
+          <WorkspaceResults count={data.count} label="comptes trouvés">
+            <span>{data.results.filter((account) => account.mfa_actif).length} avec MFA sur cette page</span>
+          </WorkspaceResults>
+          <div className="table-wrapper" role="region" aria-labelledby="titre-utilisateurs">
             <table className="admin-table">
               <caption className="sr-only">Liste paginée des comptes utilisateurs métier</caption>
               <thead>
@@ -279,12 +292,9 @@ export function AdminUsersPanel({
                   return (
                     <tr key={account.id}>
                       <th scope="row" data-label="Utilisateur">
-                        <div className="admin-cell-primaire">
-                          {fullName} (#{account.id})
-                        </div>
-                        <div className="admin-cell-secondaire">{account.email}</div>
+                        <WorkspaceIdentity name={fullName} detail={<>{account.email} · #{account.id}</>} />
                       </th>
-                      <td data-label="Rôle">{ROLE_LABELS[account.role] ?? account.role}</td>
+                      <td data-label="Rôle"><span className="workspace-chip">{ROLE_LABELS[account.role] ?? account.role}</span></td>
                       <td data-label="Statut">
                         <span
                           className={`admin-statut ${
@@ -294,25 +304,27 @@ export function AdminUsersPanel({
                           {account.is_active ? 'Actif' : 'Inactif'}
                         </span>
                       </td>
-                      <td data-label="MFA">{account.mfa_actif ? 'Actif' : '—'}</td>
+                      <td data-label="MFA">
+                        <span className="workspace-table-label">
+                          <Icon name={account.mfa_actif ? 'shield' : 'lock'} size={15} />
+                          {account.mfa_actif ? 'Activé' : 'Inactif'}
+                        </span>
+                      </td>
                       <td data-label="Actions">
                         <div className="admin-entete-actions">
-                          <button
-                            type="button"
-                            className="bouton-secondaire-espace"
+                          <IconButton
+                            icon="key"
+                            label={`Réinitialiser le mot de passe de ${fullName}`}
                             disabled={!account.is_active || isActing}
                             onClick={() => setTargetAction({ kind: 'reset', account })}
-                          >
-                            Réinitialiser MDP
-                          </button>
-                          <button
-                            type="button"
-                            className="bouton-fermer-offre"
+                          />
+                          <IconButton
+                            icon="userMinus"
+                            label={isSelf ? 'Votre compte' : `Désactiver ${fullName}`}
+                            variant="danger"
                             disabled={!account.is_active || isSelf || isActing}
                             onClick={() => setTargetAction({ kind: 'deactivate', account })}
-                          >
-                            {isSelf ? 'Votre compte' : 'Désactiver'}
-                          </button>
+                          />
                         </div>
                       </td>
                     </tr>
@@ -327,26 +339,22 @@ export function AdminUsersPanel({
               Page {currentPage} · {data.count} compte(s)
             </span>
             <div className="admin-pagination-boutons">
-              <button
-                type="button"
-                className="bouton-secondaire-espace"
+              <IconButton
+                icon="chevronLeft"
+                label="Page précédente"
                 disabled={!data.previous || isLoading}
                 onClick={() =>
                   setAppliedFilters((prev) => ({ ...prev, page: Math.max(1, (prev.page ?? 1) - 1) }))
                 }
-              >
-                Précédent
-              </button>
-              <button
-                type="button"
-                className="bouton-secondaire-espace"
+              />
+              <IconButton
+                icon="chevronRight"
+                label="Page suivante"
                 disabled={!data.next || isLoading}
                 onClick={() =>
                   setAppliedFilters((prev) => ({ ...prev, page: (prev.page ?? 1) + 1 }))
                 }
-              >
-                Suivant
-              </button>
+              />
             </div>
           </div>
         </>
@@ -360,11 +368,15 @@ export function AdminUsersPanel({
           if (!isActing) setTargetAction(null)
         }}
       >
-        <h2 id="dialog-user-action-titre" className="admin-dialog-titre">
+        <WorkspaceDialogHeading
+          id="dialog-user-action-titre"
+          icon={targetAction?.kind === 'deactivate' ? 'alert' : 'mail'}
+          danger={targetAction?.kind === 'deactivate'}
+        >
           {targetAction?.kind === 'deactivate'
             ? 'Confirmer la désactivation du compte'
             : 'Confirmer l’envoi d’un lien de réinitialisation'}
-        </h2>
+        </WorkspaceDialogHeading>
         {targetAction ? (
           <div className="admin-dialog-corps">
             <dl className="profil-grille admin-dialog-resume">

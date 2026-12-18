@@ -361,10 +361,11 @@ function verifierPage<T>(reponse: unknown): PageReponse<T> {
 
 export async function listerOffres(
   access: string,
-  options: { q?: string; page?: number } = {},
+  options: { q?: string; location?: string; page?: number } = {},
 ): Promise<PageReponse<OffreCatalogue>> {
   const params = new URLSearchParams();
   if (options.q?.trim()) params.set('q', options.q.trim().slice(0, 100));
+  if (options.location?.trim()) params.set('location', options.location.trim().slice(0, 100));
   if (options.page && options.page > 1) params.set('page', String(options.page));
   const suffixe = params.toString() ? `?${params.toString()}` : '';
   return verifierPage<OffreCatalogue>(await requete(`/offers${suffixe}`, undefined, access, 'GET'));

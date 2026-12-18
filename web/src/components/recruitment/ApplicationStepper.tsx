@@ -3,6 +3,7 @@ import {
   type ApplicationStatus,
   type ApplicationStepEntry,
 } from '../../types/internships.ts'
+import { Icon } from '../ui/Icon.tsx'
 import { statusBadgeClass } from './statusBadge.ts'
 
 const PIPELINE_STEPS: readonly { readonly key: ApplicationStatus; readonly label: string }[] = [
@@ -52,13 +53,21 @@ export function ApplicationStepper({
 }: ApplicationStepperProps) {
   const currentRank = stepRank(status)
   const isNegativeEnd = status === 'refusee' || status === 'retiree'
+  const lastReachedRank = isNegativeEnd
+    ? history.reduce((rank, entry) => Math.max(rank,
+      PIPELINE_STEPS.findIndex(({ key }) => key === entry.ancien_statut),
+      PIPELINE_STEPS.findIndex(({ key }) => key === entry.nouveau_statut),
+    ), 0)
+    : currentRank
 
   return (
     <div className="pipeline-bloc">
       <ol className="pipeline-stepper" aria-label="Avancement de la candidature">
         {PIPELINE_STEPS.map((step, idx) => {
           const isFinalStep = idx === 3
-          const isCompleted = idx < currentRank || (isFinalStep && status === 'acceptee')
+          const isCompleted = isNegativeEnd
+            ? !isFinalStep && idx <= lastReachedRank
+            : idx < currentRank || (isFinalStep && status === 'acceptee')
           const isCurrent = idx === currentRank
           const label =
             isFinalStep && isNegativeEnd
@@ -82,8 +91,9 @@ export function ApplicationStepper({
               className={`pipeline-step ${stateClass}`}
               aria-current={isCurrent ? 'step' : undefined}
             >
-              <span className="pipeline-dot" aria-hidden="true">
-                {isCompleted ? '✓' : idx + 1}
+              <span className="pipeline-step-badge" aria-hidden="true">
+                {isCompleted ? <Icon name="check" size={14} /> :
+                  isFinalStep && isNegativeEnd ? <Icon name="close" size={14} /> : idx + 1}
               </span>
               <span className="pipeline-label">{label}</span>
             </li>
