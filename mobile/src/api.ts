@@ -371,6 +371,14 @@ export async function listerOffres(
   return verifierPage<OffreCatalogue>(await requete(`/offers${suffixe}`, undefined, access, 'GET'));
 }
 
+export async function consulterOffre(access: string, offreId: number): Promise<OffreCatalogue> {
+  const reponse = await requete(`/offers/${offreId}`, undefined, access, 'GET');
+  if (typeof reponse === 'object' && reponse !== null && 'id' in reponse && 'title' in reponse) {
+    return reponse as OffreCatalogue;
+  }
+  throw new ErreurApi(0);
+}
+
 export async function postulerOffre(
   access: string,
   offreId: number,
@@ -502,6 +510,7 @@ export async function mettreAJourProfilAcademique(
   if (donnees.competences !== undefined) corps.competences = donnees.competences.trim();
   if (donnees.bio !== undefined) corps.bio = donnees.bio.trim();
   if (donnees.disponibilite !== undefined) corps.disponibilite = donnees.disponibilite.trim();
+  if (donnees.url_portfolio !== undefined) corps.url_portfolio = donnees.url_portfolio.trim();
   const reponse = await requete('/student/profile', corps, access, 'PATCH');
   if (typeof reponse === 'object' && reponse !== null && 'completude' in reponse) {
     return reponse as ProfilAcademiqueEtudiant;

@@ -3,30 +3,34 @@
   "version": "0.1.0",
   "main": "index.ts",
   "dependencies": {
+    "@expo-google-fonts/poppins": "^0.4.1",
     "expo": "~57.0.27",
     "expo-build-properties": "~57.0.22",
     "expo-document-picker": "~57.0.3",
+    "expo-font": "~57.0.4",
+    "expo-linear-gradient": "~57.0.2",
     "expo-secure-store": "~57.0.4",
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.4",
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-safe-area-context": "~5.7.0",
-    "react-native-ssl-public-key-pinning": "^1.2.6"
+    "react-native-ssl-public-key-pinning": "^1.2.6",
+    "react-native-svg": "15.15.4"
   },
   "devDependencies": {
-    "@types/react": "~19.2.2",
     "@eslint/js": "^10.0.1",
+    "@types/react": "~19.2.2",
     "eslint": "^10.10.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.12.0",
-    "typescript-eslint": "^8.69.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.69.0"
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "build": "expo export --platform all",
