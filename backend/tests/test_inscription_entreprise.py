@@ -237,7 +237,7 @@ def test_confirmation_entreprise_usage_unique_expiration_renvoi_et_cloisonnement
     assert rep_rejeu.json()["code"] == "CONFIRMATION_LINK_INVALID"
 
     # Jeton inventé -> 422
-    rep_inconnu = _post_json(client, URL_CONFIRMATION, {"token": "jeton-inconnu-as-ent00"})
+    rep_inconnu = _post_json(client, URL_CONFIRMATION, {"token": secrets.token_urlsafe(16)})
     assert rep_inconnu.status_code == 422
     assert rep_inconnu.json()["code"] == "CONFIRMATION_LINK_INVALID"
 
@@ -308,7 +308,7 @@ def test_as_ent00_champs_reserves_rejetes_a_la_confirmation(client, champ_interd
         {"company_name": "Atlas\r\nInject"},
         {"company_city": "Marrakech\x00"},
         {"first_name": "Karim\nAdmin"},
-        {"password": "trop-court"},
+        {"password": "a" * 8},
         {"email": "pas-un-email"},
         {"company_legal_form": "INCONNUE"},
         {"company_legal_form": ""},
@@ -519,7 +519,7 @@ def test_as_ent00_csrf_obligatoire_sur_inscription_et_confirmation():
         client_csrf,
         URL_INSCRIPTION,
         payload,
-        HTTP_X_CSRFTOKEN="faux-jeton-csrf",
+        HTTP_X_CSRFTOKEN=secrets.token_urlsafe(16),
     )
     assert rep_faux.status_code == 403
     assert rep_faux.json()["code"] == "CSRF_FAILED"
