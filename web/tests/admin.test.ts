@@ -222,3 +222,80 @@ test('service admin erreurs métier et sécurité : 403, 401 et codes 409 F40', 
     )
   }
 })
+
+test('service admin F43 (#50, #51, #63, #58) : liste utilisateurs, désactivation et reset MDP avec CSRF', async () => {
+  const calls: Array<{ url: string; method: string; body: unknown; csrf: string | null }> = []
+  const httpClient = createHttpClient('/api/v1', {
+    fetchImpl: async (input, init) => {
+      const url = String(input)
+      const headers = (init?.headers ?? {}) as Record<string, string>
+      calls.push({
+        url,
+        method: init?.method ?? 'GET',
+        body: init?.body ? JSON.parse(String(init.body)) : null,
+        csrf: headers['X-CSRFToken'] ?? null,
+      })
+      if (url.endsWith('/auth/csrf')) return new Response(null, { status: 204 })
+      if (url.includes('/admin/users?')) {
+        return Response.json({
+          count: 1,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: 88,
+              email: 'etu.f43@uca.ac.ma',
+              first_name: 'Salma',
+              last_name: 'Fictif',
+              role: 'etudiant',
+              is_active: true,
+              mfa_actif: false,
+              date_joined: '2026-12-18T00:00:00Z',
+            },
+          ],
+        })
+      }
+      if (url.endsWith('/admin/users/88/deactivate')) {
+        return Response.json({
+          id: 88,
+          email: 'etu.f43@uca.ac.ma',
+          first_name: 'Salma',
+          last_name: 'Fictif',
+          role: 'etudiant',
+          is_active: false,
+          mfa_actif: false,
+          date_joined: '2026-12-18T00:00:00Z',
+        })
+      }
+      if (url.endsWith('/admin/users/88/password-reset')) {
+        return Response.json({ detail: 'Lien envoyé.', user_id: 88 })
+      }
+      return new Response(null, { status: 404 })
+    },
+    getCookieString: () => 'csrftoken=csrf-f43',
+    origin: 'http://localhost:5173',
+  })
+
+  const service = createAdminService({
+    config: { apiBaseUrl: '/api/v1', useMocks: false },
+    httpClient,
+  })
+
+  const users = await service.listUsers({ role: 'etudiant', is_active: 'true', q: 'salma', page: 1 })
+  assert.equal(users.count, 1)
+  assert.equal(users.results[0]?.id, 88)
+
+  const deactivated = await service.deactivateUser(88)
+  assert.equal(deactivated.is_active, false)
+
+  const reset = await service.initiateUserPasswordReset(88)
+  assert.equal(reset.user_id, 88)
+
+  const deactCall = calls.find((c) => c.url.endsWith('/admin/users/88/deactivate'))
+  assert.equal(deactCall?.csrf, 'csrf-f43')
+  assert.deepEqual(deactCall?.body, { confirmation: true })
+
+  const resetCall = calls.find((c) => c.url.endsWith('/admin/users/88/password-reset'))
+  assert.equal(resetCall?.csrf, 'csrf-f43')
+  assert.deepEqual(resetCall?.body, { confirmation: true })
+})

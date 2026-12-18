@@ -5,6 +5,8 @@ n'accorde aucun privilège technique Django (`is_staff`, `is_superuser`).
 """
 
 from django.contrib.auth import get_user_model
+from django.db.models import Q
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.parsers import JSONParser
@@ -18,8 +20,13 @@ from apps.core.pagination import PaginationStandard
 
 from .models import Entreprise, Role
 from .permissions import EstAdministrateur
-from .serializers import SerializerStrict
-from .services import valider_compte_entreprise
+from .serializers import SerializerStrict, _valider_texte_sans_controle
+from .services import (
+    desactiver_compte_utilisateur,
+    initier_reinitialisation_par_admin,
+    valider_compte_entreprise,
+)
+from .throttles import LimiteReinitialisation
 
 User = get_user_model()
 
@@ -169,5 +176,129 @@ class ValiderCompteEntrepriseView(VueAdministrativeEntreprise):
         compte = valider_compte_entreprise(compte_id=pk, administrateur=request.user)
         return Response(
             CompteEntrepriseAdminSerializer(compte).data,
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+class UtilisateurAdminSerializer(serializers.ModelSerializer):
+    """Champs minimaux pour la gestion F43 : aucun secret ni privilège technique Django."""
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "email",
+            "first_name",
+            "last_name",
+            "role",
+            "is_active",
+            "mfa_actif",
+            "date_joined",
+        ]
+        read_only_fields = fields
+
+
+class FiltreUtilisateursAdminSerializer(SerializerStrict):
+    role = serializers.ChoiceField(choices=Role.choices, required=False)
+    is_active = serializers.ChoiceField(choices=["true", "false"], required=False)
+    q = serializers.CharField(
+        required=False, allow_blank=True, max_length=100, trim_whitespace=False
+    )
+    page = serializers.IntegerField(min_value=1, required=False)
+    page_size = serializers.IntegerField(min_value=1, required=False)
+
+    def validate_q(self, valeur: str) -> str:
+        return _valider_texte_sans_controle(valeur, label="la recherche")
+
+
+class ListeUtilisateursAdminView(VueAdministrativeEntreprise):
+    """Liste paginée et filtrable des comptes utilisateurs métier (F43, ADM-08, AS-ADM09)."""
+
+    action_audit_refus = ActionAudit.CONSULTATION_UTILISATEURS
+
+    @extend_schema(
+        summary="Lister les comptes utilisateurs (paginé et filtrable)",
+        responses={200: UtilisateurAdminSerializer(many=True)},
+    )
+    def get(self, request):
+        filtre = FiltreUtilisateursAdminSerializer(data=request.query_params)
+        filtre.is_valid(raise_exception=True)
+        params = filtre.validated_data
+
+        queryset = User.objects.filter(is_staff=False, is_superuser=False).order_by(
+            "-date_joined", "id"
+        )
+        if "role" in params:
+            queryset = queryset.filter(role=params["role"])
+        if "is_active" in params:
+            queryset = queryset.filter(is_active=(params["is_active"] == "true"))
+        if params.get("q"):
+            terme = params["q"]
+            queryset = queryset.filter(
+                Q(email__icontains=terme)
+                | Q(first_name__icontains=terme)
+                | Q(last_name__icontains=terme)
+            )
+
+        pagination = PaginationStandard()
+        page = pagination.paginate_queryset(queryset, request, view=self)
+        donnees = UtilisateurAdminSerializer(page, many=True).data
+        reponse = pagination.get_paginated_response(donnees)
+        reponse["Cache-Control"] = "no-store"
+
+        enregistrer_evenement(
+            action=ActionAudit.CONSULTATION_UTILISATEURS,
+            resultat=ResultatAudit.SUCCES,
+            acteur=request.user,
+            cible_type="compte",
+            details={"resultats": len(donnees)},
+        )
+        return reponse
+
+
+class DesactiverUtilisateurAdminView(VueAdministrativeEntreprise):
+    """Désactive un compte utilisateur et révoque immédiatement ses sessions (ADM-08, AS-ADM09)."""
+
+    parser_classes = [JSONParser]
+    action_audit_refus = ActionAudit.DESACTIVATION_COMPTE
+
+    @extend_schema(
+        summary="Désactiver un compte utilisateur avec confirmation explicite",
+        request=ValidationCompteEntrepriseSerializer,
+        responses={200: UtilisateurAdminSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = ValidationCompteEntrepriseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        compte = desactiver_compte_utilisateur(compte_id=pk, administrateur=request.user)
+        return Response(
+            UtilisateurAdminSerializer(compte).data,
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+class ReinitialiserMotDePasseAdminView(VueAdministrativeEntreprise):
+    """Envoie un lien F05 à l'adresse enregistrée de la cible sans exposer le lien (ADM-09)."""
+
+    parser_classes = [JSONParser]
+    throttle_classes = [LimiteReinitialisation]
+    action_audit_refus = ActionAudit.REINITIALISATION_MOT_DE_PASSE
+
+    @extend_schema(
+        summary="Initier la réinitialisation du mot de passe d'un utilisateur",
+        request=ValidationCompteEntrepriseSerializer,
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def post(self, request, pk: int):
+        serializer = ValidationCompteEntrepriseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        cible = initier_reinitialisation_par_admin(compte_id=pk, administrateur=request.user)
+        return Response(
+            {
+                "detail": (
+                    "Un lien de réinitialisation a été envoyé à l'adresse enregistrée du compte."
+                ),
+                "user_id": cible.pk,
+            },
             headers={"Cache-Control": "no-store"},
         )

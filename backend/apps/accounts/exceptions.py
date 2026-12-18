@@ -90,3 +90,35 @@ class LienReinitialisationInvalide(exceptions.ValidationError):
 
     default_detail = "Ce lien de réinitialisation est invalide, expiré ou déjà utilisé."
     default_code = "RESET_LINK_INVALID"
+
+
+class AutoDesactivationInterdite(exceptions.APIException):
+    """Un administrateur ne peut pas désactiver son propre compte (F43, AS-ADM09)."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Vous ne pouvez pas désactiver votre propre compte administrateur."
+    default_code = "CANNOT_DEACTIVATE_SELF"
+
+
+class DernierAdministrateurProtege(exceptions.APIException):
+    """Impossible de désactiver le dernier administrateur actif (F43, AS-ADM09)."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Impossible de désactiver le dernier administrateur actif de la plateforme."
+    default_code = "LAST_ADMIN_PROTECTED"
+
+
+class CompteTechniqueProtege(exceptions.APIException):
+    """Les comptes techniques Django (is_staff/is_superuser) sont hors périmètre métier."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Ce compte technique ne peut pas être modifié depuis l'interface métier."
+    default_code = "TECHNICAL_ACCOUNT_PROTECTED"
+
+
+class CompteDejaInactif(exceptions.APIException):
+    """Le compte cible est déjà inactif."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Ce compte est déjà inactif."
+    default_code = "ACCOUNT_ALREADY_INACTIVE"

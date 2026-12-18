@@ -21,8 +21,12 @@ from rest_framework import serializers as drf_serializers
 from rest_framework.exceptions import NotFound
 
 from .exceptions import (
+    AutoDesactivationInterdite,
     CodeMfaInvalide,
+    CompteDejaInactif,
+    CompteTechniqueProtege,
     ConfirmationInvalide,
+    DernierAdministrateurProtege,
     EmailNonVerifie,
     EntrepriseDejaValidee,
     EntrepriseNonEligible,
@@ -593,3 +597,126 @@ def verifier_mfa_session(utilisateur, *, code: str) -> str:
         raise CodeMfaInvalide
 
     return methode
+
+
+def desactiver_compte_utilisateur(*, compte_id: int, administrateur):
+    """Désactive atomiquement un compte utilisateur et révoque toutes ses sessions (F43, AS-ADM09).
+
+    Politique de protection des comptes privilégiés :
+    - interdit l'auto-désactivation ;
+    - interdit la désactivation de comptes techniques Django (`is_staff`/`is_superuser`) ;
+    - verrouille en ordre déterministe tous les administrateurs actifs afin de garantir
+      qu'au moins un administrateur actif subsiste même en cas de requêtes concurrentes.
+    """
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    refus: tuple[str, type[Exception]] | None = None
+    cible_desactivee = None
+
+    with transaction.atomic():
+        role_cible = User.objects.filter(pk=compte_id).values_list("role", flat=True).first()
+        admins_actifs_ids: set[int] = set()
+        if role_cible == Role.ADMINISTRATEUR:
+            admins_actifs_ids = set(
+                User.objects.select_for_update()
+                .filter(role=Role.ADMINISTRATEUR, is_active=True)
+                .order_by("pk")
+                .values_list("pk", flat=True)
+            )
+
+        cible = User.objects.select_for_update().filter(pk=compte_id).first()
+        if cible is None:
+            refus = ("compte_introuvable", NotFound)
+        elif cible.pk == administrateur.pk:
+            refus = ("auto_desactivation", AutoDesactivationInterdite)
+        elif cible.is_staff or cible.is_superuser:
+            refus = ("compte_technique", CompteTechniqueProtege)
+        elif not cible.is_active:
+            refus = ("deja_inactif", CompteDejaInactif)
+        elif (
+            cible.role == Role.ADMINISTRATEUR
+            and len(admins_actifs_ids - {cible.pk}) == 0
+        ):
+            refus = ("dernier_administrateur", DernierAdministrateurProtege)
+        else:
+            cible.is_active = False
+            cible.save(update_fields=["is_active"])
+            revoquer_sessions_utilisateur(cible)
+            enregistrer_evenement(
+                action=ActionAudit.DESACTIVATION_COMPTE,
+                resultat=ResultatAudit.SUCCES,
+                acteur=administrateur,
+                cible_type="compte",
+                cible_id=cible.pk,
+                details={"role_cible": cible.role},
+            )
+            cible_desactivee = cible
+
+    if refus is not None:
+        motif, classe_erreur = refus
+        enregistrer_evenement(
+            action=ActionAudit.DESACTIVATION_COMPTE,
+            resultat=ResultatAudit.REFUS,
+            acteur=administrateur,
+            cible_type="compte",
+            cible_id=compte_id,
+            details={"motif": motif},
+        )
+        raise classe_erreur
+
+    return cible_desactivee
+
+
+def initier_reinitialisation_par_admin(*, compte_id: int, administrateur):
+    """Initie l'envoi d'un lien F05 à l'adresse enregistrée de la cible (ADM-09, AS-ADM04).
+
+    Le lien n'est jamais renvoyé à l'administrateur ni inscrit dans les journaux.
+    """
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    refus: tuple[str, type[Exception]] | None = None
+    cible_valide = None
+    jeton: str | None = None
+
+    with transaction.atomic():
+        cible = User.objects.select_for_update().filter(pk=compte_id).first()
+        if cible is None:
+            refus = ("compte_introuvable", NotFound)
+        elif cible.is_staff or cible.is_superuser:
+            refus = ("compte_technique", CompteTechniqueProtege)
+        elif not cible.is_active:
+            refus = ("compte_inactif", CompteDejaInactif)
+        else:
+            jeton = secrets.token_urlsafe(32)
+            cible.reset_token_hash = hacher_jeton(jeton)
+            cible.reset_token_expire_le = timezone.now() + timedelta(
+                seconds=settings.PASSWORD_RESET_TOKEN_TTL
+            )
+            cible.save(update_fields=["reset_token_hash", "reset_token_expire_le"])
+            enregistrer_evenement(
+                action=ActionAudit.REINITIALISATION_MOT_DE_PASSE,
+                resultat=ResultatAudit.SUCCES,
+                acteur=administrateur,
+                cible_type="compte",
+                cible_id=cible.pk,
+                details={"etape": "demande", "origine": "administrateur"},
+            )
+            cible_valide = cible
+
+    if refus is not None:
+        motif, classe_erreur = refus
+        enregistrer_evenement(
+            action=ActionAudit.REINITIALISATION_MOT_DE_PASSE,
+            resultat=ResultatAudit.REFUS,
+            acteur=administrateur,
+            cible_type="compte",
+            cible_id=compte_id,
+            details={"motif": motif, "origine": "administrateur"},
+        )
+        raise classe_erreur
+
+    if jeton is not None and cible_valide is not None:
+        envoyer_reinitialisation_mot_de_passe(cible_valide, jeton)
+    return cible_valide

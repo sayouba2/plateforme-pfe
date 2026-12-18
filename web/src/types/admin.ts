@@ -53,3 +53,26 @@ export interface PaginatedResponse<T> {
   readonly previous: string | null
   readonly results: readonly T[]
 }
+
+export interface AdminUserAccount {
+  readonly id: number
+  readonly email: string
+  readonly first_name: string
+  readonly last_name: string
+  readonly role: string
+  readonly is_active: boolean
+  readonly mfa_actif: boolean
+  readonly date_joined: string
+}
+
+export interface AdminUserFilters {
+  readonly role?: string
+  readonly is_active?: 'true' | 'false' | ''
+  readonly q?: string
+  readonly page?: number
+}
+
+export interface AdminPasswordResetResult {
+  readonly detail: string
+  readonly user_id: number
+}

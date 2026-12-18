@@ -43,6 +43,10 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
   'MFA_NOT_CONFIGURED',
   'INVALID_CURRENT_PASSWORD',
   'RESET_LINK_INVALID',
+  'CANNOT_DEACTIVATE_SELF',
+  'LAST_ADMIN_PROTECTED',
+  'TECHNICAL_ACCOUNT_PROTECTED',
+  'ACCOUNT_ALREADY_INACTIVE',
   'THROTTLED',
   'NOT_FOUND',
   'INVALID_STATE',
@@ -157,6 +161,18 @@ function extractErrorMessage(
   }
   if (code === 'RESET_LINK_INVALID') {
     return 'Ce lien de réinitialisation est invalide, expiré ou déjà utilisé.'
+  }
+  if (code === 'CANNOT_DEACTIVATE_SELF') {
+    return 'Vous ne pouvez pas désactiver votre propre compte administrateur.'
+  }
+  if (code === 'LAST_ADMIN_PROTECTED') {
+    return 'Impossible de désactiver le dernier administrateur actif.'
+  }
+  if (code === 'TECHNICAL_ACCOUNT_PROTECTED') {
+    return 'Ce compte technique ne peut pas être modifié depuis l’interface métier.'
+  }
+  if (code === 'ACCOUNT_ALREADY_INACTIVE') {
+    return 'Ce compte est déjà inactif.'
   }
   if (body && typeof body.detail === 'string' && body.detail.trim()) {
     return body.detail
