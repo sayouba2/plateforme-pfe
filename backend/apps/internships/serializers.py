@@ -1,5 +1,7 @@
 """Sérialiseurs stricts pour conventions, stages, affectations et suivi (API3 – BOPLA)."""
 
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
@@ -9,11 +11,14 @@ from apps.applications.models import Candidature, StatutCandidature
 from apps.offers.models import Offre
 
 from .models import (
+    CommentaireRapport,
     Convention,
     HistoriqueAffectation,
+    RapportStage,
     Stage,
     StatutConvention,
     StatutStage,
+    TypeRapport,
 )
 
 User = get_user_model()
@@ -294,3 +299,195 @@ class StageEncadrantDetailSerializer(serializers.ModelSerializer):
             "convention_statut",
         ]
         read_only_fields = fields
+
+
+# ---------------------------------------------------------------------------
+# Lot A : Convention encadrant (#41), Rapports (#98, #68), Commentaires (#69),
+#         Notation (#70) et Évaluations (#71, #99)
+# ---------------------------------------------------------------------------
+
+
+class ConventionEncadrantSerializer(serializers.ModelSerializer):
+    """Convention en lecture seule pour l'encadrant affecté (#41 ENC-05)."""
+
+    offer_title = serializers.CharField(source="candidature.offre.title", read_only=True)
+    offer_location = serializers.CharField(source="candidature.offre.location", read_only=True)
+    company_name = serializers.CharField(source="candidature.offre.company.nom", read_only=True)
+    student = PersonneResumeSerializer(source="candidature.etudiant", read_only=True)
+
+    class Meta:
+        model = Convention
+        fields = [
+            "id",
+            "statut",
+            "mission",
+            "date_debut",
+            "offer_title",
+            "offer_location",
+            "company_name",
+            "student",
+            "approuvee_le",
+            "decidee_le",
+        ]
+        read_only_fields = fields
+
+
+class DepotRapportSerializer(SerializerStrict):
+    """Dépôt strict d'un rapport PDF (F13, #98)."""
+
+    fichier = serializers.FileField(required=True, allow_empty_file=True)
+    type_rapport = serializers.ChoiceField(choices=TypeRapport.values, required=True)
+    titre = serializers.CharField(required=False, allow_blank=True, default="", max_length=150)
+
+    def validate_titre(self, valeur: str) -> str:
+        return _valider_texte_sans_controles(valeur)
+
+
+class SaisieCommentaireRapportSerializer(SerializerStrict):
+    """Saisie stricte d'un commentaire (#69) ; rejette tout champ forgé tel que ``auteur``."""
+
+    contenu = serializers.CharField(required=True, allow_blank=False, min_length=1, max_length=2000)
+
+    def validate_contenu(self, valeur: str) -> str:
+        nettoye = _valider_texte_sans_controles(valeur)
+        if not nettoye:
+            raise serializers.ValidationError("Le commentaire ne peut pas être vide.")
+        return nettoye
+
+
+class SaisieNoteSerializer(SerializerStrict):
+    """Notation académique ou fiche entreprise (0 à 20) ; rejette tout autre champ (#70)."""
+
+    note = serializers.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        max_value=Decimal("20.00"),
+        required=True,
+    )
+    appreciation = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=2000,
+    )
+
+    def validate_appreciation(self, valeur: str) -> str:
+        return _valider_texte_sans_controles(valeur)
+
+
+class CommentaireRapportSerializer(serializers.ModelSerializer):
+    auteur_id = serializers.IntegerField(read_only=True)
+    auteur_nom = serializers.SerializerMethodField()
+    auteur_role = serializers.CharField(source="auteur.role", read_only=True)
+
+    class Meta:
+        model = CommentaireRapport
+        fields = [
+            "id",
+            "rapport_id",
+            "auteur_id",
+            "auteur_nom",
+            "auteur_role",
+            "contenu",
+            "cree_le",
+        ]
+        read_only_fields = fields
+
+    def get_auteur_nom(self, obj: CommentaireRapport) -> str:
+        nom = f"{obj.auteur.first_name} {obj.auteur.last_name}".strip()
+        return nom or obj.auteur.email
+
+
+class RapportStageSerializer(serializers.ModelSerializer):
+    """Rapport en lecture ; jamais la clé interne de stockage ni un chemin MinIO."""
+
+    stage_id = serializers.IntegerField(read_only=True)
+    commentaires = CommentaireRapportSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = RapportStage
+        fields = [
+            "id",
+            "stage_id",
+            "type_rapport",
+            "titre",
+            "fichier_nom_original",
+            "fichier_taille",
+            "depose_le",
+            "commentaires",
+        ]
+        read_only_fields = fields
+
+
+class StageEtudiantSerializer(serializers.ModelSerializer):
+    """Stage personnel de l'étudiant connecté (mobile + web, #98, #99)."""
+
+    company_name = serializers.CharField(source="entreprise.nom", read_only=True)
+    offer_title = serializers.CharField(source="offre.title", read_only=True)
+    offer_location = serializers.CharField(source="offre.location", read_only=True)
+    convention_statut = serializers.CharField(source="convention.statut", read_only=True)
+    encadrant_nom = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Stage
+        fields = [
+            "id",
+            "statut",
+            "date_debut",
+            "company_name",
+            "offer_title",
+            "offer_location",
+            "convention_statut",
+            "encadrant_nom",
+            "cree_le",
+        ]
+        read_only_fields = fields
+
+    def get_encadrant_nom(self, obj: Stage) -> str | None:
+        if obj.encadrant_academique is None:
+            return None
+        nom = f"{obj.encadrant_academique.first_name} {obj.encadrant_academique.last_name}".strip()
+        return nom or obj.encadrant_academique.email
+
+
+class NoteAcademiqueResultatSerializer(serializers.Serializer):
+    """Réponse limitée après notation académique (#70) : jamais la fiche du tuteur."""
+
+    stage_id = serializers.IntegerField(read_only=True)
+    stage_statut = serializers.CharField(read_only=True)
+    note_academique = serializers.DecimalField(max_digits=4, decimal_places=2, read_only=True)
+    appreciation_academique = serializers.CharField(read_only=True)
+    notee_le = serializers.DateTimeField(read_only=True)
+    finalisee = serializers.BooleanField(read_only=True)
+
+
+class EvaluationEncadrantSerializer(serializers.Serializer):
+    """Évaluation vue par l'encadrant (#71) : fiche entreprise masquée tant que non finalisée."""
+
+    stage_id = serializers.IntegerField(read_only=True)
+    stage_statut = serializers.CharField(read_only=True)
+    finalisee = serializers.BooleanField(read_only=True)
+    note_academique = serializers.DecimalField(
+        max_digits=4, decimal_places=2, allow_null=True, read_only=True
+    )
+    appreciation_academique = serializers.CharField(read_only=True)
+    notee_le = serializers.DateTimeField(allow_null=True, read_only=True)
+    note_entreprise = serializers.DecimalField(
+        max_digits=4, decimal_places=2, allow_null=True, read_only=True
+    )
+    appreciation_entreprise = serializers.CharField(read_only=True)
+    fiche_remplie_le = serializers.DateTimeField(allow_null=True, read_only=True)
+    finalisee_le = serializers.DateTimeField(allow_null=True, read_only=True)
+
+
+class EvaluationEtudiantSerializer(serializers.Serializer):
+    """Évaluation finalisée publiée à l'étudiant en lecture seule (#99)."""
+
+    stage_id = serializers.IntegerField(read_only=True)
+    stage_statut = serializers.CharField(read_only=True)
+    note_academique = serializers.DecimalField(max_digits=4, decimal_places=2, read_only=True)
+    appreciation_academique = serializers.CharField(read_only=True)
+    note_entreprise = serializers.DecimalField(max_digits=4, decimal_places=2, read_only=True)
+    appreciation_entreprise = serializers.CharField(read_only=True)
+    finalisee_le = serializers.DateTimeField(read_only=True)

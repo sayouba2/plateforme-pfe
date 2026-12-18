@@ -1,51 +1,77 @@
 """Vues API des conventions, stages, affectations et suivi (#39, #40, #46, #47, #49, #60–#62)."""
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.http import HttpResponse
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import generics
-from rest_framework.exceptions import NotFound
-from rest_framework.parsers import JSONParser
+from rest_framework import generics, status
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.exceptions import MfaRequis
+from apps.accounts.mobile import AuthentificationMobile
 from apps.accounts.models import Role
 from apps.accounts.permissions import (
     EstAdministrateur,
+    EstCompteActif,
     EstEncadrantAcademique,
+    EstEtudiant,
     EstResponsableEntrepriseValidee,
+    EstTuteurEntreprise,
 )
 from apps.applications.models import Candidature
+from apps.applications.storage import lire_cv_prive
 from apps.audit.models import ActionAudit, ResultatAudit
 from apps.audit.services import enregistrer_evenement
+from apps.core.authentication import AuthentificationSession
 from apps.offers.models import Offre
 
-from .models import Convention, Stage
+from .exceptions import EvaluationNonFinalisee
+from .models import Convention, RapportStage, Stage, StatutStage
 from .serializers import (
     ActionVideSerializer,
     AffectationEncadrantSerializer,
     CandidatureDossierSerializer,
+    CommentaireRapportSerializer,
     ConfirmationAdminSerializer,
+    ConventionEncadrantSerializer,
     ConventionSerializer,
+    DepotRapportSerializer,
+    EvaluationEncadrantSerializer,
+    EvaluationEtudiantSerializer,
     FiltreCandidaturesAdminSerializer,
     FiltreConventionsAdminSerializer,
     FiltreStagesAdminSerializer,
+    NoteAcademiqueResultatSerializer,
     PaginationSimpleSerializer,
     PersonneResumeSerializer,
+    RapportStageSerializer,
     RejetConventionSerializer,
+    SaisieCommentaireRapportSerializer,
+    SaisieNoteSerializer,
     StageAdminDetailSerializer,
     StageAdminSerializer,
     StageEncadrantDetailSerializer,
     StageEncadrantListeSerializer,
+    StageEtudiantSerializer,
 )
 from .services import (
     accepter_candidature,
     affecter_encadrant,
+    ajouter_commentaire_rapport,
     approuver_convention,
+    deposer_rapport,
+    noter_stage_academique,
     refuser_candidature,
     rejeter_convention,
+    soumettre_fiche_tuteur,
     valider_convention,
 )
+from .storage import lire_rapport_prive
 
 User = get_user_model()
 
@@ -548,3 +574,397 @@ class EncadrantStageDetailView(MixinNoStore, APIView):
         if stage is None:
             raise NotFound
         return Response(StageEncadrantDetailSerializer(stage).data)
+
+
+class EncadrantStageConventionView(MixinNoStore, APIView):
+    """GET /api/v1/supervisor/stages/{id}/convention — Lecture seule (#41 ENC-05)."""
+
+    permission_classes = [IsAuthenticated, EstEncadrantAcademique]
+
+    @extend_schema(
+        summary="Consulter la convention d'un stagiaire affecté (ENC-05, #41)",
+        responses={200: ConventionEncadrantSerializer},
+    )
+    def get(self, request, pk: int):
+        stage = (
+            Stage.objects.filter(pk=pk, encadrant_academique=request.user)
+            .select_related(
+                "convention",
+                "convention__candidature",
+                "convention__candidature__etudiant",
+                "convention__candidature__offre",
+                "convention__candidature__offre__company",
+            )
+            .first()
+        )
+        if stage is None:
+            raise NotFound
+        return Response(ConventionEncadrantSerializer(stage.convention).data)
+
+
+class EncadrantStageCvView(MixinNoStore, APIView):
+    """GET /api/v1/supervisor/stages/{id}/cv — Téléchargement audité du CV (#48 ENC-06)."""
+
+    permission_classes = [IsAuthenticated, EstEncadrantAcademique]
+
+    @extend_schema(
+        summary="Télécharger le CV PDF d'un stagiaire affecté (ENC-06, #48)",
+        responses={200: OpenApiTypes.BINARY},
+    )
+    def get(self, request, pk: int):
+        stage = (
+            Stage.objects.filter(pk=pk, encadrant_academique=request.user)
+            .select_related("convention__candidature")
+            .first()
+        )
+        if stage is None:
+            raise NotFound
+        candidature = stage.convention.candidature
+        try:
+            contenu = lire_cv_prive(candidature.cv_stockage_cle)
+        except (OSError, ValueError):
+            raise NotFound from None
+
+        enregistrer_evenement(
+            action=ActionAudit.TELECHARGEMENT_DOCUMENT,
+            resultat=ResultatAudit.SUCCES,
+            acteur=request.user,
+            cible_type="cv_candidature",
+            cible_id=candidature.pk,
+            details={"stage_id": stage.pk},
+        )
+        reponse = HttpResponse(contenu, content_type="application/pdf")
+        reponse["Content-Disposition"] = f'attachment; filename="cv-{candidature.pk}.pdf"'
+        reponse["X-Content-Type-Options"] = "nosniff"
+        reponse["Cache-Control"] = "no-store"
+        return reponse
+
+
+@extend_schema_view(
+    get=extend_schema(
+        summary="Lister les rapports d'un stagiaire affecté (ENC-07, #68)",
+        responses={200: RapportStageSerializer(many=True)},
+    )
+)
+class EncadrantStageRapportsView(MixinNoStore, generics.ListAPIView):
+    permission_classes = [IsAuthenticated, EstEncadrantAcademique]
+    serializer_class = RapportStageSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return RapportStage.objects.none()
+        stage = Stage.objects.filter(
+            pk=self.kwargs["pk"],
+            encadrant_academique=self.request.user,
+        ).first()
+        if stage is None:
+            raise NotFound
+        return (
+            RapportStage.objects.filter(stage=stage)
+            .prefetch_related("commentaires__auteur")
+            .order_by("-depose_le", "-id")
+        )
+
+
+class EncadrantCommenterRapportView(MixinNoStore, APIView):
+    """POST /api/v1/supervisor/reports/{id}/comments — Commenter un rapport (#69 ENC-08)."""
+
+    permission_classes = [IsAuthenticated, EstEncadrantAcademique]
+
+    @extend_schema(
+        summary="Ajouter un commentaire académique sur un rapport (ENC-08, #69)",
+        request=SaisieCommentaireRapportSerializer,
+        responses={201: CommentaireRapportSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = SaisieCommentaireRapportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        commentaire = ajouter_commentaire_rapport(
+            auteur=request.user,
+            rapport_id=pk,
+            contenu=serializer.validated_data["contenu"],
+        )
+        return Response(
+            CommentaireRapportSerializer(commentaire).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class EncadrantNoterStageView(MixinNoStore, APIView):
+    """POST /api/v1/supervisor/stages/{id}/grade — Noter le rapport final (#70 ENC-09)."""
+
+    permission_classes = [IsAuthenticated, EstEncadrantAcademique]
+
+    @extend_schema(
+        summary="Attribuer la note académique unique sur un stage terminé (ENC-09, #70)",
+        request=SaisieNoteSerializer,
+        responses={200: NoteAcademiqueResultatSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = SaisieNoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        stage, evaluation = noter_stage_academique(
+            encadrant=request.user,
+            stage_id=pk,
+            note=serializer.validated_data["note"],
+            appreciation=serializer.validated_data.get("appreciation", ""),
+        )
+        return Response(
+            NoteAcademiqueResultatSerializer(
+                {
+                    "stage_id": stage.pk,
+                    "stage_statut": stage.statut,
+                    "note_academique": evaluation.note_academique,
+                    "appreciation_academique": evaluation.appreciation_academique,
+                    "notee_le": evaluation.notee_le,
+                    "finalisee": stage.statut == StatutStage.EVALUE,
+                }
+            ).data
+        )
+
+
+class EncadrantEvaluationStageView(MixinNoStore, APIView):
+    """GET /api/v1/supervisor/stages/{id}/evaluation — Évaluation partielle/finalisée (#71)."""
+
+    permission_classes = [IsAuthenticated, EstEncadrantAcademique]
+
+    @extend_schema(
+        summary="Consulter l'évaluation d'un stagiaire affecté (ENC-10, #71)",
+        responses={200: EvaluationEncadrantSerializer},
+    )
+    def get(self, request, pk: int):
+        stage = (
+            Stage.objects.filter(pk=pk, encadrant_academique=request.user)
+            .select_related("evaluation")
+            .first()
+        )
+        if stage is None:
+            raise NotFound
+        evaluation = getattr(stage, "evaluation", None)
+        finalisee = stage.statut == StatutStage.EVALUE and evaluation is not None
+        return Response(
+            EvaluationEncadrantSerializer(
+                {
+                    "stage_id": stage.pk,
+                    "stage_statut": stage.statut,
+                    "finalisee": finalisee,
+                    "note_academique": evaluation.note_academique if evaluation else None,
+                    "appreciation_academique": (
+                        evaluation.appreciation_academique if evaluation else ""
+                    ),
+                    "notee_le": evaluation.notee_le if evaluation else None,
+                    "note_entreprise": evaluation.note_entreprise if finalisee else None,
+                    "appreciation_entreprise": (
+                        evaluation.appreciation_entreprise if finalisee else ""
+                    ),
+                    "fiche_remplie_le": evaluation.fiche_remplie_le if finalisee else None,
+                    "finalisee_le": evaluation.finalisee_le if finalisee else None,
+                }
+            ).data
+        )
+
+
+# ---------------------------------------------------------------------------
+# Espace Tuteur entreprise : fiche d'évaluation (F32, EVAL-01)
+# ---------------------------------------------------------------------------
+
+
+class TuteurEvaluationStageView(MixinNoStore, APIView):
+    """POST /api/v1/tutor/stages/{id}/evaluation — Fiche entreprise (F32, EVAL-01)."""
+
+    permission_classes = [IsAuthenticated, EstTuteurEntreprise]
+
+    @extend_schema(
+        summary="Soumettre la fiche d'évaluation entreprise (F32)",
+        request=SaisieNoteSerializer,
+        responses={200: EvaluationEncadrantSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = SaisieNoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        stage, evaluation = soumettre_fiche_tuteur(
+            tuteur=request.user,
+            stage_id=pk,
+            note=serializer.validated_data["note"],
+            appreciation=serializer.validated_data.get("appreciation", ""),
+        )
+        finalisee = stage.statut == StatutStage.EVALUE
+        return Response(
+            EvaluationEncadrantSerializer(
+                {
+                    "stage_id": stage.pk,
+                    "stage_statut": stage.statut,
+                    "finalisee": finalisee,
+                    "note_academique": evaluation.note_academique if finalisee else None,
+                    "appreciation_academique": (
+                        evaluation.appreciation_academique if finalisee else ""
+                    ),
+                    "notee_le": evaluation.notee_le if finalisee else None,
+                    "note_entreprise": evaluation.note_entreprise,
+                    "appreciation_entreprise": evaluation.appreciation_entreprise,
+                    "fiche_remplie_le": evaluation.fiche_remplie_le,
+                    "finalisee_le": evaluation.finalisee_le if finalisee else None,
+                }
+            ).data
+        )
+
+
+# ---------------------------------------------------------------------------
+# Espace Étudiant (Mobile JWT + Web Session) : Mes stages, Rapports (#98) & Évaluation (#99)
+# ---------------------------------------------------------------------------
+
+
+class MixinAuthentificationEtudiantStage(MixinNoStore):
+    authentication_classes = [AuthentificationSession, AuthentificationMobile]
+
+
+@extend_schema_view(
+    get=extend_schema(
+        summary="Lister mes stages (étudiant mobile et web)",
+        responses={200: StageEtudiantSerializer(many=True)},
+    )
+)
+class MesStagesEtudiantView(MixinAuthentificationEtudiantStage, generics.ListAPIView):
+    permission_classes = [IsAuthenticated, EstEtudiant]
+    serializer_class = StageEtudiantSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Stage.objects.none()
+        return (
+            Stage.objects.filter(etudiant=self.request.user)
+            .select_related("entreprise", "offre", "convention", "encadrant_academique")
+            .order_by("-cree_le", "-id")
+        )
+
+
+class EtudiantStageRapportsView(MixinAuthentificationEtudiantStage, APIView):
+    """GET/POST /api/v1/stages/{id}/reports — Lister et déposer ses rapports (F13, #98)."""
+
+    permission_classes = [IsAuthenticated, EstEtudiant]
+    parser_classes = [MultiPartParser, JSONParser]
+
+    @extend_schema(
+        summary="Lister les rapports déposés sur mon stage et leurs commentaires (ETU-06, #98)",
+        responses={200: RapportStageSerializer(many=True)},
+    )
+    def get(self, request, pk: int):
+        stage = Stage.objects.filter(pk=pk, etudiant=request.user).first()
+        if stage is None:
+            raise NotFound
+        rapports = (
+            RapportStage.objects.filter(stage=stage)
+            .prefetch_related("commentaires__auteur")
+            .order_by("-depose_le", "-id")
+        )
+        return Response(RapportStageSerializer(rapports, many=True).data)
+
+    @extend_schema(
+        summary="Déposer un rapport d'avancement ou final PDF <= 5 Mo (ETU-06, #98)",
+        request=DepotRapportSerializer,
+        responses={201: RapportStageSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = DepotRapportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rapport = deposer_rapport(
+            etudiant=request.user,
+            stage_id=pk,
+            type_rapport=serializer.validated_data["type_rapport"],
+            fichier=serializer.validated_data["fichier"],
+            titre=serializer.validated_data.get("titre", ""),
+        )
+        return Response(
+            RapportStageSerializer(rapport).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class EtudiantStageEvaluationView(MixinAuthentificationEtudiantStage, APIView):
+    """GET /api/v1/stages/{id}/evaluation — Consulter son évaluation finalisée (F14, #99)."""
+
+    permission_classes = [IsAuthenticated, EstEtudiant]
+
+    @extend_schema(
+        summary="Consulter son évaluation finalisée en lecture seule (ETU-07, #99)",
+        responses={200: EvaluationEtudiantSerializer},
+    )
+    def get(self, request, pk: int):
+        stage = (
+            Stage.objects.filter(pk=pk, etudiant=request.user)
+            .select_related("evaluation")
+            .first()
+        )
+        if stage is None:
+            raise NotFound
+        evaluation = getattr(stage, "evaluation", None)
+        if stage.statut != StatutStage.EVALUE or evaluation is None:
+            raise EvaluationNonFinalisee
+        return Response(
+            EvaluationEtudiantSerializer(
+                {
+                    "stage_id": stage.pk,
+                    "stage_statut": stage.statut,
+                    "note_academique": evaluation.note_academique,
+                    "appreciation_academique": evaluation.appreciation_academique,
+                    "note_entreprise": evaluation.note_entreprise,
+                    "appreciation_entreprise": evaluation.appreciation_entreprise,
+                    "finalisee_le": evaluation.finalisee_le,
+                }
+            ).data
+        )
+
+
+class TelechargerRapportView(MixinAuthentificationEtudiantStage, APIView):
+    """GET /api/v1/reports/{id}/download — Téléchargement contrôlé et audité (R7, #68, #98)."""
+
+    permission_classes = [IsAuthenticated, EstCompteActif]
+
+    @extend_schema(
+        summary="Télécharger le PDF d'un rapport autorisé (étudiant, encadrant, tuteur, admin)",
+        responses={200: OpenApiTypes.BINARY},
+    )
+    def get(self, request, pk: int):
+        utilisateur = request.user
+        qs = RapportStage.objects.select_related("stage")
+        if utilisateur.role == Role.ETUDIANT:
+            rapport = qs.filter(pk=pk, stage__etudiant=utilisateur).first()
+            if rapport is None:
+                raise NotFound
+        elif utilisateur.role == Role.ENCADRANT_ACADEMIQUE:
+            rapport = qs.filter(pk=pk, stage__encadrant_academique=utilisateur).first()
+            if rapport is None:
+                raise NotFound
+        elif utilisateur.role == Role.TUTEUR_ENTREPRISE:
+            rapport = qs.filter(pk=pk, stage__tuteur_entreprise=utilisateur).first()
+            if rapport is None:
+                raise NotFound
+        elif utilisateur.role == Role.ADMINISTRATEUR:
+            if (
+                utilisateur.mfa_actif or settings.ADMIN_MFA_REQUIRED
+            ) and not getattr(request, "session", {}).get("mfa_verifie"):
+                raise MfaRequis
+            rapport = qs.filter(pk=pk).first()
+            if rapport is None:
+                raise NotFound
+        else:
+            raise PermissionDenied
+
+        try:
+            contenu = lire_rapport_prive(rapport.fichier_stockage_cle)
+        except (OSError, ValueError):
+            raise NotFound from None
+
+        enregistrer_evenement(
+            action=ActionAudit.TELECHARGEMENT_DOCUMENT,
+            resultat=ResultatAudit.SUCCES,
+            acteur=utilisateur,
+            cible_type="rapport_stage",
+            cible_id=rapport.pk,
+            details={"stage_id": rapport.stage_id, "type_rapport": rapport.type_rapport},
+        )
+        reponse = HttpResponse(contenu, content_type="application/pdf")
+        reponse["Content-Disposition"] = f'attachment; filename="rapport-{rapport.pk}.pdf"'
+        reponse["X-Content-Type-Options"] = "nosniff"
+        reponse["Cache-Control"] = "no-store"
+        return reponse

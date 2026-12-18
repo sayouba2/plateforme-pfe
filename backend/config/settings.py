@@ -256,6 +256,7 @@ SPECTACULAR_SETTINGS = {
         "StatutCandidatureEnum": "apps.applications.models.StatutCandidature",
         "StatutConventionEnum": "apps.internships.models.StatutConvention",
         "StatutStageEnum": "apps.internships.models.StatutStage",
+        "TypeRapportEnum": "apps.internships.models.TypeRapport",
     },
 }
 

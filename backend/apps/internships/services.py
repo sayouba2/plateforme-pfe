@@ -5,8 +5,10 @@ Toute transition critique verrouille la ressource cible sous ``transaction.atomi
 ou réaffectations incohérentes (ETAT-01, AS-ADM06, AS-ADM07, R5, R9).
 """
 
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
@@ -15,13 +17,26 @@ from apps.applications.models import Candidature, StatutCandidature
 from apps.audit.models import ActionAudit, ResultatAudit
 from apps.audit.services import enregistrer_evenement
 
-from .exceptions import CibleEncadrantInvalide, TransitionEtatInvalide
+from .exceptions import (
+    CibleEncadrantInvalide,
+    DejaEvalue,
+    TransitionEtatInvalide,
+)
 from .models import (
+    CommentaireRapport,
     Convention,
+    EvaluationStage,
     HistoriqueAffectation,
+    RapportStage,
     Stage,
     StatutConvention,
     StatutStage,
+    TypeRapport,
+)
+from .storage import (
+    enregistrer_rapport_prive,
+    supprimer_rapport_prive,
+    valider_pdf_rapport,
 )
 
 User = get_user_model()
@@ -299,3 +314,208 @@ def affecter_encadrant(*, administrateur, stage_id: int, encadrant_id: int) -> S
         details={"encadrant_cible_id": encadrant_id, "raison": "cible_invalide"},
     )
     raise CibleEncadrantInvalide
+
+
+def deposer_rapport(
+    *,
+    etudiant,
+    stage_id: int,
+    type_rapport: str,
+    fichier,
+    titre: str = "",
+) -> RapportStage:
+    """F13 (#98) : dépose un rapport PDF <= 5 Mo ; le rapport final termine le stage (atomique)."""
+    contenu, nom_affichage, empreinte = valider_pdf_rapport(fichier)
+
+    cle_stockage: str | None = None
+    try:
+        with transaction.atomic():
+            stage = (
+                Stage.objects.select_for_update(of=("self",))
+                .filter(pk=stage_id, etudiant=etudiant)
+                .first()
+            )
+            if stage is None:
+                raise NotFound
+            if stage.statut != StatutStage.EN_COURS:
+                raise TransitionEtatInvalide(
+                    "Le dépôt de rapport n'est autorisé que lorsque le stage est en cours."
+                )
+
+            cle_stockage = enregistrer_rapport_prive(contenu)
+            try:
+                rapport = RapportStage.objects.create(
+                    stage=stage,
+                    type_rapport=type_rapport,
+                    titre=titre,
+                    fichier_stockage_cle=cle_stockage,
+                    fichier_nom_original=nom_affichage,
+                    fichier_taille=len(contenu),
+                    fichier_sha256=empreinte,
+                )
+            except IntegrityError:
+                raise TransitionEtatInvalide("Un rapport final a déjà été déposé.") from None
+
+            if type_rapport == TypeRapport.FINAL:
+                stage.statut = StatutStage.TERMINE
+                stage.save(update_fields=["statut", "mise_a_jour_le"])
+
+            return rapport
+    except Exception:
+        if cle_stockage is not None:
+            supprimer_rapport_prive(cle_stockage)
+        raise
+
+
+def ajouter_commentaire_rapport(*, auteur, rapport_id: int, contenu: str) -> CommentaireRapport:
+    """F31 (#69) : ajoute un commentaire sur un rapport d'un stagiaire affecté (auteur serveur)."""
+    qs = RapportStage.objects.select_related("stage")
+    if auteur.role == Role.ENCADRANT_ACADEMIQUE:
+        rapport = qs.filter(pk=rapport_id, stage__encadrant_academique=auteur).first()
+    elif auteur.role == Role.TUTEUR_ENTREPRISE:
+        rapport = qs.filter(pk=rapport_id, stage__tuteur_entreprise=auteur).first()
+    else:
+        rapport = None
+    if rapport is None:
+        raise NotFound
+    return CommentaireRapport.objects.create(
+        rapport=rapport,
+        auteur=auteur,
+        contenu=contenu,
+    )
+
+
+def noter_stage_academique(
+    *,
+    encadrant,
+    stage_id: int,
+    note: Decimal,
+    appreciation: str = "",
+) -> tuple[Stage, EvaluationStage]:
+    """F33 (#70, EVAL-01) : note unique sur stage terminé ; passe à évalué si fiche présente."""
+    with transaction.atomic():
+        stage = (
+            Stage.objects.select_for_update(of=("self",))
+            .filter(pk=stage_id, encadrant_academique=encadrant)
+            .first()
+        )
+        if stage is None:
+            raise NotFound
+
+        evaluation = (
+            EvaluationStage.objects.select_for_update(of=("self",))
+            .filter(stage=stage)
+            .first()
+        )
+        if evaluation is not None and evaluation.note_academique is not None:
+            raise DejaEvalue("La note académique a déjà été enregistrée pour ce stage.")
+
+        if stage.statut != StatutStage.TERMINE:
+            raise TransitionEtatInvalide(
+                "La notation n'est autorisée que lorsque le stage est au statut terminé."
+            )
+
+        maintenant = timezone.now()
+        if evaluation is None:
+            evaluation = EvaluationStage.objects.create(
+                stage=stage,
+                note_academique=note,
+                appreciation_academique=appreciation,
+                notee_par=encadrant,
+                notee_le=maintenant,
+            )
+        else:
+            evaluation.note_academique = note
+            evaluation.appreciation_academique = appreciation
+            evaluation.notee_par = encadrant
+            evaluation.notee_le = maintenant
+            champs = [
+                "note_academique",
+                "appreciation_academique",
+                "notee_par",
+                "notee_le",
+            ]
+            if evaluation.fiche_remplie_le is not None:
+                evaluation.finalisee_le = maintenant
+                champs.append("finalisee_le")
+                stage.statut = StatutStage.EVALUE
+                stage.save(update_fields=["statut", "mise_a_jour_le"])
+            evaluation.save(update_fields=champs)
+
+        enregistrer_evenement(
+            action=ActionAudit.EVALUATION_STAGE,
+            resultat=ResultatAudit.SUCCES,
+            acteur=encadrant,
+            cible_type="stage",
+            cible_id=stage.pk,
+            details={"volet": "academique", "finalisee": stage.statut == StatutStage.EVALUE},
+        )
+        return stage, evaluation
+
+
+def soumettre_fiche_tuteur(
+    *,
+    tuteur,
+    stage_id: int,
+    note: Decimal,
+    appreciation: str = "",
+) -> tuple[Stage, EvaluationStage]:
+    """F32 (EVAL-01) : fiche entreprise unique sur stage terminé ; finalise si note présente."""
+    with transaction.atomic():
+        stage = (
+            Stage.objects.select_for_update(of=("self",))
+            .filter(pk=stage_id, tuteur_entreprise=tuteur)
+            .first()
+        )
+        if stage is None:
+            raise NotFound
+
+        evaluation = (
+            EvaluationStage.objects.select_for_update(of=("self",))
+            .filter(stage=stage)
+            .first()
+        )
+        if evaluation is not None and evaluation.fiche_remplie_le is not None:
+            raise DejaEvalue("La fiche entreprise a déjà été enregistrée pour ce stage.")
+
+        if stage.statut != StatutStage.TERMINE:
+            raise TransitionEtatInvalide(
+                "La fiche entreprise n'est autorisée que lorsque le stage est au statut terminé."
+            )
+
+        maintenant = timezone.now()
+        if evaluation is None:
+            evaluation = EvaluationStage.objects.create(
+                stage=stage,
+                note_entreprise=note,
+                appreciation_entreprise=appreciation,
+                fiche_remplie_par=tuteur,
+                fiche_remplie_le=maintenant,
+            )
+        else:
+            evaluation.note_entreprise = note
+            evaluation.appreciation_entreprise = appreciation
+            evaluation.fiche_remplie_par = tuteur
+            evaluation.fiche_remplie_le = maintenant
+            champs = [
+                "note_entreprise",
+                "appreciation_entreprise",
+                "fiche_remplie_par",
+                "fiche_remplie_le",
+            ]
+            if evaluation.notee_le is not None:
+                evaluation.finalisee_le = maintenant
+                champs.append("finalisee_le")
+                stage.statut = StatutStage.EVALUE
+                stage.save(update_fields=["statut", "mise_a_jour_le"])
+            evaluation.save(update_fields=champs)
+
+        enregistrer_evenement(
+            action=ActionAudit.EVALUATION_STAGE,
+            resultat=ResultatAudit.SUCCES,
+            acteur=tuteur,
+            cible_type="stage",
+            cible_id=stage.pk,
+            details={"volet": "entreprise", "finalisee": stage.statut == StatutStage.EVALUE},
+        )
+        return stage, evaluation

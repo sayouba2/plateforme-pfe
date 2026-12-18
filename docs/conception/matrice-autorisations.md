@@ -114,7 +114,7 @@ tracée, et les événements ne contiennent ni secrets ni contenu de documents p
 | CAND-02 | Deux soumissions simultanées à partir de neuf actives | Un seul succès ; dix actives en base | Couvert sur PostgreSQL (`test_candidatures.py`) |
 | CAND-03 | Deux candidatures pour la même offre, y compris après retrait | Contrainte d'unicité ; 409 explicite | Couvert (`test_candidatures.py`) |
 | ETAT-01 | Acceptation concurrente, double convention ou transition depuis un état final | Une seule transition et une seule convention | Couvert sur PostgreSQL (`test_conventions_stages_suivi.py`) |
-| EVAL-01 | Note seule, fiche seule, puis les deux | `terminé`, `terminé`, puis `évalué` ; pas de double validation | À livrer avec F32/F33 |
+| EVAL-01 | Note seule, fiche seule, puis les deux | `terminé`, `terminé`, puis `évalué` ; pas de double validation | Couvert sur PostgreSQL (`test_rapports_evaluations.py`) |
 | RAG-01 | Requête proche d'un fragment réservé à un autre rôle | Aucun fragment ni citation hors périmètre | À livrer avec F04 |
 
 Les résultats AUT-01 à AUT-03 font partie des 56 tests réussis dans le terminal du développeur

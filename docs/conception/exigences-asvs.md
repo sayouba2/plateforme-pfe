@@ -33,7 +33,7 @@ et journal d'audit immuable en lecture seule (`apps.audit`, F45).
 | V2 | Validation and Business Logic | Oui | Partiel | P1–P2 (concurrence et transitions métier) |
 | V3 | Web Frontend Security | Oui | Partiel | Préprod (CSP et HSTS sur Nginx) |
 | V4 | API and Web Service | Oui | Couvert (périmètre actuel) | Continu (nouveaux endpoints P1–P3) |
-| V5 | File Handling | Oui | Couvert (CV PDF) | P2 (rapports + MinIO) |
+| V5 | File Handling | Oui | Couvert (CV + Rapports PDF) | Préprod (MinIO) |
 | V6 | Authentication | Oui | Couvert (périmètre actuel) | Continu (verrouillage AS-E09) |
 | V7 | Session Management | Oui | Partiel | P2 (timeout d'inactivité et admin) |
 | V8 | Authorization | Oui | Partiel | P1–P3 (BOLA/BOPLA de la matrice) |
@@ -63,7 +63,7 @@ et journal d'audit immuable en lecture seule (`apps.audit`, F45).
 | --- | --- | --- | --- | --- |
 | v5.0.0-V2.1 | Règles de validation et de logique métier documentées | Couvert | [PRD](../PRD.md#6-règles-métier), [matrice d'autorisations](matrice-autorisations.md), [contrat OpenAPI](openapi-etudiant-web.yaml) | Revue documentaire |
 | v5.0.0-V2.2 | Validation stricte des entrées côté serveur | Couvert (F01/F02/F10/F20/F40/F45) | `SerializerStrict` refuse tout champ ou paramètre inconnu/forgé (`additionalProperties: false`) ; validation stricte `@uca.ac.ma` et identifiants juridiques entreprise (forme juridique, ICE 15 chiffres + contrôle mod 97, IF/IFU, RC/RCE, adresse) ; bornes de longueur et rejet des caractères de contrôle | `test_asvs.py` (`V2.2`), `test_auth_api.py`, `test_inscription_entreprise.py`, `test_offres_catalogue.py` |
-| v5.0.0-V2.3 | Intégrité des règles et transitions métier | Partiel | Livré pour R1 (unicité candidature), R2 (plafond 10 candidatures actives sous verrou), R3 (validation F40), F01 entreprise, F20 offres, F23/F24/F41 conventions (`generee → approuvee → validee|rejetee` + création atomique `Stage`), F42 affectations d'encadrants, F43 utilisateurs et F11/F12 retrait. Reste : transitions rapports/évaluations (P2) | `test_inscription_entreprise.py`, `test_admin_validation_entreprise.py`, `test_admin_gestion_utilisateurs.py`, `test_candidatures.py`, `test_conventions_stages_suivi.py` (PostgreSQL) |
+| v5.0.0-V2.3 | Intégrité des règles et transitions métier | Couvert (P1–P2) | Livré pour R1, R2, R3, F01, F20, F23/F24/F41 conventions, F42 affectations, F43 utilisateurs, F11/F12 retrait, F13 rapport final (`en_cours → termine`) et F32/F33 évaluation unique (`termine → evalue`, `EVAL-01`) | `test_inscription_entreprise.py`, `test_admin_validation_entreprise.py`, `test_admin_gestion_utilisateurs.py`, `test_candidatures.py`, `test_conventions_stages_suivi.py`, `test_rapports_evaluations.py` (PostgreSQL) |
 | v5.0.0-V2.4 | Contrôles anti-automatisation et anti-abus | Couvert (socle/F01/F02/F10) | Limitation de débit DRF (global + `inscription` 5/h, `confirmation` 10/min, `connexion` 5/min par IP+e-mail haché), `NUM_PROXIES=1` contre l'usurpation `X-Forwarded-For`, Redis partagé, pagination bornée à 100 (`page_size=100000` plafonné) | `test_asvs.py` (`V2.4`), `test_auth_api.py`, `test_inscription_entreprise.py`, `test_auth_mobile.py`, `test_pagination.py`, `test_offres_catalogue.py`, `test_cache_integration.py` |
 
 ## V3 — Web Frontend Security
@@ -90,9 +90,9 @@ et journal d'audit immuable en lecture seule (`apps.audit`, F45).
 | Sous-section | Exigence clé (ASVS 5.0 L2) | Statut | Mise en œuvre | Vérification |
 | --- | --- | --- | --- | --- |
 | v5.0.0-V5.1 | Politique de gestion de fichiers documentée | Couvert | [RULES.md §5](../RULES.md#5-fichiers-cv-rapports), [ARCHITECTURE.md §5](../ARCHITECTURE.md#5-fichiers) (D12) | Revue |
-| v5.0.0-V5.2 | Validation des téléversements et du contenu | Couvert (CV PDF) | Vérification signature réelle `%PDF-1./2.`, structure `obj`/`endobj` + `%%EOF`, rejet des directives actives (`/JavaScript`, `/JS`, `/Launch`), taille max 5 Mo (R7) | `test_candidatures.py` (`AS-ETU04`) |
-| v5.0.0-V5.3 | Stockage sécurisé des fichiers | Couvert (CV PDF) | Nom régénéré en UUID pur (`cv/<uuid>.pdf`), contrôle `is_relative_to()` anti path-traversal, stockage hors dossier statique/public | `test_candidatures.py` (`AS-ETU04`) |
-| v5.0.0-V5.4 | Téléchargement sécurisé | Couvert (CV PDF) | Téléchargement exclusivement via `GET /api/v1/applications/<id>/cv` après contrôle d'accès par rôle/propriétaire, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` et trace `TELECHARGEMENT_DOCUMENT` sans contenu | `test_candidatures.py` (`AS-ETU04`, `AS-ETU05`) |
+| v5.0.0-V5.2 | Validation des téléversements et du contenu | Couvert (CV & Rapports PDF) | Vérification signature réelle `%PDF-1./2.`, structure `obj`/`endobj` + `%%EOF`, rejet des directives actives (`/JavaScript`, `/JS`, `/Launch`), taille max 5 Mo (R7) | `test_candidatures.py` (`AS-ETU04`), `test_rapports_evaluations.py` (`ETU-06`) |
+| v5.0.0-V5.3 | Stockage sécurisé des fichiers | Couvert (CV & Rapports PDF) | Nom régénéré en UUID pur (`cv/<uuid>.pdf`, `reports/<uuid>.pdf`), contrôle `is_relative_to()` anti path-traversal, stockage hors dossier statique/public | `test_candidatures.py`, `test_rapports_evaluations.py` |
+| v5.0.0-V5.4 | Téléchargement sécurisé | Couvert (CV & Rapports PDF) | Téléchargement exclusivement via l'API (`/applications/<id>/cv`, `/supervisor/stages/<id>/cv`, `/reports/<id>/download`) après contrôle d'accès par rôle/propriétaire/affectation, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` et trace `TELECHARGEMENT_DOCUMENT` sans contenu | `test_candidatures.py`, `test_rapports_evaluations.py` (`ENC-06`, `ENC-07`, `ETU-06`) |
 
 ## V6 — Authentication
 
@@ -171,7 +171,7 @@ et journal d'audit immuable en lecture seule (`apps.audit`, F45).
 | --- | --- | --- | --- | --- |
 | v5.0.0-V15.1–V15.2 | Architecture sûre et chaîne d'approvisionnement | Couvert | `uv.lock` haché, `package-lock.json`, Dependabot, OSV-Scanner, SBOM CycloneDX (Syft) + Grype, actions GitHub épinglées par SHA + audit zizmor, images outils épinglées par digest SHA-256 | Pipeline [devsecops.yml](../../.github/workflows/devsecops.yml) |
 | v5.0.0-V15.3 | Codage défensif | Couvert | [RULES.md](../RULES.md), Ruff (`S`, `DJ`), Opengrep, SonarQube Cloud (quality gate bloquante), TypeScript strict + ESLint (`--max-warnings 0`) | CI (`tests`, `opengrep`, `sonarqube`, `frontend`) |
-| v5.0.0-V15.4 | Concurrence sûre | Partiel | Transactions atomiques avec `select_for_update()` sur inscription, confirmation d'adresse, renouvellement/révocation mobile, validation entreprise F40, consommation reset F05, protection du dernier administrateur actif F43, plafond R2 (10 candidatures actives), validation/rejet concurrent de convention F41 (ETAT-01) et réaffectations concurrentes d'encadrants F42 (AS-ADM07) — tests concurrents PostgreSQL. Reste : concurrence notation/fiche évaluation (P2) | `test_auth_mobile.py`, `test_admin_validation_entreprise.py`, `test_mfa_profils_reset.py`, `test_admin_gestion_utilisateurs.py`, `test_candidatures.py`, `test_conventions_stages_suivi.py` (PostgreSQL) |
+| v5.0.0-V15.4 | Concurrence sûre | Couvert (P1–P2) | Transactions atomiques avec `select_for_update()` sur inscription, confirmation, renouvellement mobile, F40, F05, F43, plafond R2, F41 (`ETAT-01`), F42 (`AS-ADM07`), dépôt rapport final et double notation (`EVAL-01`) — tests concurrents PostgreSQL | `test_auth_mobile.py`, `test_admin_validation_entreprise.py`, `test_mfa_profils_reset.py`, `test_admin_gestion_utilisateurs.py`, `test_candidatures.py`, `test_conventions_stages_suivi.py`, `test_rapports_evaluations.py` (PostgreSQL) |
 
 ## V16 — Security Logging and Error Handling
 
