@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
-import { homePathFor } from '../auth/routeGuard.ts'
+import { AppShell } from '../components/layout/AppShell.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
-import { useAuth } from '../context/useAuth.ts'
 import {
   CATALOG_MAX_QUERY_LENGTH,
   catalogOfferService,
@@ -56,7 +55,6 @@ function searchKey(search: AppliedSearch): string {
 }
 
 export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) {
-  const { logout } = useAuth()
   const [queryInput, setQueryInput] = useState('')
   const [locationInput, setLocationInput] = useState('')
   const [appliedSearch, setAppliedSearch] = useState<AppliedSearch>(EMPTY_SEARCH)
@@ -65,13 +63,11 @@ export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) 
     pageData: null,
     errorMessage: null,
   })
-  const [logoutError, setLogoutError] = useState<string | null>(null)
-  const [isLoggingOut, setIsLoggingOut] = useState(false)
 
   const currentKey = searchKey(appliedSearch)
   const isLoading = fetchState.key !== currentKey
   const pageData = isLoading ? null : fetchState.pageData
-  const errorMessage = logoutError ?? (isLoading ? null : fetchState.errorMessage)
+  const errorMessage = isLoading ? null : fetchState.errorMessage
 
   useEffect(() => {
     document.title = 'Catalogue des offres · Plateforme PFE'
@@ -133,58 +129,20 @@ export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) 
     setAppliedSearch(EMPTY_SEARCH)
   }
 
-  async function handleLogout() {
-    if (isLoggingOut) return
-    setIsLoggingOut(true)
-    try {
-      await logout()
-      onNavigate('/connexion', { replace: true })
-    } catch (error) {
-      setLogoutError(describeCatalogError(error))
-    } finally {
-      setIsLoggingOut(false)
-    }
-  }
-
-  const spacePath = homePathFor(user.role)
   const totalPages = pageData ? Math.max(1, Math.ceil(pageData.count / PAGE_SIZE)) : 1
   const hasFilters = Boolean(
     queryInput.trim() || locationInput.trim() || appliedSearch.q || appliedSearch.location,
   )
 
   return (
-    <div className="espace-ecran admin-ecran">
-      <div className="admin-conteneur">
-        <header className="admin-entete">
-          <div>
-            <nav className="catalogue-fil-ariane" aria-label="Navigation principale">
-              <a className="lien-texte" href="/" onClick={follow('/')}>
-                Accueil
-              </a>
-              <span aria-hidden="true">·</span>
-              <a className="lien-texte" href={spacePath} onClick={follow(spacePath)}>
-                Mon espace
-              </a>
-            </nav>
-            <h1 className="espace-titre admin-titre">Catalogue des offres de stage</h1>
-            <p className="espace-sous-titre admin-sous-titre">
-              Consultez les offres publiées par des entreprises validées et filtrez par mots-clés ou
-              par lieu.
-            </p>
-          </div>
-          <div className="admin-entete-actions">
-            <button
-              type="button"
-              className="bouton-secondaire-espace"
-              onClick={handleLogout}
-              disabled={isLoggingOut}
-            >
-              {isLoggingOut ? 'Déconnexion…' : 'Se déconnecter'}
-            </button>
-          </div>
-        </header>
-
-        <main className="admin-carte">
+    <AppShell
+      user={user}
+      currentPath="/offres"
+      title="Catalogue des offres de stage"
+      subtitle="Parcourez les offres publiées par nos entreprises partenaires validées et filtrez par mots-clés ou lieu."
+      onNavigate={onNavigate}
+    >
+      <div className="admin-carte">
           <search>
             <form
               className="catalogue-recherche"
@@ -352,8 +310,7 @@ export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) 
               ) : null}
             </>
           ) : null}
-        </main>
       </div>
-    </div>
+    </AppShell>
   )
 }

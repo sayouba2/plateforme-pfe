@@ -177,7 +177,7 @@ export function AdminUsersPanel({
       <div className="admin-section-entete">
         <div>
           <h2 id="titre-utilisateurs" className="admin-section-titre">
-            Gestion des utilisateurs (F43)
+            Gestion des utilisateurs
           </h2>
           <p className="admin-section-desc">
             Désactivez un compte en conservant l’historique ou déclenchez l’envoi d’un lien de
@@ -415,7 +415,7 @@ export function AdminUsersPanel({
               ? 'Traitement…'
               : targetAction?.kind === 'deactivate'
                 ? 'Confirmer la désactivation'
-                : 'Envoyer le lien F05'}
+                : 'Envoyer le lien de réinitialisation'}
           </button>
         </div>
       </dialog>

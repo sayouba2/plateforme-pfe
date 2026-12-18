@@ -13,9 +13,15 @@ from rest_framework.views import APIView
 from apps.accounts.exceptions import MfaRequis
 from apps.accounts.mobile import AuthentificationMobile
 from apps.accounts.models import Role
-from apps.accounts.permissions import EstAdministrateur, EstCompteActif
+from apps.accounts.permissions import (
+    EstAdministrateur,
+    EstCompteActif,
+    EstEtudiant,
+    EstResponsableEntrepriseValidee,
+)
 from apps.core.authentication import AuthentificationSession
 
+from .matching import evaluer_candidature_openai, recommander_offres_etudiant_openai
 from .models import DocumentReglementaire
 from .serializers import (
     AjoutDocumentRagSerializer,
@@ -23,6 +29,10 @@ from .serializers import (
     ModificationRolesDocumentRagSerializer,
     QuestionAssistantSerializer,
     ReponseAssistantSerializer,
+    RequeteScoreCandidatSerializer,
+    RequeteSuggestionsOffresSerializer,
+    ResultatScoreCandidatSerializer,
+    ResultatSuggestionsOffresSerializer,
     RetraitDocumentRagSerializer,
 )
 from .services import (
@@ -170,3 +180,42 @@ class AssistantQueryView(MixinAssistantNoStore, APIView):
             question=serializer.validated_data["question"],
         )
         return Response(ReponseAssistantSerializer(reponse).data)
+
+
+class CalculScoreCandidatOpenAiView(MixinAssistantNoStore, APIView):
+    """POST /api/v1/company/applications/{id}/ai-score — Score consultatif OpenAI (F22, R6)."""
+
+    permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
+    throttle_classes = [ThrottleAssistant]
+    throttle_scope = "ia_matching"
+
+    @extend_schema(
+        summary="Analyser la compatibilité d'une candidature avec OpenAI (données anonymisées)",
+        request=RequeteScoreCandidatSerializer,
+        responses={200: ResultatScoreCandidatSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = RequeteScoreCandidatSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        resultat = evaluer_candidature_openai(responsable=request.user, candidature_id=pk)
+        return Response(ResultatScoreCandidatSerializer(resultat).data)
+
+
+class SuggestionsOffresEtudiantOpenAiView(MixinAssistantNoStore, APIView):
+    """POST /api/v1/student/offers/recommendations — Suggestions d'offres OpenAI par profil."""
+
+    authentication_classes = [AuthentificationSession, AuthentificationMobile]
+    permission_classes = [IsAuthenticated, EstEtudiant]
+    throttle_classes = [ThrottleAssistant]
+    throttle_scope = "ia_suggestions"
+
+    @extend_schema(
+        summary="Obtenir des suggestions d'offres de stage OpenAI basées sur le profil étudiant",
+        request=RequeteSuggestionsOffresSerializer,
+        responses={200: ResultatSuggestionsOffresSerializer},
+    )
+    def post(self, request):
+        serializer = RequeteSuggestionsOffresSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        resultat = recommander_offres_etudiant_openai(etudiant=request.user)
+        return Response(ResultatSuggestionsOffresSerializer(resultat).data)

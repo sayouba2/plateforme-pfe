@@ -10,14 +10,18 @@ import {
 } from 'react-native';
 
 import {
+  consulterProfilAcademique,
   ErreurApi,
   listerCandidatures,
   listerOffres,
+  mettreAJourProfilAcademique,
+  obtenirSuggestionsOffres,
   postulerOffre,
   retirerCandidature,
   type CandidatureEtudiant,
   type OffreCatalogue,
   type Profil,
+  type ResultatSuggestionsOffres,
   type StatutCandidature,
 } from './api';
 
@@ -29,6 +33,8 @@ const MAX_CV_OCTETS = 5 * 1024 * 1024;
 
 const LIBELLES_STATUT: Record<StatutCandidature, string> = {
   soumise: 'Soumise',
+  preselectionnee: 'Présélectionnée',
+  entretien: 'Entretien planifié',
   acceptee: 'Acceptée',
   refusee: 'Refusée',
   retiree: 'Retirée',
@@ -59,16 +65,16 @@ interface StudentWorkspaceProps {
 function messageErreurCandidature(cause: unknown): string {
   if (cause instanceof ErreurApi) {
     if (cause.code === 'APPLICATION_ALREADY_EXISTS') {
-      return 'Vous avez déjà soumis une candidature pour cette offre (règle R1).';
+      return 'Vous avez déjà soumis une candidature pour cette offre.';
     }
     if (cause.code === 'MAX_ACTIVE_APPLICATIONS') {
-      return 'Vous avez atteint le plafond de 10 candidatures actives (règle R2).';
+      return 'Vous avez atteint le plafond de 10 candidatures en cours.';
     }
     if (cause.code === 'INVALID_CV_FILE') {
-      return 'Le CV doit être un document PDF valide de 5 Mo maximum (règle R7).';
+      return 'Le CV doit être un document PDF valide de 5 Mo maximum.';
     }
     if (cause.code === 'INVALID_STATE') {
-      return 'Seule une candidature au statut soumise peut être retirée.';
+      return 'Seule une candidature en cours de traitement peut être retirée.';
     }
     if (cause.statut === 404) {
       return 'Cette offre n’est plus ouverte aux candidatures.';
@@ -96,6 +102,17 @@ export function StudentWorkspace(props: StudentWorkspaceProps) {
 
   const [messageSucces, setMessageSucces] = useState('');
   const [messageErreur, setMessageErreur] = useState('');
+
+  const [suggestions, setSuggestions] = useState<ResultatSuggestionsOffres | null>(null);
+  const [chargementSuggestions, setChargementSuggestions] = useState(false);
+
+  const [filiere, setFiliere] = useState('');
+  const [niveau, setNiveau] = useState('');
+  const [ville, setVille] = useState('');
+  const [competences, setCompetences] = useState('');
+  const [bio, setBio] = useState('');
+  const [completude, setCompletude] = useState(0);
+  const [sauvegardeAcademique, setSauvegardeAcademique] = useState(false);
 
   const chargerOffres = useCallback(async (terme = '') => {
     setChargementOffres(true);
@@ -151,6 +168,23 @@ export function StudentWorkspace(props: StudentWorkspaceProps) {
         } finally {
           if (!annule) setChargementCandidatures(false);
         }
+      } else if (onglet === 'profil') {
+        try {
+          const acad = await consulterProfilAcademique(access);
+          if (!annule) {
+            setFiliere(acad.filiere);
+            setNiveau(acad.niveau);
+            setVille(acad.ville);
+            setCompetences(acad.competences);
+            setBio(acad.bio);
+            setCompletude(acad.completude);
+          }
+        } catch (cause) {
+          if (annule) return;
+          if (cause instanceof ErreurApi && cause.statut === 401) {
+            onSessionExpiree();
+          }
+        }
       }
     }
     void synchroniser();
@@ -158,6 +192,54 @@ export function StudentWorkspace(props: StudentWorkspaceProps) {
       annule = true;
     };
   }, [onglet, access, onSessionExpiree]);
+
+  async function chargerSuggestionsIa() {
+    if (chargementSuggestions) return;
+    setChargementSuggestions(true);
+    setMessageErreur('');
+    try {
+      const res = await obtenirSuggestionsOffres(access);
+      setSuggestions(res);
+    } catch (cause) {
+      if (cause instanceof ErreurApi && cause.statut === 401) {
+        onSessionExpiree();
+        return;
+      }
+      if (cause instanceof ErreurApi && cause.code === 'PROFILE_INCOMPLETE') {
+        setMessageErreur('Complétez d’abord votre profil académique (filière et compétences).');
+      } else {
+        setMessageErreur('Impossible de générer des suggestions IA pour le moment.');
+      }
+    } finally {
+      setChargementSuggestions(false);
+    }
+  }
+
+  async function enregistrerProfilAcademique() {
+    if (sauvegardeAcademique) return;
+    setSauvegardeAcademique(true);
+    setMessageErreur('');
+    setMessageSucces('');
+    try {
+      const maj = await mettreAJourProfilAcademique(access, {
+        filiere,
+        niveau,
+        ville,
+        competences,
+        bio,
+      });
+      setCompletude(maj.completude);
+      setMessageSucces(`Profil académique enregistré (${maj.completude} %).`);
+    } catch (cause) {
+      if (cause instanceof ErreurApi && cause.statut === 401) {
+        onSessionExpiree();
+        return;
+      }
+      setMessageErreur('Impossible d’enregistrer le profil académique.');
+    } finally {
+      setSauvegardeAcademique(false);
+    }
+  }
 
   async function choisirCvPdf() {
     setMessageErreur('');
@@ -371,8 +453,17 @@ export function StudentWorkspace(props: StudentWorkspaceProps) {
                 </Text>
                 <Text style={styles.badgeStatut}>Statut : {LIBELLES_STATUT[cand.statut]}</Text>
                 <Text style={styles.description}>CV joint : {cand.cv_nom_original}</Text>
+                {(cand.historique_etapes ?? []).map((etape) => (
+                  <Text key={etape.id} style={styles.description}>
+                    • {LIBELLES_STATUT[etape.nouveau_statut]}
+                    {etape.note ? ` — ${etape.note}` : ''}
+                  </Text>
+                ))}
 
-                {cand.statut === 'soumise' && retraitEnAttenteId !== cand.id && (
+                {(cand.statut === 'soumise' ||
+                  cand.statut === 'preselectionnee' ||
+                  cand.statut === 'entretien') &&
+                  retraitEnAttenteId !== cand.id && (
                   <Pressable
                     style={styles.boutonDanger}
                     onPress={() => setRetraitEnAttenteId(cand.id)}
@@ -381,10 +472,13 @@ export function StudentWorkspace(props: StudentWorkspaceProps) {
                   </Pressable>
                 )}
 
-                {cand.statut === 'soumise' && retraitEnAttenteId === cand.id && (
+                {(cand.statut === 'soumise' ||
+                  cand.statut === 'preselectionnee' ||
+                  cand.statut === 'entretien') &&
+                  retraitEnAttenteId === cand.id && (
                   <View style={styles.confirmationBloc}>
                     <Text style={styles.description}>
-                      Confirmer le retrait ? Vous ne pourrez pas postuler à nouveau sur cette offre (R1).
+                      Confirmer le retrait ? Vous ne pourrez pas postuler à nouveau sur cette offre.
                     </Text>
                     <Pressable
                       style={[styles.boutonDanger, retraitEnCours && styles.desactive]}
@@ -422,9 +516,87 @@ export function StudentWorkspace(props: StudentWorkspaceProps) {
           <Text style={styles.itemTitre}>
             {profil.first_name} {profil.last_name}
           </Text>
-          <Text style={styles.description}>{profil.email} · Étudiant (protégé)</Text>
+          <Text style={styles.description}>{profil.email} · Étudiant</Text>
 
-          <Text style={styles.sectionTitre}>Modifier mon profil (F03)</Text>
+          <Text style={styles.sectionTitre}>
+            Mon profil académique ({completude} %)
+          </Text>
+          <Text style={styles.label}>Filière</Text>
+          <TextInput
+            style={styles.champ}
+            accessibilityLabel="Filière"
+            value={filiere}
+            maxLength={120}
+            editable={!sauvegardeAcademique}
+            onChangeText={setFiliere}
+          />
+          <Text style={styles.label}>Niveau d’études</Text>
+          <TextInput
+            style={styles.champ}
+            accessibilityLabel="Niveau d'études"
+            value={niveau}
+            maxLength={80}
+            editable={!sauvegardeAcademique}
+            onChangeText={setNiveau}
+          />
+          <Text style={styles.label}>Ville</Text>
+          <TextInput
+            style={styles.champ}
+            accessibilityLabel="Ville"
+            value={ville}
+            maxLength={100}
+            editable={!sauvegardeAcademique}
+            onChangeText={setVille}
+          />
+          <Text style={styles.label}>Compétences clés</Text>
+          <TextInput
+            style={[styles.champ, styles.champMultiligne]}
+            accessibilityLabel="Compétences clés"
+            value={competences}
+            multiline
+            maxLength={1500}
+            editable={!sauvegardeAcademique}
+            onChangeText={setCompetences}
+          />
+          <Text style={styles.label}>Présentation</Text>
+          <TextInput
+            style={[styles.champ, styles.champMultiligne]}
+            accessibilityLabel="Présentation"
+            value={bio}
+            multiline
+            maxLength={2000}
+            editable={!sauvegardeAcademique}
+            onChangeText={setBio}
+          />
+          <Pressable
+            style={[styles.bouton, sauvegardeAcademique && styles.desactive]}
+            disabled={sauvegardeAcademique}
+            onPress={() => void enregistrerProfilAcademique()}
+          >
+            <Text style={styles.texteBouton}>
+              {sauvegardeAcademique ? 'Enregistrement…' : 'Enregistrer le profil académique'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={[styles.boutonSecondaire, chargementSuggestions && styles.desactive]}
+            disabled={chargementSuggestions}
+            onPress={() => void chargerSuggestionsIa()}
+          >
+            <Text style={styles.texteBoutonSecondaire}>
+              {chargementSuggestions ? 'Analyse IA…' : 'Suggestions d’offres IA (OpenAI)'}
+            </Text>
+          </Pressable>
+
+          {suggestions && suggestions.recommandations.map((rec) => (
+            <View key={rec.offer_id} style={styles.itemCarte}>
+              <Text style={styles.itemTitre}>{rec.offer_title} ({rec.score}/100)</Text>
+              <Text style={styles.itemSousTitre}>{rec.company_name} · {rec.location}</Text>
+              <Text style={styles.description}>{rec.raison}</Text>
+            </View>
+          ))}
+
+          <Text style={styles.sectionTitre}>Modifier mon identité</Text>
           <Text style={styles.label}>Prénom</Text>
           <TextInput
             style={styles.champ}

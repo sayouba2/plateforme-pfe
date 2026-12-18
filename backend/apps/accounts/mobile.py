@@ -18,13 +18,19 @@ from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.utils import datetime_from_epoch
 
-from .models import Role, SessionMobile
+from apps.audit.models import ActionAudit, ResultatAudit
+from apps.audit.services import enregistrer_evenement
+from apps.core.authentication import AuthentificationSession
+
+from .models import ProfilEtudiant, Role, SessionMobile
 from .permissions import EstEtudiant
 from .serializers import (
     ChangementMotDePasseSerializer,
     ConnexionSerializer,
     MeSerializer,
     ProfilEditionSerializer,
+    ProfilEtudiantEditionSerializer,
+    ProfilEtudiantLectureSerializer,
     SerializerStrict,
 )
 from .services import changer_mot_de_passe, mettre_a_jour_profil
@@ -252,3 +258,45 @@ class MobileChangerMotDePasseView(APIView):
             paire = _emettre_paire(session)
             session.save(update_fields=["jti_rafraichissement", "expire_le"])
         return Response(paire, headers={"Cache-Control": "no-store"})
+
+
+class MonProfilEtudiantView(APIView):
+    """Consultation et édition du profil académique étudiant (Web session + Mobile JWT, F03)."""
+
+    authentication_classes = [AuthentificationSession, AuthentificationMobile]
+    permission_classes = [IsAuthenticated, EstEtudiant]
+    parser_classes = [JSONParser]
+
+    @extend_schema(
+        summary="Consulter le profil académique et compétences de l'étudiant",
+        responses={200: ProfilEtudiantLectureSerializer},
+    )
+    def get(self, request):
+        donnees = ProfilEtudiantLectureSerializer.depuis_utilisateur(request.user)
+        return Response(donnees, headers={"Cache-Control": "no-store"})
+
+    @extend_schema(
+        summary="Mettre à jour le profil académique et compétences de l'étudiant",
+        request=ProfilEtudiantEditionSerializer,
+        responses={200: ProfilEtudiantLectureSerializer},
+    )
+    def patch(self, request):
+        serializer = ProfilEtudiantEditionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profil, _ = ProfilEtudiant.objects.get_or_create(utilisateur=request.user)
+        champs_modifies = []
+        for champ, valeur in serializer.validated_data.items():
+            setattr(profil, champ, valeur)
+            champs_modifies.append(champ)
+        if champs_modifies:
+            profil.save(update_fields=[*champs_modifies, "mise_a_jour_le"])
+            enregistrer_evenement(
+                action=ActionAudit.MODIFICATION_PROFIL,
+                resultat=ResultatAudit.SUCCES,
+                acteur=request.user,
+                cible_type="profil_etudiant",
+                cible_id=request.user.pk,
+                details={"champs": sorted(champs_modifies)},
+            )
+        donnees = ProfilEtudiantLectureSerializer.depuis_utilisateur(request.user)
+        return Response(donnees, headers={"Cache-Control": "no-store"})

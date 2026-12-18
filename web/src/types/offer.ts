@@ -17,6 +17,7 @@ export interface Offer extends OfferInput {
   readonly status: OfferStatus
   readonly published_at: string | null
   readonly updated_at: string
+  readonly applications_count?: number
 }
 
 export interface OfferPage {

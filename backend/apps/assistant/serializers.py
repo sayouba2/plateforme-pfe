@@ -129,3 +129,43 @@ class ReponseAssistantSerializer(serializers.Serializer):
     indicatif = serializers.BooleanField(read_only=True)
     modele_version = serializers.CharField(read_only=True)
     prompt_version = serializers.CharField(read_only=True)
+
+
+class RequeteScoreCandidatSerializer(SerializerStrict):
+    """Corps vide obligatoire pour déclencher l'analyse OpenAI (aucun champ forgé)."""
+
+
+class ResultatScoreCandidatSerializer(serializers.Serializer):
+    candidature_id = serializers.IntegerField(read_only=True)
+    score = serializers.IntegerField(read_only=True)
+    points_forts = serializers.ListField(child=serializers.CharField(), read_only=True)
+    competences_manquantes = serializers.ListField(child=serializers.CharField(), read_only=True)
+    justification = serializers.CharField(read_only=True)
+    modele_version = serializers.CharField(read_only=True)
+    prompt_version = serializers.CharField(read_only=True)
+    calcule_le = serializers.DateTimeField(read_only=True)
+    indicatif = serializers.BooleanField(read_only=True)
+    avertissement = serializers.CharField(read_only=True)
+
+
+class RequeteSuggestionsOffresSerializer(SerializerStrict):
+    """Corps vide obligatoire pour générer les suggestions personnalisées OpenAI."""
+
+
+class SuggestionOffreItemSerializer(serializers.Serializer):
+    offer_id = serializers.IntegerField(read_only=True)
+    offer_title = serializers.CharField(read_only=True)
+    company_name = serializers.CharField(read_only=True)
+    location = serializers.CharField(read_only=True)
+    start_date = serializers.CharField(read_only=True)
+    score = serializers.IntegerField(read_only=True)
+    raison = serializers.CharField(read_only=True)
+    competences_cles = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+
+class ResultatSuggestionsOffresSerializer(serializers.Serializer):
+    recommandations = SuggestionOffreItemSerializer(many=True, read_only=True)
+    modele_version = serializers.CharField(read_only=True)
+    prompt_version = serializers.CharField(read_only=True)
+    indicatif = serializers.BooleanField(read_only=True)
+    avertissement = serializers.CharField(read_only=True)

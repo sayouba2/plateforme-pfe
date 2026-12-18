@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { AppShell } from '../components/layout/AppShell.tsx'
 import { OfferContent } from '../components/offers/offerContent.ts'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { FormField } from '../components/ui/FormField.tsx'
+import { useAuth } from '../context/useAuth.ts'
 import { offerService, toOfferInput } from '../services/offerService.ts'
 import { ApiClientError } from '../types/auth.ts'
 import { OFFER_STATUS_LABELS, type Offer, type OfferInput } from '../types/offer.ts'
@@ -91,6 +93,7 @@ function TextArea({ id, label, value, maxLength, error, required, onChange }: Te
 }
 
 export function OfferFormPage({ offerId, onNavigate }: OfferFormPageProps) {
+  const { user } = useAuth()
   const [offer, setOffer] = useState<Offer | null>(null)
   const [values, setValues] = useState<OfferInput>(EMPTY)
   const [errors, setErrors] = useState<OfferFormErrors>({})
@@ -228,30 +231,43 @@ export function OfferFormPage({ offerId, onNavigate }: OfferFormPageProps) {
   const isEditable = offerId === null || offer?.status === 'DRAFT'
   const hasUnsavedChanges = offer !== null && offer.status === 'DRAFT' && !inputsEqual(values, offer)
 
+  if (!user) return null
+
   return (
-    <div className="espace-ecran">
-      <main className="espace-centreur">
-        <section className="espace-carte" aria-labelledby="offre-titre">
-          <div className="espace-barre-haut">
-            <a
-              className="lien-texte"
-              href="/espace-entreprise"
-              onClick={(event) => {
-                event.preventDefault()
-                onNavigate('/espace-entreprise')
-              }}
-            >
-              ← Mes offres
-            </a>
-            {offer ? (
-              <span className={`admin-statut ${STATUS_BADGE_CLASSES[offer.status]}`} role="status">
-                {OFFER_STATUS_LABELS[offer.status]}
-              </span>
-            ) : null}
-          </div>
-          <h1 id="offre-titre" className="espace-titre">
-            {offerId === null ? 'Nouvelle offre' : 'Offre de stage'}
-          </h1>
+    <AppShell
+      user={user}
+      currentPath={
+        offerId === null
+          ? '/espace-entreprise/offres/nouvelle'
+          : `/espace-entreprise/offres/${offerId}`
+      }
+      title={offerId === null ? 'Créer une nouvelle offre de stage' : offer?.title || 'Offre de stage'}
+      subtitle="Rédigez votre offre en brouillon puis publiez-la dans le catalogue officiel."
+      onNavigate={onNavigate}
+      headerActions={
+        <div className="app-header-actions-group">
+          <a
+            className="bouton-secondaire-espace"
+            href="/espace-entreprise"
+            onClick={(event) => {
+              event.preventDefault()
+              onNavigate('/espace-entreprise')
+            }}
+          >
+            ← Retour à mes offres
+          </a>
+          {offer ? (
+            <span className={`admin-statut ${STATUS_BADGE_CLASSES[offer.status]}`} role="status">
+              {OFFER_STATUS_LABELS[offer.status]}
+            </span>
+          ) : null}
+        </div>
+      }
+    >
+      <section className="admin-carte" aria-labelledby="offre-titre">
+        <h2 id="offre-titre" className="admin-section-titre">
+          {offerId === null ? 'Informations de l’offre' : 'Gestion de l’offre'}
+        </h2>
 
           {errorMessage ? <AlertBanner variant="error" message={errorMessage} /> : null}
           {successMessage ? <AlertBanner variant="success" message={successMessage} /> : null}
@@ -430,7 +446,6 @@ export function OfferFormPage({ offerId, onNavigate }: OfferFormPageProps) {
             </button>
           </div>
         </dialog>
-      </main>
-    </div>
+    </AppShell>
   )
 }

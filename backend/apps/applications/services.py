@@ -12,7 +12,12 @@ from .exceptions import (
     PlafondCandidaturesAtteint,
     RetraitCandidatureInvalide,
 )
-from .models import Candidature, StatutCandidature
+from .models import (
+    STATUTS_ACTIFS_CANDIDATURE,
+    Candidature,
+    HistoriqueCandidature,
+    StatutCandidature,
+)
 from .storage import enregistrer_cv_prive, supprimer_cv_prive, valider_pdf_cv
 
 User = get_user_model()
@@ -52,7 +57,7 @@ def soumettre_candidature(
 
             actives = Candidature.objects.filter(
                 etudiant=etudiant,
-                statut=StatutCandidature.SOUMISE,
+                statut__in=STATUTS_ACTIFS_CANDIDATURE,
             ).count()
             if actives >= settings.MAX_ACTIVE_APPLICATIONS:
                 raise PlafondCandidaturesAtteint
@@ -67,6 +72,13 @@ def soumettre_candidature(
                 cv_nom_original=nom_affichage,
                 cv_taille=len(contenu_pdf),
                 cv_sha256=sha256,
+            )
+            HistoriqueCandidature.objects.create(
+                candidature=candidature,
+                ancien_statut="",
+                nouveau_statut=StatutCandidature.SOUMISE,
+                auteur=etudiant,
+                note="Candidature soumise par l'étudiant.",
             )
             candidature.offre = offre
             return candidature
@@ -91,8 +103,16 @@ def retirer_candidature(*, etudiant, candidature_id: int) -> Candidature:
         )
         if candidature is None:
             raise NotFound
-        if candidature.statut != StatutCandidature.SOUMISE:
+        if candidature.statut not in STATUTS_ACTIFS_CANDIDATURE:
             raise RetraitCandidatureInvalide
+        ancien = candidature.statut
         candidature.statut = StatutCandidature.RETIREE
         candidature.save(update_fields=["statut", "mise_a_jour_le"])
+        HistoriqueCandidature.objects.create(
+            candidature=candidature,
+            ancien_statut=ancien,
+            nouveau_statut=StatutCandidature.RETIREE,
+            auteur=etudiant,
+            note="Candidature retirée par l'étudiant.",
+        )
         return candidature

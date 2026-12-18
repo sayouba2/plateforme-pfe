@@ -5,6 +5,56 @@ export type Role =
   | 'encadrant_academique'
   | 'administrateur'
 
+export const ROLE_LABELS: Readonly<Record<Role, string>> = {
+  etudiant: 'Étudiant',
+  responsable_entreprise: 'Responsable entreprise',
+  tuteur_entreprise: 'Tuteur entreprise',
+  encadrant_academique: 'Encadrant académique',
+  administrateur: 'Administrateur',
+}
+
+export interface StudentProfile {
+  readonly filiere: string
+  readonly niveau: string
+  readonly telephone: string
+  readonly ville: string
+  readonly competences: string
+  readonly bio: string
+  readonly disponibilite: string
+  readonly url_portfolio: string
+  readonly completude: number
+  readonly mise_a_jour_le: string | null
+}
+
+export interface StudentProfileUpdatePayload {
+  readonly filiere?: string
+  readonly niveau?: string
+  readonly telephone?: string
+  readonly ville?: string
+  readonly competences?: string
+  readonly bio?: string
+  readonly disponibilite?: string
+  readonly url_portfolio?: string
+}
+
+export interface CompanyTutor {
+  readonly id: number
+  readonly email: string
+  readonly first_name: string
+  readonly last_name: string
+  readonly poste: string
+  readonly is_active: boolean
+  readonly cree_le: string
+}
+
+export interface CompanyTutorCreatePayload {
+  readonly email: string
+  readonly first_name: string
+  readonly last_name: string
+  readonly poste?: string
+  readonly password: string
+}
+
 export type CompanyLegalForm =
   | 'SARL'
   | 'SARL_AU'
@@ -127,6 +177,17 @@ export type ApiErrorCode =
   | 'THROTTLED'
   | 'NOT_FOUND'
   | 'INVALID_STATE'
+  | 'APPLICATION_ALREADY_EXISTS'
+  | 'MAX_ACTIVE_APPLICATIONS'
+  | 'INVALID_CV_FILE'
+  | 'INVALID_REPORT_FILE'
+  | 'OPENAI_NOT_CONFIGURED'
+  | 'ASSISTANT_UNAVAILABLE'
+  | 'ASSISTANT_TIMEOUT'
+  | 'ASSISTANT_BUSY'
+  | 'PROFILE_INCOMPLETE'
+  | 'INVALID_TUTOR_TARGET'
+  | 'TUTOR_EMAIL_ALREADY_USED'
   | 'NETWORK_ERROR'
   | 'UNKNOWN_ERROR'
 

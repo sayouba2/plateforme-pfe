@@ -110,7 +110,7 @@ export function StudentStageTab({ access, onSessionExpiree }: StudentStageTabPro
       if (res.canceled || !res.assets?.[0]) return;
       const fichier = res.assets[0];
       if (fichier.size !== undefined && fichier.size > MAX_RAPPORT_OCTETS) {
-        setErreur('Le rapport dépasse la limite maximale de 5 Mo (règle R7).');
+        setErreur('Le rapport dépasse la limite maximale de 5 Mo.');
         return;
       }
       setFichierChoisi({ uri: fichier.uri, name: fichier.name || 'rapport.pdf' });
@@ -145,7 +145,7 @@ export function StudentStageTab({ access, onSessionExpiree }: StudentStageTabPro
         return;
       }
       if (cause instanceof ErreurApi && cause.code === 'INVALID_REPORT_FILE') {
-        setErreur('Le fichier doit être un PDF valide de 5 Mo maximum (règle R7).');
+        setErreur('Le fichier doit être un PDF valide de 5 Mo maximum.');
       } else if (cause instanceof ErreurApi && cause.code === 'INVALID_STATE') {
         setErreur('Le dépôt n’est autorisé que lorsque le stage est en cours.');
       } else {
@@ -193,7 +193,7 @@ export function StudentStageTab({ access, onSessionExpiree }: StudentStageTabPro
 
       {stageActif.statut === 'en_cours' && (
         <View style={styles.carte}>
-          <Text style={styles.sectionTitre}>Déposer un rapport (F13, PDF ≤ 5 Mo)</Text>
+          <Text style={styles.sectionTitre}>Déposer un rapport (PDF ≤ 5 Mo)</Text>
           <View style={styles.ligneType}>
             {(['avancement', 'final'] as const).map((t) => (
               <Pressable
@@ -256,7 +256,7 @@ export function StudentStageTab({ access, onSessionExpiree }: StudentStageTabPro
       </View>
 
       <View style={styles.carte}>
-        <Text style={styles.sectionTitre}>Mon évaluation finale (F14)</Text>
+        <Text style={styles.sectionTitre}>Mon évaluation finale</Text>
         {evaluation ? (
           <>
             <Text style={styles.badge}>Note académique : {evaluation.note_academique} / 20</Text>

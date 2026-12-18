@@ -182,7 +182,7 @@ export function AdminAssistantPanel({
       <section className="admin-carte" aria-labelledby="titre-base-rag">
         <div>
           <h2 id="titre-base-rag" className="admin-section-titre">
-            Base documentaire réglementaire (F44 — ADM-10)
+            Base documentaire réglementaire
           </h2>
           <p className="admin-section-desc">
             Formats texte/Markdown (512 Ko max). Aucune donnée personnelle, CV ou rapport étudiant
@@ -350,7 +350,7 @@ export function AdminAssistantPanel({
       </section>
 
       <RegulatoryAssistantBox
-        heading="Interroger l’assistant réglementaire (ADM-11)"
+        heading="Interroger l’assistant réglementaire"
         onSessionExpired={onSessionExpired}
         onMfaRequired={onMfaRequired}
         service={service}

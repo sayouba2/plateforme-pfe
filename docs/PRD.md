@@ -81,8 +81,8 @@ dans `conception/`). Toute autre transition est refusée par l'API.
 
 | Objet | Transition | Déclenchée par |
 | --- | --- | --- |
-| Candidature | soumise → retirée | Étudiant (sa candidature) |
-| Candidature | soumise → acceptée ou refusée | Responsable entreprise (offre de son entreprise) |
+| Candidature | soumise / présélectionnée / entretien → retirée | Étudiant (sa candidature) |
+| Candidature | soumise → présélectionnée → entretien → acceptée ou refusée (e-mail automatique) | Responsable entreprise (offre de son entreprise) |
 | Convention | générée (à l'acceptation) → approuvée | Responsable entreprise |
 | Convention | approuvée → validée ou rejetée | Administrateur |
 | Stage | en cours (convention validée) → terminé | Dépôt du rapport final par l'étudiant |
@@ -121,14 +121,19 @@ Exemple de règle de sécurité qui en découle : un étudiant ne peut jamais fa
 
 ## 7. Fonctionnalités IA
 
-Les deux fonctionnalités utilisent un **LLM local** (Ollama) : aucune donnée personnelle n'est envoyée
-à un service externe.
+Le matching candidat (**F22**) et les suggestions d'offres étudiant s'appuient sur l'**API OpenAI**
+(décision **D21** remplaçant D5 pour ces deux usages), avec **anonymisation systématique des données
+personnelles (PII)** avant tout envoi externe (nom, prénom, e-mail, téléphone, CIN/Apogée, liens
+personnels masqués), liste blanche stricte sur `https://api.openai.com`, validation de schéma JSON
+en échec fermé (`503`) et score strictement consultatif (règle R6). L'assistant réglementaire (**F04**)
+reste filtré par rôle côté SQL sans aucune donnée personnelle indexée.
 
-**F22 — Score de compatibilité CV ↔ offre**
-- Entrée : texte extrait du CV et description de l'offre.
-- Sortie : score de 0 à 100, points forts, compétences manquantes, au format JSON.
-- Garde-fous : le texte du CV est une donnée non fiable (jamais une instruction) ; la sortie est
-  validée par un schéma, sinon rejetée ; le score reste consultatif (R6) ; débit limité par utilisateur.
+**F22 — Score de compatibilité CV ↔ offre & suggestions étudiant**
+- Entrée : profil structuré et texte extrait du CV **anonymisés** + description de l'offre.
+- Sortie : score de 0 à 100, points forts, compétences manquantes, justification (ou liste classée
+  d'offres existantes pour l'étudiant), au format JSON strict.
+- Garde-fous : données non fiables délimitées par balises, zéro outil/écriture accordé au modèle,
+  validation stricte du schéma (sinon rejet `503`), score consultatif (R6), débit et concurrence bornés.
 
 **F04 — Assistant réglementaire (RAG)**
 - Sources : règlement des stages et guides de la FST, filtrés par rôle avant la recherche.

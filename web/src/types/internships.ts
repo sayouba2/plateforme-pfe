@@ -1,3 +1,5 @@
+import type { StudentProfile } from './auth.ts'
+
 export interface PersonSummary {
   readonly id: number
   readonly first_name: string
@@ -5,8 +7,46 @@ export interface PersonSummary {
   readonly email: string
 }
 
+export type ApplicationStatus =
+  | 'soumise'
+  | 'preselectionnee'
+  | 'entretien'
+  | 'acceptee'
+  | 'refusee'
+  | 'retiree'
+
+export const APPLICATION_STATUS_LABELS: Readonly<Record<ApplicationStatus, string>> = {
+  soumise: 'Soumise',
+  preselectionnee: 'Présélectionnée',
+  entretien: 'Entretien planifié',
+  acceptee: 'Acceptée',
+  refusee: 'Refusée',
+  retiree: 'Retirée',
+}
+
 export type ConventionStatus = 'generee' | 'approuvee' | 'validee' | 'rejetee'
 export type StageStatus = 'en_cours' | 'termine' | 'evalue'
+
+export const CONVENTION_STATUS_LABELS: Readonly<Record<ConventionStatus, string>> = {
+  generee: 'Générée',
+  approuvee: 'Approuvée par l’entreprise',
+  validee: 'Validée par l’établissement',
+  rejetee: 'Rejetée',
+}
+
+export const STAGE_STATUS_LABELS: Readonly<Record<StageStatus, string>> = {
+  en_cours: 'En cours',
+  termine: 'Terminé',
+  evalue: 'Évalué',
+}
+
+export interface ApplicationStepEntry {
+  readonly id: number
+  readonly ancien_statut: string
+  readonly nouveau_statut: ApplicationStatus
+  readonly note: string
+  readonly cree_le: string
+}
 
 export interface AdminConvention {
   readonly id: number
@@ -58,18 +98,100 @@ export interface AdminStageDetail extends AdminStage {
 
 export interface AdminApplication {
   readonly id: number
-  readonly statut: 'soumise' | 'acceptee' | 'refusee' | 'retiree'
+  readonly statut: ApplicationStatus
   readonly offer_id: number
   readonly offer_title: string
   readonly company_id: number
   readonly company_name: string
   readonly student: PersonSummary
+  readonly student_profile?: StudentProfile
   readonly cv_nom_original: string
   readonly cv_taille: number
   readonly message_motivation: string
+  readonly score_ia?: number | null
+  readonly points_forts_ia?: readonly string[]
+  readonly lacunes_ia?: readonly string[]
+  readonly justification_ia?: string
+  readonly modele_ia_version?: string
+  readonly prompt_ia_version?: string
+  readonly score_ia_calcule_le?: string | null
   readonly convention_id: number | null
+  readonly convention_statut?: ConventionStatus | null
+  readonly historique_etapes?: readonly ApplicationStepEntry[]
   readonly soumise_le: string
   readonly mise_a_jour_le: string
+}
+
+export interface StudentApplication {
+  readonly id: number
+  readonly offer_id: number
+  readonly offer_title: string
+  readonly offer_location: string
+  readonly company_name: string
+  readonly statut: ApplicationStatus
+  readonly message_motivation: string
+  readonly cv_nom_original: string
+  readonly cv_taille: number
+  readonly soumise_le: string
+  readonly mise_a_jour_le: string
+  readonly historique_etapes: readonly ApplicationStepEntry[]
+  readonly convention_id: number | null
+  readonly convention_statut: ConventionStatus | null
+  readonly stage_id: number | null
+}
+
+export interface CandidateAiScoreResult {
+  readonly candidature_id: number
+  readonly score: number
+  readonly points_forts: readonly string[]
+  readonly competences_manquantes: readonly string[]
+  readonly justification: string
+  readonly modele_version: string
+  readonly prompt_version: string
+  readonly calcule_le: string
+  readonly indicatif: boolean
+  readonly avertissement: string
+}
+
+export interface StudentOfferRecommendation {
+  readonly offer_id: number
+  readonly offer_title: string
+  readonly company_name: string
+  readonly location: string
+  readonly start_date: string
+  readonly score: number
+  readonly raison: string
+  readonly competences_cles: readonly string[]
+}
+
+export interface StudentRecommendationsResult {
+  readonly recommandations: readonly StudentOfferRecommendation[]
+  readonly modele_version: string
+  readonly prompt_version: string
+  readonly indicatif: boolean
+  readonly avertissement: string
+}
+
+export interface StudentStage {
+  readonly id: number
+  readonly statut: StageStatus
+  readonly date_debut: string
+  readonly company_name: string
+  readonly offer_title: string
+  readonly offer_location: string
+  readonly convention_statut: ConventionStatus
+  readonly encadrant_nom: string | null
+  readonly cree_le: string
+}
+
+export interface StudentEvaluation {
+  readonly stage_id: number
+  readonly stage_statut: StageStatus
+  readonly note_academique: string
+  readonly appreciation_academique: string
+  readonly note_entreprise: string
+  readonly appreciation_entreprise: string
+  readonly finalisee_le: string
 }
 
 export interface SupervisorStageListItem {

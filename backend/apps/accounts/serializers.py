@@ -1,11 +1,13 @@
 import re
+from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import URLValidator
 from rest_framework import serializers
 
-from .models import FormeJuridique
+from .models import FormeJuridique, ProfilEtudiant, ProfilTuteur
 
 User = get_user_model()
 
@@ -312,3 +314,165 @@ class MfaVerifyReponseSerializer(serializers.Serializer):
     mfa_actif = serializers.BooleanField()
     mfa_verifie = serializers.BooleanField()
     methode = serializers.CharField()
+
+
+def _valider_texte_multiligne(valeur: str, *, label: str) -> str:
+    if any(
+        (ord(caractere) < 32 and caractere not in ("\n", "\r", "\t")) or ord(caractere) == 127
+        for caractere in valeur
+    ):
+        raise serializers.ValidationError(f"Caractères de contrôle interdits dans {label}.")
+    return valeur.strip()
+
+
+def _calculer_completude_profil(profil: ProfilEtudiant | None) -> int:
+    if profil is None:
+        return 0
+    champs = (
+        profil.filiere,
+        profil.niveau,
+        profil.ville,
+        profil.competences,
+        profil.bio,
+        profil.disponibilite,
+    )
+    remplis = sum(1 for c in champs if (c or "").strip())
+    return round((remplis / len(champs)) * 100)
+
+
+class ProfilEtudiantLectureSerializer(serializers.Serializer):
+    """Profil académique complet de l'étudiant (lecture seule côté API)."""
+
+    filiere = serializers.CharField(read_only=True)
+    niveau = serializers.CharField(read_only=True)
+    telephone = serializers.CharField(read_only=True)
+    ville = serializers.CharField(read_only=True)
+    competences = serializers.CharField(read_only=True)
+    bio = serializers.CharField(read_only=True)
+    disponibilite = serializers.CharField(read_only=True)
+    url_portfolio = serializers.CharField(read_only=True)
+    completude = serializers.IntegerField(read_only=True)
+    mise_a_jour_le = serializers.DateTimeField(read_only=True, allow_null=True)
+
+    @classmethod
+    def depuis_utilisateur(cls, utilisateur) -> dict:
+        profil = getattr(utilisateur, "profil_etudiant", None)
+        if profil is None:
+            profil = ProfilEtudiant.objects.filter(utilisateur=utilisateur).first()
+        return {
+            "filiere": profil.filiere if profil else "",
+            "niveau": profil.niveau if profil else "",
+            "telephone": profil.telephone if profil else "",
+            "ville": profil.ville if profil else "",
+            "competences": profil.competences if profil else "",
+            "bio": profil.bio if profil else "",
+            "disponibilite": profil.disponibilite if profil else "",
+            "url_portfolio": profil.url_portfolio if profil else "",
+            "completude": _calculer_completude_profil(profil),
+            "mise_a_jour_le": profil.mise_a_jour_le if profil else None,
+        }
+
+
+class ProfilEtudiantEditionSerializer(SerializerStrict):
+    """Édition stricte du profil étudiant (F03) : rejette tout champ inconnu (422)."""
+
+    filiere = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    niveau = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    telephone = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    ville = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    competences = serializers.CharField(max_length=1500, required=False, allow_blank=True)
+    bio = serializers.CharField(max_length=2000, required=False, allow_blank=True)
+    disponibilite = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    url_portfolio = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+    def validate_filiere(self, valeur: str) -> str:
+        return _valider_texte_sans_controle(valeur, label="la filière")
+
+    def validate_niveau(self, valeur: str) -> str:
+        return _valider_texte_sans_controle(valeur, label="le niveau")
+
+    def validate_telephone(self, valeur: str) -> str:
+        nettoye = _valider_texte_sans_controle(valeur, label="le téléphone")
+        if nettoye and not re.fullmatch(r"[+0-9 .-]{8,25}", nettoye):
+            raise serializers.ValidationError("Format de numéro de téléphone invalide.")
+        return nettoye
+
+    def validate_ville(self, valeur: str) -> str:
+        return _valider_texte_sans_controle(valeur, label="la ville")
+
+    def validate_competences(self, valeur: str) -> str:
+        return _valider_texte_multiligne(valeur, label="les compétences")
+
+    def validate_bio(self, valeur: str) -> str:
+        return _valider_texte_multiligne(valeur, label="la présentation")
+
+    def validate_disponibilite(self, valeur: str) -> str:
+        return _valider_texte_sans_controle(valeur, label="la disponibilité")
+
+    def validate_url_portfolio(self, valeur: str) -> str:
+        nettoye = _valider_texte_sans_controle(valeur, label="le lien portfolio")
+        if not nettoye:
+            return ""
+        try:
+            URLValidator(schemes=["https"])(nettoye)
+            analyse = urlsplit(nettoye)
+            if analyse.username is not None or analyse.password is not None:
+                raise DjangoValidationError("Identifiants interdits dans l'URL.")
+        except (DjangoValidationError, ValueError) as exc:
+            raise serializers.ValidationError(
+                "Le lien portfolio doit être une URL HTTPS valide."
+            ) from exc
+        return nettoye
+
+
+class CreationTuteurEntrepriseSerializer(SerializerStrict):
+    """Création d'un compte tuteur entreprise rattaché à l'entreprise (F25, R4)."""
+
+    email = serializers.EmailField(max_length=150)
+    first_name = serializers.CharField(min_length=1, max_length=150)
+    last_name = serializers.CharField(min_length=1, max_length=150)
+    poste = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    password = serializers.CharField(
+        min_length=12,
+        max_length=128,
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    def validate_email(self, valeur: str) -> str:
+        return valeur.strip().lower()
+
+    def validate_first_name(self, valeur: str) -> str:
+        return _valider_texte_sans_controle(valeur, label="le prénom")
+
+    def validate_last_name(self, valeur: str) -> str:
+        return _valider_texte_sans_controle(valeur, label="le nom")
+
+    def validate_poste(self, valeur: str) -> str:
+        return _valider_texte_sans_controle(valeur, label="le poste")
+
+    def validate(self, attrs):
+        utilisateur = User(
+            username=attrs["email"],
+            email=attrs["email"],
+            first_name=attrs["first_name"],
+            last_name=attrs["last_name"],
+        )
+        try:
+            validate_password(attrs["password"], user=utilisateur)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)}) from exc
+        return attrs
+
+
+class TuteurEntrepriseSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(source="utilisateur.id", read_only=True)
+    email = serializers.EmailField(source="utilisateur.email", read_only=True)
+    first_name = serializers.CharField(source="utilisateur.first_name", read_only=True)
+    last_name = serializers.CharField(source="utilisateur.last_name", read_only=True)
+    is_active = serializers.BooleanField(source="utilisateur.is_active", read_only=True)
+
+    class Meta:
+        model = ProfilTuteur
+        fields = ["id", "email", "first_name", "last_name", "poste", "is_active", "cree_le"]
+        read_only_fields = fields

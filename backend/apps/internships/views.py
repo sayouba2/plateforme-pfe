@@ -35,11 +35,14 @@ from .models import Convention, RapportStage, Stage, StatutStage
 from .serializers import (
     ActionVideSerializer,
     AffectationEncadrantSerializer,
+    AffectationTuteurSerializer,
+    AvancerCandidatureSerializer,
     CandidatureDossierSerializer,
     CommentaireRapportSerializer,
     ConfirmationAdminSerializer,
     ConventionEncadrantSerializer,
     ConventionSerializer,
+    DecisionCandidatureNoteSerializer,
     DepotRapportSerializer,
     EvaluationEncadrantSerializer,
     EvaluationEtudiantSerializer,
@@ -62,8 +65,10 @@ from .serializers import (
 from .services import (
     accepter_candidature,
     affecter_encadrant,
+    affecter_tuteur_entreprise,
     ajouter_commentaire_rapport,
     approuver_convention,
+    avancer_candidature,
     deposer_rapport,
     noter_stage_academique,
     refuser_candidature,
@@ -114,43 +119,160 @@ class CandidaturesOffreEntrepriseView(MixinNoStore, generics.ListAPIView):
             raise NotFound
         return (
             Candidature.objects.filter(offre=offre)
-            .select_related("etudiant", "offre", "offre__company", "convention")
+            .select_related(
+                "etudiant",
+                "etudiant__profil_etudiant",
+                "offre",
+                "offre__company",
+                "convention",
+            )
+            .prefetch_related("historique_etapes")
             .order_by("-soumise_le", "-id")
         )
 
 
-class AccepterCandidatureEntrepriseView(MixinNoStore, APIView):
-    """POST /api/v1/company/applications/{id}/accept — F23 (soumise → acceptee + Convention)."""
+class AvancerCandidatureEntrepriseView(MixinNoStore, APIView):
+    """POST /api/v1/company/applications/{id}/advance — Étape suivante + e-mail automatique."""
 
     permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
 
     @extend_schema(
-        summary="Accepter une candidature et générer la convention (F23)",
-        request=ActionVideSerializer,
+        summary="Faire avancer une candidature (présélection ou entretien) avec e-mail automatique",
+        request=AvancerCandidatureSerializer,
         responses={200: CandidatureDossierSerializer},
     )
     def post(self, request, pk: int):
-        serializer = ActionVideSerializer(data=request.data)
+        serializer = AvancerCandidatureSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        candidature, _ = accepter_candidature(responsable=request.user, candidature_id=pk)
+        candidature = avancer_candidature(
+            responsable=request.user,
+            candidature_id=pk,
+            target_status=serializer.validated_data["target_status"],
+            note=serializer.validated_data.get("note", ""),
+        )
+        return Response(CandidatureDossierSerializer(candidature).data)
+
+
+class AccepterCandidatureEntrepriseView(MixinNoStore, APIView):
+    """POST /api/v1/company/applications/{id}/accept — Acceptation + Convention + e-mail."""
+
+    permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
+
+    @extend_schema(
+        summary="Accepter une candidature, générer la convention et notifier le candidat",
+        request=DecisionCandidatureNoteSerializer,
+        responses={200: CandidatureDossierSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = DecisionCandidatureNoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        candidature, _ = accepter_candidature(
+            responsable=request.user,
+            candidature_id=pk,
+            note=serializer.validated_data.get("note", ""),
+        )
         return Response(CandidatureDossierSerializer(candidature).data)
 
 
 class RefuserCandidatureEntrepriseView(MixinNoStore, APIView):
-    """POST /api/v1/company/applications/{id}/reject — F23 (soumise → refusee)."""
+    """POST /api/v1/company/applications/{id}/reject — Refus + e-mail automatique au candidat."""
 
     permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
 
     @extend_schema(
-        summary="Refuser une candidature reçue (F23)",
-        request=ActionVideSerializer,
+        summary="Refuser une candidature reçue et notifier le candidat par e-mail",
+        request=DecisionCandidatureNoteSerializer,
         responses={200: CandidatureDossierSerializer},
     )
     def post(self, request, pk: int):
-        serializer = ActionVideSerializer(data=request.data)
+        serializer = DecisionCandidatureNoteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        candidature = refuser_candidature(responsable=request.user, candidature_id=pk)
+        candidature = refuser_candidature(
+            responsable=request.user,
+            candidature_id=pk,
+            note=serializer.validated_data.get("note", ""),
+        )
         return Response(CandidatureDossierSerializer(candidature).data)
+
+
+@extend_schema_view(
+    get=extend_schema(
+        summary="Lister les conventions de mon entreprise (F24)",
+        responses={200: ConventionSerializer(many=True)},
+    )
+)
+class ConventionsEntrepriseListeView(MixinNoStore, generics.ListAPIView):
+    permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
+    serializer_class = ConventionSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Convention.objects.none()
+        return (
+            Convention.objects.filter(
+                candidature__offre__company__responsable=self.request.user,
+                candidature__offre__company__validee_le__isnull=False,
+            )
+            .select_related(
+                "candidature",
+                "candidature__etudiant",
+                "candidature__offre",
+                "candidature__offre__company",
+                "stage",
+            )
+            .order_by("-creee_le", "-id")
+        )
+
+
+@extend_schema_view(
+    get=extend_schema(
+        summary="Lister les stages de mon entreprise pour affectation tuteur (F25)",
+        responses={200: StageAdminSerializer(many=True)},
+    )
+)
+class StagesEntrepriseListeView(MixinNoStore, generics.ListAPIView):
+    permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
+    serializer_class = StageAdminSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Stage.objects.none()
+        return (
+            Stage.objects.filter(
+                entreprise__responsable=self.request.user,
+                entreprise__validee_le__isnull=False,
+            )
+            .select_related(
+                "convention",
+                "etudiant",
+                "entreprise",
+                "offre",
+                "encadrant_academique",
+                "tuteur_entreprise",
+            )
+            .order_by("-cree_le", "-id")
+        )
+
+
+class AffecterTuteurEntrepriseView(MixinNoStore, APIView):
+    """POST /api/v1/company/stages/{id}/assign-tutor — Affecter un tuteur entreprise (F25, R4)."""
+
+    permission_classes = [IsAuthenticated, EstResponsableEntrepriseValidee]
+
+    @extend_schema(
+        summary="Affecter un tuteur de mon entreprise à un stage",
+        request=AffectationTuteurSerializer,
+        responses={200: StageAdminSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = AffectationTuteurSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        stage = affecter_tuteur_entreprise(
+            responsable=request.user,
+            stage_id=pk,
+            tuteur_id=serializer.validated_data["tuteur_id"],
+        )
+        return Response(StageAdminSerializer(stage).data)
 
 
 class ApprouverConventionEntrepriseView(MixinNoStore, APIView):
@@ -770,9 +892,59 @@ class EncadrantEvaluationStageView(MixinNoStore, APIView):
 
 
 class TuteurEvaluationStageView(MixinNoStore, APIView):
-    """POST /api/v1/tutor/stages/{id}/evaluation — Fiche entreprise (F32, EVAL-01)."""
+    """GET/POST /api/v1/tutor/stages/{id}/evaluation — Fiche entreprise (F32, EVAL-01)."""
 
     permission_classes = [IsAuthenticated, EstTuteurEntreprise]
+
+    @extend_schema(
+        summary="Consulter l'état d'évaluation d'un stagiaire affecté au tuteur",
+        responses={200: EvaluationEncadrantSerializer},
+    )
+    def get(self, request, pk: int):
+        stage = (
+            Stage.objects.filter(pk=pk, tuteur_entreprise=request.user)
+            .select_related("evaluation")
+            .first()
+        )
+        if stage is None:
+            raise NotFound
+        evaluation = getattr(stage, "evaluation", None)
+        finalisee = stage.statut == StatutStage.EVALUE
+        if evaluation is None:
+            return Response(
+                EvaluationEncadrantSerializer(
+                    {
+                        "stage_id": stage.pk,
+                        "stage_statut": stage.statut,
+                        "finalisee": False,
+                        "note_academique": None,
+                        "appreciation_academique": "",
+                        "notee_le": None,
+                        "note_entreprise": None,
+                        "appreciation_entreprise": "",
+                        "fiche_remplie_le": None,
+                        "finalisee_le": None,
+                    }
+                ).data
+            )
+        return Response(
+            EvaluationEncadrantSerializer(
+                {
+                    "stage_id": stage.pk,
+                    "stage_statut": stage.statut,
+                    "finalisee": finalisee,
+                    "note_academique": evaluation.note_academique if finalisee else None,
+                    "appreciation_academique": (
+                        evaluation.appreciation_academique if finalisee else ""
+                    ),
+                    "notee_le": evaluation.notee_le if finalisee else None,
+                    "note_entreprise": evaluation.note_entreprise,
+                    "appreciation_entreprise": evaluation.appreciation_entreprise,
+                    "fiche_remplie_le": evaluation.fiche_remplie_le,
+                    "finalisee_le": evaluation.finalisee_le if finalisee else None,
+                }
+            ).data
+        )
 
     @extend_schema(
         summary="Soumettre la fiche d'évaluation entreprise (F32)",
@@ -912,6 +1084,67 @@ class EtudiantStageEvaluationView(MixinAuthentificationEtudiantStage, APIView):
                     "finalisee_le": evaluation.finalisee_le,
                 }
             ).data
+        )
+
+
+class TuteurStagesListeView(MixinNoStore, generics.ListAPIView):
+    """GET /api/v1/tutor/stages — Liste des stages affectés au tuteur entreprise (F30, R4)."""
+
+    permission_classes = [IsAuthenticated, EstTuteurEntreprise]
+    serializer_class = StageEncadrantDetailSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Stage.objects.none()
+        return (
+            Stage.objects.filter(tuteur_entreprise=self.request.user)
+            .select_related("etudiant", "entreprise", "offre", "convention", "tuteur_entreprise")
+            .order_by("-cree_le", "-id")
+        )
+
+
+class TuteurStageRapportsView(MixinNoStore, APIView):
+    """GET /api/v1/tutor/stages/{id}/reports — Rapports d'un stagiaire affecté au tuteur (F30)."""
+
+    permission_classes = [IsAuthenticated, EstTuteurEntreprise]
+
+    @extend_schema(
+        summary="Lister les rapports d'un stagiaire affecté au tuteur entreprise",
+        responses={200: RapportStageSerializer(many=True)},
+    )
+    def get(self, request, pk: int):
+        stage = Stage.objects.filter(pk=pk, tuteur_entreprise=request.user).first()
+        if stage is None:
+            raise NotFound
+        rapports = (
+            RapportStage.objects.filter(stage=stage)
+            .prefetch_related("commentaires__auteur")
+            .order_by("-depose_le", "-id")
+        )
+        return Response(RapportStageSerializer(rapports, many=True).data)
+
+
+class TuteurCommenterRapportView(MixinNoStore, APIView):
+    """POST /api/v1/tutor/reports/{id}/comments — Commenter un rapport en tant que tuteur (F31)."""
+
+    permission_classes = [IsAuthenticated, EstTuteurEntreprise]
+
+    @extend_schema(
+        summary="Ajouter un commentaire de tuteur entreprise sur un rapport",
+        request=SaisieCommentaireRapportSerializer,
+        responses={201: CommentaireRapportSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = SaisieCommentaireRapportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        commentaire = ajouter_commentaire_rapport(
+            auteur=request.user,
+            rapport_id=pk,
+            contenu=serializer.validated_data["contenu"],
+        )
+        return Response(
+            CommentaireRapportSerializer(commentaire).data,
+            status=status.HTTP_201_CREATED,
         )
 
 

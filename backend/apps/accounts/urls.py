@@ -46,11 +46,14 @@ urlpatterns = [
     path("me/profile", views.MonProfilView.as_view(), name="mon-profil"),
     path("me/password", views.ChangerMotDePasseView.as_view(), name="mon-mot-de-passe"),
     path("student/me", views.MonCompteEtudiantView.as_view(), name="mon-compte-etudiant"),
+    path("student/profile", mobile.MonProfilEtudiantView.as_view(), name="mon-profil-etudiant"),
     path(
         "supervisor/me",
         views.MonCompteEncadrantView.as_view(),
         name="mon-compte-encadrant",
     ),
+    path("tutor/me", views.MonCompteTuteurView.as_view(), name="mon-compte-tuteur"),
+    path("company/tutors", views.TuteursEntrepriseView.as_view(), name="company-tutors"),
     path(
         "admin/company-accounts/pending",
         admin_views.ComptesEntrepriseEnAttenteView.as_view(),

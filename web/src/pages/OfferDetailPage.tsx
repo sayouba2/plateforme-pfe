@@ -1,8 +1,10 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
+import { AppShell } from '../components/layout/AppShell.tsx'
 import { CatalogOfferDetailContent } from '../components/offers/catalogOfferContent.ts'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { useAuth } from '../context/useAuth.ts'
 import { catalogOfferService } from '../services/catalogOfferService.ts'
+import { recruitmentService } from '../services/recruitmentService.ts'
 import { ApiClientError } from '../types/auth.ts'
 import type { CatalogOffer } from '../types/offer.ts'
 import { describeCatalogError } from './catalogOfferErrors.ts'
@@ -18,19 +20,24 @@ interface DetailFetchState {
   readonly errorMessage: string | null
 }
 
+const MAX_CV_BYTES = 5 * 1024 * 1024
+
 export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
-  const { logout } = useAuth()
+  const { user } = useAuth()
   const [detailState, setDetailState] = useState<DetailFetchState>({
     offerId: null,
     offer: null,
     errorMessage: null,
   })
-  const [logoutError, setLogoutError] = useState<string | null>(null)
-  const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [cvFile, setCvFile] = useState<File | null>(null)
+  const [motivation, setMotivation] = useState('')
+  const [isApplying, setIsApplying] = useState(false)
+  const [applyError, setApplyError] = useState<string | null>(null)
+  const [applySuccess, setApplySuccess] = useState<string | null>(null)
 
   const isLoading = detailState.offerId !== offerId
   const offer = isLoading ? null : detailState.offer
-  const errorMessage = logoutError ?? (isLoading ? null : detailState.errorMessage)
+  const errorMessage = isLoading ? null : detailState.errorMessage
 
   useEffect(() => {
     const controller = new AbortController()
@@ -58,6 +65,8 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
     }
   }, [offerId, onNavigate])
 
+  if (!user) return null
+
   function follow(path: string) {
     return (event: MouseEvent) => {
       event.preventDefault()
@@ -65,71 +74,144 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
     }
   }
 
-  async function handleLogout() {
-    if (isLoggingOut) return
-    setIsLoggingOut(true)
+  async function handleApply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!offer || isApplying) return
+    setApplyError(null)
+    setApplySuccess(null)
+    if (!cvFile) {
+      setApplyError('Sélectionnez votre CV au format PDF (5 Mo maximum).')
+      return
+    }
+    if (cvFile.size > MAX_CV_BYTES) {
+      setApplyError('Votre fichier CV dépasse la limite maximale de 5 Mo.')
+      return
+    }
+    setIsApplying(true)
     try {
-      await logout()
-      onNavigate('/connexion', { replace: true })
+      await recruitmentService.applyToOffer(offer.id, cvFile, motivation)
+      setCvFile(null)
+      setMotivation('')
+      setApplySuccess(
+        'Votre candidature a bien été enregistrée ! Suivez son avancement depuis votre tableau de bord.',
+      )
     } catch (error) {
-      setLogoutError(describeCatalogError(error))
+      setApplyError(
+        error instanceof ApiClientError
+          ? error.message
+          : 'Impossible de soumettre votre candidature pour le moment.',
+      )
     } finally {
-      setIsLoggingOut(false)
+      setIsApplying(false)
     }
   }
 
   return (
-    <div className="espace-ecran admin-ecran">
-      <div className="admin-conteneur">
-        <header className="admin-entete">
-          <div>
-            <nav className="catalogue-fil-ariane" aria-label="Retour au catalogue">
-              <a className="lien-texte" href="/offres" onClick={follow('/offres')}>
-                ← Retour au catalogue des offres
+    <AppShell
+      user={user}
+      currentPath={`/offres/${offerId}`}
+      title={offer ? offer.title : isLoading ? 'Chargement de l’offre…' : 'Offre indisponible'}
+      subtitle={offer ? `${offer.company_name} · ${offer.location}` : undefined}
+      onNavigate={onNavigate}
+      headerActions={
+        <a className="bouton-secondaire-espace" href="/offres" onClick={follow('/offres')}>
+          ← Retour au catalogue
+        </a>
+      }
+    >
+      <section className="admin-carte">
+        {errorMessage ? (
+          <>
+            <AlertBanner variant="error" message={errorMessage} />
+            <div className="catalogue-carte-actions">
+              <a
+                className="bouton-secondaire-espace catalogue-lien-detail"
+                href="/offres"
+                onClick={follow('/offres')}
+              >
+                Revenir au catalogue des offres
               </a>
-            </nav>
-            <h1 className="espace-titre admin-titre">
-              {offer ? offer.title : isLoading ? 'Chargement de l’offre…' : 'Offre indisponible'}
-            </h1>
-            {offer ? (
-              <p className="espace-sous-titre admin-sous-titre">
-                {offer.company_name} · {offer.location}
-              </p>
-            ) : null}
-          </div>
-          <div className="admin-entete-actions">
-            <button
-              type="button"
-              className="bouton-secondaire-espace"
-              onClick={handleLogout}
-              disabled={isLoggingOut}
-            >
-              {isLoggingOut ? 'Déconnexion…' : 'Se déconnecter'}
-            </button>
-          </div>
-        </header>
+            </div>
+          </>
+        ) : null}
 
-        <main className="admin-carte">
-          {errorMessage ? (
+        {isLoading ? <p className="catalogue-chargement">Chargement du détail…</p> : null}
+
+        {!isLoading && offer ? <CatalogOfferDetailContent offer={offer} /> : null}
+      </section>
+
+      {!isLoading && offer && user.role === 'etudiant' ? (
+        <section className="admin-carte" aria-labelledby="titre-postuler-offre">
+          <div>
+            <h2 id="titre-postuler-offre" className="admin-section-titre">
+              Postuler à cette offre
+            </h2>
+            <p className="admin-section-desc">
+              Joignez votre CV au format PDF (5 Mo max). Votre profil étudiant complété sera
+              automatiquement joint au dossier transmis à l’entreprise.
+            </p>
+          </div>
+
+          {applySuccess ? (
             <>
-              <AlertBanner variant="error" message={errorMessage} />
-              <div className="catalogue-carte-actions">
+              <AlertBanner variant="success" message={applySuccess} />
+              <div className="espace-actions">
                 <a
-                  className="bouton-secondaire-espace catalogue-lien-detail"
-                  href="/offres"
-                  onClick={follow('/offres')}
+                  className="bouton-auth-principal app-header-cta"
+                  href="/espace-etudiant"
+                  onClick={follow('/espace-etudiant')}
                 >
-                  Revenir au catalogue des offres
+                  Suivre mes candidatures
                 </a>
               </div>
             </>
-          ) : null}
+          ) : (
+            <form className="formulaire" onSubmit={(e) => void handleApply(e)} noValidate>
+              {applyError ? <AlertBanner variant="error" message={applyError} /> : null}
+              <div className="champ">
+                <label className="champ-label" htmlFor="apply-cv-pdf">
+                  CV au format PDF (5 Mo maximum) <span className="champ-requis">*</span>
+                </label>
+                <input
+                  id="apply-cv-pdf"
+                  name="cv"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="champ-input"
+                  required
+                  disabled={isApplying}
+                  onChange={(e) => setCvFile(e.target.files?.[0] ?? null)}
+                />
+              </div>
 
-          {isLoading ? <p className="catalogue-chargement">Chargement du détail…</p> : null}
+              <div className="champ">
+                <label className="champ-label" htmlFor="apply-motivation">
+                  Message de motivation (facultatif)
+                </label>
+                <textarea
+                  id="apply-motivation"
+                  name="message_motivation"
+                  className="champ-input champ-zone"
+                  rows={4}
+                  maxLength={2000}
+                  disabled={isApplying}
+                  placeholder="Présentez brièvement votre intérêt pour le sujet et vos compétences clés…"
+                  value={motivation}
+                  onChange={(e) => setMotivation(e.target.value)}
+                />
+              </div>
 
-          {!isLoading && offer ? <CatalogOfferDetailContent offer={offer} /> : null}
-        </main>
-      </div>
-    </div>
+              <button
+                type="submit"
+                className="bouton-auth-principal app-header-cta"
+                disabled={isApplying}
+              >
+                {isApplying ? 'Envoi de votre candidature…' : 'Envoyer ma candidature'}
+              </button>
+            </form>
+          )}
+        </section>
+      ) : null}
+    </AppShell>
   )
 }

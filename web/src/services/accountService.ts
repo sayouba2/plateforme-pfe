@@ -1,6 +1,8 @@
 import { getAppConfig, type AppConfig } from '../config/env.ts'
 import type {
   AuthenticatedUser,
+  CompanyTutor,
+  CompanyTutorCreatePayload,
   MfaConfirmResult,
   MfaSetupResult,
   MfaStatus,
@@ -8,6 +10,8 @@ import type {
   PasswordChangePayload,
   PasswordResetConfirmPayload,
   ProfileUpdatePayload,
+  StudentProfile,
+  StudentProfileUpdatePayload,
   StudentRegistrationResponse,
   UserProfile,
 } from '../types/auth.ts'
@@ -25,6 +29,11 @@ export interface AccountService {
   confirmMfa(code: string): Promise<MfaConfirmResult>
   verifyMfa(code: string): Promise<MfaVerifyResult>
   getSupervisorProfile(signal?: AbortSignal): Promise<AuthenticatedUser>
+  getTutorProfile(signal?: AbortSignal): Promise<AuthenticatedUser>
+  getStudentProfile(signal?: AbortSignal): Promise<StudentProfile>
+  updateStudentProfile(payload: StudentProfileUpdatePayload): Promise<StudentProfile>
+  listCompanyTutors(signal?: AbortSignal): Promise<{ readonly results: readonly CompanyTutor[] }>
+  createCompanyTutor(payload: CompanyTutorCreatePayload): Promise<CompanyTutor>
 }
 
 export interface AccountServiceDeps {
@@ -127,6 +136,65 @@ export function createAccountService(deps: AccountServiceDeps = {}): AccountServ
         method: 'GET',
         path: '/supervisor/me',
         ...(signal ? { signal } : {}),
+      })
+    },
+
+    getTutorProfile(signal?: AbortSignal) {
+      return httpClient.request<AuthenticatedUser>({
+        method: 'GET',
+        path: '/tutor/me',
+        ...(signal ? { signal } : {}),
+      })
+    },
+
+    getStudentProfile(signal?: AbortSignal) {
+      return httpClient.request<StudentProfile>({
+        method: 'GET',
+        path: '/student/profile',
+        ...(signal ? { signal } : {}),
+      })
+    },
+
+    updateStudentProfile(payload: StudentProfileUpdatePayload) {
+      const sanitized: Record<string, string> = {}
+      if (payload.filiere !== undefined) sanitized.filiere = payload.filiere.trim()
+      if (payload.niveau !== undefined) sanitized.niveau = payload.niveau.trim()
+      if (payload.telephone !== undefined) sanitized.telephone = payload.telephone.trim()
+      if (payload.ville !== undefined) sanitized.ville = payload.ville.trim()
+      if (payload.competences !== undefined) sanitized.competences = payload.competences.trim()
+      if (payload.bio !== undefined) sanitized.bio = payload.bio.trim()
+      if (payload.disponibilite !== undefined) {
+        sanitized.disponibilite = payload.disponibilite.trim()
+      }
+      if (payload.url_portfolio !== undefined) {
+        sanitized.url_portfolio = payload.url_portfolio.trim()
+      }
+      return httpClient.request<StudentProfile>({
+        method: 'PATCH',
+        path: '/student/profile',
+        body: sanitized,
+      })
+    },
+
+    listCompanyTutors(signal?: AbortSignal) {
+      return httpClient.request<{ readonly results: readonly CompanyTutor[] }>({
+        method: 'GET',
+        path: '/company/tutors',
+        ...(signal ? { signal } : {}),
+      })
+    },
+
+    createCompanyTutor(payload: CompanyTutorCreatePayload) {
+      return httpClient.request<CompanyTutor>({
+        method: 'POST',
+        path: '/company/tutors',
+        body: {
+          email: normalizeEmail(payload.email),
+          first_name: payload.first_name.trim(),
+          last_name: payload.last_name.trim(),
+          poste: (payload.poste ?? '').trim(),
+          password: payload.password,
+        },
       })
     },
   }

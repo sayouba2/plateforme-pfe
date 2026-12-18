@@ -136,6 +136,12 @@ RAG_MAX_CONCURRENT_REQUESTS = env.int("RAG_MAX_CONCURRENT_REQUESTS", default=4)
 RAG_OLLAMA_BASE_URL = env("RAG_OLLAMA_BASE_URL", default="")
 RAG_OLLAMA_MODEL = env("RAG_OLLAMA_MODEL", default="llama3.2:3b")
 RAG_OLLAMA_TIMEOUT_SECONDS = env.int("RAG_OLLAMA_TIMEOUT_SECONDS", default=15)
+# Assistant IA OpenAI (F22 matching candidat & suggestions d'offres étudiant, décision D21).
+# Anonymisation PII obligatoire avant tout envoi et liste blanche stricte sur api.openai.com.
+OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
+OPENAI_MODEL = env("OPENAI_MODEL", default="gpt-4o-mini")
+OPENAI_BASE_URL = env("OPENAI_BASE_URL", default="https://api.openai.com")
+OPENAI_TIMEOUT_SECONDS = env.int("OPENAI_TIMEOUT_SECONDS", default=20)
 
 # Par défaut, aucun e-mail n'est réellement envoyé (tests et développement isolé).
 EMAIL_BACKEND = env(
@@ -212,6 +218,8 @@ REST_FRAMEWORK = {
         "reset": env("DJANGO_THROTTLE_RESET", default="5/hour"),
         "rag_query": env("DJANGO_THROTTLE_RAG_QUERY", default="20/min"),
         "rag_ingest": env("DJANGO_THROTTLE_RAG_INGEST", default="10/hour"),
+        "ia_matching": env("DJANGO_THROTTLE_IA_MATCHING", default="20/min"),
+        "ia_suggestions": env("DJANGO_THROTTLE_IA_SUGGESTIONS", default="10/min"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     # Format d'erreur commun : 422 pour une saisie invalide, 401 sans session.

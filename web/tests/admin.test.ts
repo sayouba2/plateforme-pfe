@@ -10,7 +10,7 @@ test('redirection post-connexion : dirige administrateur, entreprise et les autr
   assert.equal(homePathFor('responsable_entreprise'), '/espace-entreprise')
   assert.equal(homePathFor('encadrant_academique'), '/espace-encadrant')
   assert.equal(homePathFor('etudiant'), '/espace-etudiant')
-  assert.equal(homePathFor('tuteur_entreprise'), '/espace-etudiant')
+  assert.equal(homePathFor('tuteur_entreprise'), '/espace-tuteur')
 })
 
 test('service admin F40 : liste les comptes en attente et valide avec CSRF + confirmation explicite', async () => {

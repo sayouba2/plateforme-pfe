@@ -32,3 +32,11 @@ class EvaluationNonFinalisee(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_detail = "L'évaluation n'est pas encore finalisée pour ce stage."
     default_code = "EVALUATION_NOT_FINALIZED"
+
+
+class CibleTuteurInvalide(APIException):
+    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    default_detail = (
+        "L'utilisateur sélectionné n'est pas un tuteur actif rattaché à votre entreprise."
+    )
+    default_code = "INVALID_TUTOR_TARGET"

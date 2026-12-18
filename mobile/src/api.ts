@@ -6,7 +6,7 @@ import {
 type Methode = 'GET' | 'POST' | 'PATCH';
 
 const ROUTE_AUTORISEE =
-  /^\/(?:auth\/mobile\/(?:login|refresh|logout|me|profile|password)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?|my-stages(?:\?[^#]*)?|stages\/[1-9]\d*\/(?:reports|evaluation)|assistant\/query)$/;
+  /^\/(?:auth\/mobile\/(?:login|refresh|logout|me|profile|password)|student\/(?:profile|offers\/recommendations)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?|my-stages(?:\?[^#]*)?|stages\/[1-9]\d*\/(?:reports|evaluation)|assistant\/query)$/;
 
 export type Jetons = { access: string; refresh: string };
 export type Profil = { id: number; email: string; first_name: string; last_name: string; role: 'etudiant' };
@@ -24,7 +24,21 @@ export type OffreCatalogue = {
   company_city: string;
 };
 
-export type StatutCandidature = 'soumise' | 'acceptee' | 'refusee' | 'retiree';
+export type StatutCandidature =
+  | 'soumise'
+  | 'preselectionnee'
+  | 'entretien'
+  | 'acceptee'
+  | 'refusee'
+  | 'retiree';
+
+export type EtapeCandidature = {
+  id: number;
+  ancien_statut: string;
+  nouveau_statut: StatutCandidature;
+  note: string;
+  cree_le: string;
+};
 
 export type CandidatureEtudiant = {
   id: number;
@@ -37,6 +51,36 @@ export type CandidatureEtudiant = {
   cv_nom_original: string;
   cv_taille: number;
   soumise_le: string;
+  historique_etapes?: EtapeCandidature[];
+};
+
+export type ProfilAcademiqueEtudiant = {
+  filiere: string;
+  niveau: string;
+  telephone: string;
+  ville: string;
+  competences: string;
+  bio: string;
+  disponibilite: string;
+  url_portfolio: string;
+  completude: number;
+};
+
+export type SuggestionOffre = {
+  offer_id: number;
+  offer_title: string;
+  company_name: string;
+  location: string;
+  start_date: string;
+  score: number;
+  raison: string;
+  competences_cles: string[];
+};
+
+export type ResultatSuggestionsOffres = {
+  recommandations: SuggestionOffre[];
+  avertissement: string;
+  indicatif: boolean;
 };
 
 export type StatutStage = 'en_cours' | 'termine' | 'evalue';
@@ -432,6 +476,44 @@ export async function interrogerAssistant(
   );
   if (typeof reponse === 'object' && reponse !== null && 'reponse' in reponse) {
     return reponse as ReponseAssistant;
+  }
+  throw new ErreurApi(0);
+}
+
+export async function consulterProfilAcademique(
+  access: string,
+): Promise<ProfilAcademiqueEtudiant> {
+  const reponse = await requete('/student/profile', undefined, access, 'GET');
+  if (typeof reponse === 'object' && reponse !== null && 'completude' in reponse) {
+    return reponse as ProfilAcademiqueEtudiant;
+  }
+  throw new ErreurApi(0);
+}
+
+export async function mettreAJourProfilAcademique(
+  access: string,
+  donnees: Partial<Omit<ProfilAcademiqueEtudiant, 'completude'>>,
+): Promise<ProfilAcademiqueEtudiant> {
+  const corps: Record<string, string> = {};
+  if (donnees.filiere !== undefined) corps.filiere = donnees.filiere.trim();
+  if (donnees.niveau !== undefined) corps.niveau = donnees.niveau.trim();
+  if (donnees.ville !== undefined) corps.ville = donnees.ville.trim();
+  if (donnees.competences !== undefined) corps.competences = donnees.competences.trim();
+  if (donnees.bio !== undefined) corps.bio = donnees.bio.trim();
+  if (donnees.disponibilite !== undefined) corps.disponibilite = donnees.disponibilite.trim();
+  const reponse = await requete('/student/profile', corps, access, 'PATCH');
+  if (typeof reponse === 'object' && reponse !== null && 'completude' in reponse) {
+    return reponse as ProfilAcademiqueEtudiant;
+  }
+  throw new ErreurApi(0);
+}
+
+export async function obtenirSuggestionsOffres(
+  access: string,
+): Promise<ResultatSuggestionsOffres> {
+  const reponse = await requete('/student/offers/recommendations', {}, access, 'POST');
+  if (typeof reponse === 'object' && reponse !== null && 'recommandations' in reponse) {
+    return reponse as ResultatSuggestionsOffres;
   }
   throw new ErreurApi(0);
 }

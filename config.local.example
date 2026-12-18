@@ -24,3 +24,9 @@ REDIS_PASSWORD=
 
 # docker-compose.yml remplace les URLs par les noms de services internes.
 # Pour le venv : définir DJANGO_READ_DOT_ENV=True lors du lancement de Django.
+
+# Assistant IA OpenAI (score candidat F22 et suggestions d'offres étudiant, décision D21).
+# Les données personnelles sont anonymisées avant tout appel ; laisser vide pour désactiver.
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini
+OPENAI_TIMEOUT_SECONDS=20
