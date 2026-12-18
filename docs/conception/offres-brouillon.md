@@ -38,6 +38,17 @@ Réservées au responsable actif d'une entreprise validée (règle R3), session 
 | `POST /company/offers/{id}/publish` | publier un brouillon (`DRAFT → PUBLISHED`, corps vide `{}`) | 200 |
 | `POST /company/offers/{id}/close` | fermer une offre publiée (`PUBLISHED → CLOSED`, corps vide `{}`) | 200 |
 
+### Catalogue des offres publiées (`F10`, `#95`, `#132`)
+
+Accessible en lecture seule à tout compte authentifié actif (et entreprise validée pour un responsable, règle R3). Refus `401 NOT_AUTHENTICATED` sans session (règle R8).
+
+| Méthode et chemin | Effet | Réponse |
+| --- | --- | --- |
+| `GET /offers?q=&location=&page=&page_size=` | offres `PUBLISHED` d'entreprises validées et actives, paginées (20 par défaut, 100 max) | 200 |
+| `GET /offers/{id}` | détail public d'une offre publiée (`404 NOT_FOUND` uniforme si brouillon, fermée, entreprise non validée ou inexistante) | 200 |
+
+Champs exposés en lecture seule (`OffreCatalogueSerializer`, API3 – BOPLA) : `id`, `title`, `description`, `skills`, `location`, `start_date`, `application_deadline`, `published_at`, `company_name`, `company_sector`, `company_city`. Aucun champ interne (`company_id`, `responsable`, `email`, `validee_le`, `status`) n'est exposé. Paramètres inconnus, caractères de contrôle ou chaînes > 100 caractères rejetés en `422 VALIDATION_ERROR`.
+
 Erreurs `{detail, code}` : 401 `NOT_AUTHENTICATED`, 403 `ROLE_FORBIDDEN` ou `CSRF_FAILED`,
 404 `NOT_FOUND` (inexistante ou d'une autre entreprise), 405, 409 `INVALID_STATE`,
 422 `VALIDATION_ERROR`. La suppression n'est pas exposée.
@@ -69,6 +80,8 @@ Puis se connecter sur le web avec `responsable.demo@example.com`.
 | AS-ENT03 (#139) | XSS stocké | longueurs bornées, JSON + `nosniff`, rendu React échappé | `test_offres_brouillon.py`, `web/tests/offers.test.ts` |
 | AS-ENT04 (#140) | publier/fermer sans validation R3, rôle non autorisé ou offre tierce | `EstResponsableEntrepriseValidee` (403), périmètre entreprise (404), CSRF (403) | `test_offres_publication.py` |
 | AS-ENT05 (#141) | transition interdite, champs forgés ou concurrence | `409 INVALID_STATE`, `422` strict, `select_for_update` PostgreSQL, `CheckConstraint` | `test_offres_publication.py`, `web/tests/offers.test.ts` |
+| AS-E13 (#142) | consulter un brouillon, une offre fermée ou d'entreprise non validée | queryset `PUBLISHED` + entreprise validée et active, `404` uniforme anti-énumération | `test_offres_catalogue.py`, `web/tests/catalog.test.ts` |
+| AS-OFF-SEARCH (#143) | accès anonyme (R8), SQLi, saturation pagination/débit ou fuite BOPLA | `401` sans session, ORM paramétré + `SerializerStrict` (`422`), plafond 100, throttle DRF, liste blanche publique | `test_offres_catalogue.py`, `web/tests/catalog.test.ts` |
 
 ## Preuves de démonstration
 
@@ -80,3 +93,5 @@ Puis se connecter sur le web avec `responsable.demo@example.com`.
 
 - **Publication et fermeture (#131)** — rapport complet et 3 captures Chrome (`DRAFT → PUBLISHED → CLOSED`) :
   [rapport-publication-fermeture.md](../preuves/05-offres-brouillon/rapport-publication-fermeture.md).
+- **Catalogue, recherche, détail et disparition d'une offre fermée (#95, #132, #142, #143)** — rapport complet et 4 captures Chrome :
+  [rapport-catalogue-offres.md](../preuves/06-offres-catalogue/rapport-catalogue-offres.md).

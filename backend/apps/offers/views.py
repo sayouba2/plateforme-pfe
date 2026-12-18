@@ -7,22 +7,30 @@ l'offre d'une autre entreprise répond 404, comme une offre inexistante.
 import logging
 
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import generics, status
 from rest_framework.exceptions import NotFound
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounts.permissions import EstResponsableEntrepriseValidee
+from apps.accounts.permissions import EstAccesCatalogueAutorise, EstResponsableEntrepriseValidee
 
 from .exceptions import OffreNonModifiable, TransitionInvalide
 from .models import Offre, StatutOffre
-from .serializers import OffreSerializer, SaisieOffreSerializer, TransitionOffreSerializer
+from .serializers import (
+    FiltreCatalogueOffresSerializer,
+    OffreCatalogueSerializer,
+    OffreSerializer,
+    SaisieOffreSerializer,
+    TransitionOffreSerializer,
+)
 
 logger = logging.getLogger("pfe.audit.offers")
+MAX_TERMES_RECHERCHE = 8
 
 
 class VueEspaceEntreprise(generics.GenericAPIView):
@@ -184,3 +192,102 @@ class FermerOffreView(VueTransitionOffre):
             action_log="Fermeture",
             resultat_log="fermée",
         )
+
+
+class VueCatalogueOffres(generics.GenericAPIView):
+    """Base du catalogue en lecture seule (#95, #132, #142 AS-E13, #143 AS-OFF-SEARCH).
+
+    Ne renvoie exclusivement que les offres publiées rattachées à une entreprise validée
+    (règle R3) et active ; tout accès anonyme est refusé (401, règle R8).
+    """
+
+    permission_classes = [IsAuthenticated, EstAccesCatalogueAutorise]
+    serializer_class = OffreCatalogueSerializer
+
+    def get_queryset(self):
+        return (
+            Offre.objects.select_related("company")
+            .filter(
+                status=StatutOffre.PUBLIEE,
+                company__validee_le__isnull=False,
+                company__responsable__is_active=True,
+            )
+            .order_by("-published_at", "-id")
+        )
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+@extend_schema_view(
+    get=extend_schema(
+        summary="Rechercher et lister les offres publiées (catalogue paginé)",
+        parameters=[
+            OpenApiParameter(
+                "q",
+                str,
+                required=False,
+                description=(
+                    "Mots-clés (titre, description, compétences, lieu, entreprise ; 100 car. max)."
+                ),
+            ),
+            OpenApiParameter(
+                "location",
+                str,
+                required=False,
+                description="Filtre facultatif sur le lieu (100 car. max).",
+            ),
+        ],
+        responses={200: OffreCatalogueSerializer(many=True)},
+    )
+)
+class CatalogueOffresView(generics.ListAPIView, VueCatalogueOffres):
+    """GET /api/v1/offers — Liste paginée et filtrée des offres ouvertes."""
+
+    def get(self, request, *args, **kwargs):
+        filtre = FiltreCatalogueOffresSerializer(data=request.query_params)
+        filtre.is_valid(raise_exception=True)
+        self._criteres = filtre.validated_data
+        return super().get(request, *args, **kwargs)
+
+    def filter_queryset(self, queryset):
+        criteres = getattr(self, "_criteres", {})
+        requete_texte = criteres.get("q", "")
+        if requete_texte:
+            mots = requete_texte.split()[:MAX_TERMES_RECHERCHE]
+            for mot in mots:
+                queryset = queryset.filter(
+                    Q(title__icontains=mot)
+                    | Q(description__icontains=mot)
+                    | Q(skills__icontains=mot)
+                    | Q(location__icontains=mot)
+                    | Q(company__nom__icontains=mot)
+                    | Q(company__secteur__icontains=mot)
+                )
+        lieu = criteres.get("location", "")
+        if lieu:
+            queryset = queryset.filter(location__icontains=lieu)
+        return queryset
+
+
+@extend_schema_view(
+    get=extend_schema(
+        summary="Consulter le détail d'une offre publiée",
+        responses={200: OffreCatalogueSerializer},
+    )
+)
+class DetailOffreCatalogueView(generics.RetrieveAPIView, VueCatalogueOffres):
+    """GET /api/v1/offers/{id} — Détail d'une offre publiée ; 404 uniforme hors périmètre."""
+
+    def get_object(self):
+        try:
+            return super().get_object()
+        except Http404:
+            logger.warning(
+                "Offre catalogue %s introuvable ou non visible (utilisateur %s).",
+                self.kwargs["pk"],
+                self.request.user.pk,
+            )
+            raise NotFound from None

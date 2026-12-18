@@ -43,7 +43,7 @@ class TransitionOffreSerializer(SerializerStrict):
 
 
 class OffreSerializer(serializers.ModelSerializer):
-    """Représentation en lecture."""
+    """Représentation en lecture (espace entreprise)."""
 
     company_id = serializers.IntegerField(read_only=True)
     company_name = serializers.CharField(source="company.nom", read_only=True)
@@ -63,5 +63,62 @@ class OffreSerializer(serializers.ModelSerializer):
             "status",
             "published_at",
             "updated_at",
+        ]
+        read_only_fields = fields
+
+
+def _valider_texte_recherche(valeur: str) -> str:
+    """Rejette les caractères de contrôle dans un paramètre de recherche (AS-OFF-SEARCH)."""
+    if any(ord(caractere) < 32 or ord(caractere) == 127 for caractere in valeur):
+        raise serializers.ValidationError("Caractères de contrôle interdits dans la recherche.")
+    return valeur.strip()
+
+
+class FiltreCatalogueOffresSerializer(SerializerStrict):
+    """Valide strictement les paramètres de ``GET /api/v1/offers`` (#95, #132, #143)."""
+
+    q = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=100,
+        trim_whitespace=False,
+    )
+    location = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=100,
+        trim_whitespace=False,
+    )
+    page = serializers.IntegerField(min_value=1, required=False)
+    page_size = serializers.IntegerField(min_value=1, required=False)
+
+    def validate_q(self, valeur: str) -> str:
+        return _valider_texte_recherche(valeur)
+
+    def validate_location(self, valeur: str) -> str:
+        return _valider_texte_recherche(valeur)
+
+
+class OffreCatalogueSerializer(serializers.ModelSerializer):
+    """Champs publics d'affichage du catalogue uniquement (API3 – BOPLA, #95, #143)."""
+
+    company_name = serializers.CharField(source="company.nom", read_only=True)
+    company_sector = serializers.CharField(source="company.secteur", read_only=True)
+    company_city = serializers.CharField(source="company.ville", read_only=True)
+
+    class Meta:
+        model = Offre
+        fields = [
+            "id",
+            "title",
+            "description",
+            "skills",
+            "location",
+            "start_date",
+            "application_deadline",
+            "published_at",
+            "company_name",
+            "company_sector",
+            "company_city",
         ]
         read_only_fields = fields

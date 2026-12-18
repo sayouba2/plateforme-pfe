@@ -47,20 +47,31 @@ export function HomePage({ onNavigate }: HomePageProps) {
         </a>
         <nav className="liens-entete" aria-label="Compte">
           {isAuthenticated ? (
-            <a
-              className="bouton"
-              href={spacePath}
-              onClick={(event) => {
-                event.preventDefault()
-                onNavigate(spacePath)
-              }}
-            >
-              {user?.role === 'administrateur'
-                ? 'Espace administration'
-                : user?.role === 'responsable_entreprise'
-                  ? 'Espace entreprise'
-                  : 'Espace étudiant'}
-            </a>
+            <>
+              <a
+                href="/offres"
+                onClick={(event) => {
+                  event.preventDefault()
+                  onNavigate('/offres')
+                }}
+              >
+                Catalogue des offres
+              </a>
+              <a
+                className="bouton"
+                href={spacePath}
+                onClick={(event) => {
+                  event.preventDefault()
+                  onNavigate(spacePath)
+                }}
+              >
+                {user?.role === 'administrateur'
+                  ? 'Espace administration'
+                  : user?.role === 'responsable_entreprise'
+                    ? 'Espace entreprise'
+                    : 'Espace étudiant'}
+              </a>
+            </>
           ) : (
             <>
               <a

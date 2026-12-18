@@ -29,6 +29,22 @@ class EstCompteActif(BasePermission):
         return bool(user and user.is_authenticated and user.is_active)
 
 
+class EstAccesCatalogueAutorise(EstCompteActif):
+    """Compte authentifié actif doté d'un rôle valide (et entreprise validée si responsable)."""
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            return False
+        user = request.user
+        if user.role not in Role.values:
+            return False
+        if user.role == Role.RESPONSABLE_ENTREPRISE:
+            return Entreprise.objects.filter(
+                responsable=user, validee_le__isnull=False
+            ).exists()
+        return True
+
+
 class EstEtudiant(PermissionDeRole):
     role = Role.ETUDIANT
 
