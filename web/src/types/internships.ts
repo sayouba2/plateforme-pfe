@@ -105,3 +105,59 @@ export interface SupervisorStageDetail {
   readonly convention_id: number
   readonly convention_statut: ConventionStatus
 }
+
+export interface SupervisorConvention {
+  readonly id: number
+  readonly statut: ConventionStatus
+  readonly mission: string
+  readonly date_debut: string
+  readonly offer_title: string
+  readonly offer_location: string
+  readonly company_name: string
+  readonly student: PersonSummary
+  readonly approuvee_le: string | null
+  readonly decidee_le: string | null
+}
+
+export interface ReportComment {
+  readonly id: number
+  readonly rapport_id: number
+  readonly auteur_id: number
+  readonly auteur_nom: string
+  readonly auteur_role: string
+  readonly contenu: string
+  readonly cree_le: string
+}
+
+export interface StageReport {
+  readonly id: number
+  readonly stage_id: number
+  readonly type_rapport: 'avancement' | 'final'
+  readonly titre: string
+  readonly fichier_nom_original: string
+  readonly fichier_taille: number
+  readonly depose_le: string
+  readonly commentaires: readonly ReportComment[]
+}
+
+export interface AcademicGradeResult {
+  readonly stage_id: number
+  readonly stage_statut: StageStatus
+  readonly note_academique: string
+  readonly appreciation_academique: string
+  readonly notee_le: string
+  readonly finalisee: boolean
+}
+
+export interface SupervisorEvaluation {
+  readonly stage_id: number
+  readonly stage_statut: StageStatus
+  readonly finalisee: boolean
+  readonly note_academique: string | null
+  readonly appreciation_academique: string
+  readonly notee_le: string | null
+  readonly note_entreprise: string | null
+  readonly appreciation_entreprise: string
+  readonly fiche_remplie_le: string | null
+  readonly finalisee_le: string | null
+}

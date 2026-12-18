@@ -8,8 +8,12 @@ Les invariants critiques sont aussi verrouillés au niveau SQL :
 - ``HistoriqueAffectation`` conserve la trace de chaque affectation et réaffectation.
 """
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
+
+from apps.applications.models import MAX_TAILLE_CV_OCTETS
 
 
 class StatutConvention(models.TextChoices):
@@ -167,3 +171,139 @@ class HistoriqueAffectation(models.Model):
 
     def __str__(self):
         return f"Affectation stage #{self.stage_id} → encadrant #{self.nouvel_encadrant_id}"
+
+
+class TypeRapport(models.TextChoices):
+    AVANCEMENT = "avancement", "Rapport d'avancement"
+    FINAL = "final", "Rapport final"
+
+
+class RapportStage(models.Model):
+    """Rapport d'avancement ou final déposé par l'étudiant en PDF privé <= 5 Mo (F13, R7)."""
+
+    stage = models.ForeignKey(
+        Stage,
+        on_delete=models.PROTECT,
+        related_name="rapports",
+    )
+    type_rapport = models.CharField(
+        max_length=16,
+        choices=TypeRapport.choices,
+        db_index=True,
+    )
+    titre = models.CharField(max_length=150, blank=True, default="")
+    fichier_stockage_cle = models.CharField(max_length=128)
+    fichier_nom_original = models.CharField(max_length=150)
+    fichier_taille = models.PositiveIntegerField()
+    fichier_sha256 = models.CharField(max_length=64)
+    depose_le = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-depose_le", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(type_rapport__in=TypeRapport.values),
+                name="internships_rapport_type_valide",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(fichier_taille__gt=0)
+                & models.Q(fichier_taille__lte=MAX_TAILLE_CV_OCTETS),
+                name="internships_rapport_taille_valide",
+            ),
+            models.UniqueConstraint(
+                fields=["stage"],
+                condition=models.Q(type_rapport="final"),
+                name="internships_unique_rapport_final_par_stage",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Rapport {self.type_rapport} #{self.pk} (stage #{self.stage_id})"
+
+
+class CommentaireRapport(models.Model):
+    """Commentaire académique ou tuteur rattaché à un rapport (F31, #69)."""
+
+    rapport = models.ForeignKey(
+        RapportStage,
+        on_delete=models.CASCADE,
+        related_name="commentaires",
+    )
+    auteur = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="commentaires_rapports",
+    )
+    contenu = models.TextField(max_length=2000)
+    cree_le = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["cree_le", "id"]
+
+    def __str__(self):
+        return f"Commentaire #{self.pk} sur rapport #{self.rapport_id}"
+
+
+class EvaluationStage(models.Model):
+    """Évaluation finale d'un stage : note académique (F33) + fiche entreprise (F32, EVAL-01)."""
+
+    stage = models.OneToOneField(
+        Stage,
+        on_delete=models.PROTECT,
+        related_name="evaluation",
+    )
+    note_academique = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    appreciation_academique = models.TextField(blank=True, default="", max_length=2000)
+    notee_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="evaluations_academiques",
+    )
+    notee_le = models.DateTimeField(null=True, blank=True)
+
+    note_entreprise = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    appreciation_entreprise = models.TextField(blank=True, default="", max_length=2000)
+    fiche_remplie_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="evaluations_entreprise",
+    )
+    fiche_remplie_le = models.DateTimeField(null=True, blank=True)
+    finalisee_le = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(note_academique__isnull=True)
+                | (
+                    models.Q(note_academique__gte=Decimal("0.00"))
+                    & models.Q(note_academique__lte=Decimal("20.00"))
+                ),
+                name="internships_note_academique_bornes",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(note_entreprise__isnull=True)
+                | (
+                    models.Q(note_entreprise__gte=Decimal("0.00"))
+                    & models.Q(note_entreprise__lte=Decimal("20.00"))
+                ),
+                name="internships_note_entreprise_bornes",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Évaluation stage #{self.stage_id}"

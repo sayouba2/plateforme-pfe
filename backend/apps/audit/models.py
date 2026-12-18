@@ -33,6 +33,7 @@ class ActionAudit(models.TextChoices):
         "Réinitialisation de mot de passe",
     )
     TELECHARGEMENT_DOCUMENT = "telechargement_document", "Téléchargement d'un document"
+    EVALUATION_STAGE = "evaluation_stage", "Évaluation d'un stage"
 
 
 class ResultatAudit(models.TextChoices):

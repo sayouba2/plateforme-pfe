@@ -6,7 +6,7 @@ import {
 type Methode = 'GET' | 'POST' | 'PATCH';
 
 const ROUTE_AUTORISEE =
-  /^\/(?:auth\/mobile\/(?:login|refresh|logout|me|profile|password)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?)$/;
+  /^\/(?:auth\/mobile\/(?:login|refresh|logout|me|profile|password)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?|my-stages(?:\?[^#]*)?|stages\/[1-9]\d*\/(?:reports|evaluation))$/;
 
 export type Jetons = { access: string; refresh: string };
 export type Profil = { id: number; email: string; first_name: string; last_name: string; role: 'etudiant' };
@@ -37,6 +37,49 @@ export type CandidatureEtudiant = {
   cv_nom_original: string;
   cv_taille: number;
   soumise_le: string;
+};
+
+export type StatutStage = 'en_cours' | 'termine' | 'evalue';
+export type TypeRapport = 'avancement' | 'final';
+
+export type StageEtudiant = {
+  id: number;
+  statut: StatutStage;
+  date_debut: string;
+  company_name: string;
+  offer_title: string;
+  offer_location: string;
+  convention_statut: string;
+  encadrant_nom: string | null;
+};
+
+export type CommentaireRapport = {
+  id: number;
+  auteur_nom: string;
+  auteur_role: string;
+  contenu: string;
+  cree_le: string;
+};
+
+export type RapportStage = {
+  id: number;
+  stage_id: number;
+  type_rapport: TypeRapport;
+  titre: string;
+  fichier_nom_original: string;
+  fichier_taille: number;
+  depose_le: string;
+  commentaires: CommentaireRapport[];
+};
+
+export type EvaluationEtudiant = {
+  stage_id: number;
+  stage_statut: StatutStage;
+  note_academique: string;
+  appreciation_academique: string;
+  note_entreprise: string;
+  appreciation_entreprise: string;
+  finalisee_le: string;
 };
 
 export type PageReponse<T> = {
@@ -306,6 +349,56 @@ export async function retirerCandidature(
   const reponse = await requete(`/applications/${candidatureId}/withdraw`, {}, access, 'POST');
   if (typeof reponse === 'object' && reponse !== null && 'id' in reponse) {
     return reponse as CandidatureEtudiant;
+  }
+  throw new ErreurApi(0);
+}
+
+export async function listerMesStages(access: string): Promise<PageReponse<StageEtudiant>> {
+  return verifierPage<StageEtudiant>(await requete('/my-stages', undefined, access, 'GET'));
+}
+
+export async function listerRapportsStage(
+  access: string,
+  stageId: number,
+): Promise<RapportStage[]> {
+  const reponse = await requete(`/stages/${stageId}/reports`, undefined, access, 'GET');
+  if (Array.isArray(reponse)) {
+    return reponse as RapportStage[];
+  }
+  throw new ErreurApi(0);
+}
+
+export async function deposerRapportStage(
+  access: string,
+  stageId: number,
+  typeRapport: TypeRapport,
+  fichier: { uri: string; name: string },
+  titre: string,
+): Promise<RapportStage> {
+  const form = new FormData();
+  form.append('type_rapport', typeRapport);
+  form.append('fichier', {
+    uri: fichier.uri,
+    name: fichier.name,
+    type: 'application/pdf',
+  } as unknown as Blob);
+  if (titre.trim()) {
+    form.append('titre', titre.trim().slice(0, 150));
+  }
+  const reponse = await requete(`/stages/${stageId}/reports`, form, access, 'POST');
+  if (typeof reponse === 'object' && reponse !== null && 'id' in reponse) {
+    return reponse as RapportStage;
+  }
+  throw new ErreurApi(0);
+}
+
+export async function consulterEvaluationStage(
+  access: string,
+  stageId: number,
+): Promise<EvaluationEtudiant> {
+  const reponse = await requete(`/stages/${stageId}/evaluation`, undefined, access, 'GET');
+  if (typeof reponse === 'object' && reponse !== null && 'stage_id' in reponse) {
+    return reponse as EvaluationEtudiant;
   }
   throw new ErreurApi(0);
 }

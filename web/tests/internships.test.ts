@@ -143,3 +143,71 @@ test('service encadrant ENC-03 / ENC-04 (#39, #40) : liste paginée et propagati
       err instanceof ApiClientError && err.status === 409 && err.code === 'INVALID_STATE',
   )
 })
+
+test('service encadrant ENC-05..10 (#41, #48, #68-#71) : convention, CV, rapports, commentaires et notation CSRF', async () => {
+  const calls: Array<{ url: string; csrf: string | null; body: Record<string, unknown> | null }> =
+    []
+
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.toString()
+    const headers = (init?.headers ?? {}) as Record<string, string>
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null
+    calls.push({ url, csrf: headers['X-CSRFToken'] ?? null, body })
+    if (url.endsWith('/auth/csrf')) return new Response(null, { status: 204 })
+    if (url.endsWith('/supervisor/stages/21/convention')) {
+      return Response.json({ id: 10, statut: 'validee', mission: 'Mission PFE' })
+    }
+    if (url.endsWith('/supervisor/stages/21/reports')) {
+      return Response.json({ count: 1, next: null, previous: null, results: [{ id: 5 }] })
+    }
+    if (url.endsWith('/supervisor/reports/5/comments')) {
+      return Response.json({ id: 9, rapport_id: 5, contenu: 'Très bien' }, { status: 201 })
+    }
+    if (url.endsWith('/supervisor/stages/21/grade')) {
+      return Response.json({
+        stage_id: 21,
+        stage_statut: 'evalue',
+        note_academique: '17.50',
+        appreciation_academique: 'Solide',
+        notee_le: '2026-12-18T10:00:00Z',
+        finalisee: true,
+      })
+    }
+    if (url.endsWith('/supervisor/stages/21/evaluation')) {
+      return Response.json({
+        stage_id: 21,
+        stage_statut: 'evalue',
+        finalisee: true,
+        note_academique: '17.50',
+        note_entreprise: '18.00',
+      })
+    }
+    return new Response(null, { status: 404 })
+  }
+
+  const httpClient = createHttpClient('/api/v1', {
+    fetchImpl: fakeFetch,
+    getCookieString: () => 'csrftoken=csrf-enc-doc',
+    origin: 'http://localhost:5173',
+  })
+  const service = createInternshipsService({
+    config: { apiBaseUrl: '/api/v1', useMocks: false },
+    httpClient,
+  })
+
+  assert.equal((await service.getSupervisorStageConvention(21)).statut, 'validee')
+  assert.equal(service.supervisorStageCvUrl(21), '/api/v1/supervisor/stages/21/cv')
+  assert.equal(service.reportDownloadUrl(5), '/api/v1/reports/5/download')
+  assert.equal((await service.listSupervisorStageReports(21)).count, 1)
+  assert.equal((await service.commentReport(5, 'Très bien')).id, 9)
+  assert.equal((await service.gradeStage(21, '17.50', 'Solide')).finalisee, true)
+  assert.equal((await service.getSupervisorStageEvaluation(21)).note_entreprise, '18.00')
+
+  const commentCall = calls.find((c) => c.url.endsWith('/supervisor/reports/5/comments'))
+  assert.equal(commentCall?.csrf, 'csrf-enc-doc')
+  assert.deepEqual(commentCall?.body, { contenu: 'Très bien' })
+
+  const gradeCall = calls.find((c) => c.url.endsWith('/supervisor/stages/21/grade'))
+  assert.equal(gradeCall?.csrf, 'csrf-enc-doc')
+  assert.deepEqual(gradeCall?.body, { note: '17.50', appreciation: 'Solide' })
+})

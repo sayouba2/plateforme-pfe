@@ -16,9 +16,20 @@ from .views import (
     AdminValiderConventionView,
     ApprouverConventionEntrepriseView,
     CandidaturesOffreEntrepriseView,
+    EncadrantCommenterRapportView,
+    EncadrantEvaluationStageView,
+    EncadrantNoterStageView,
+    EncadrantStageConventionView,
+    EncadrantStageCvView,
     EncadrantStageDetailView,
+    EncadrantStageRapportsView,
     EncadrantStagesListeView,
+    EtudiantStageEvaluationView,
+    EtudiantStageRapportsView,
+    MesStagesEtudiantView,
     RefuserCandidatureEntrepriseView,
+    TelechargerRapportView,
+    TuteurEvaluationStageView,
 )
 
 urlpatterns = [
@@ -94,7 +105,7 @@ urlpatterns = [
         AdminEncadrantsActifsView.as_view(),
         name="admin-supervisors-list",
     ),
-    # Encadrant académique (ENC-03 #39, ENC-04 #40)
+    # Encadrant académique (ENC-03..10 : #39, #40, #41, #48, #68, #69, #70, #71)
     path(
         "supervisor/stages",
         EncadrantStagesListeView.as_view(),
@@ -104,5 +115,63 @@ urlpatterns = [
         "supervisor/stages/<int:pk>",
         EncadrantStageDetailView.as_view(),
         name="supervisor-stage-detail",
+    ),
+    path(
+        "supervisor/stages/<int:pk>/convention",
+        EncadrantStageConventionView.as_view(),
+        name="supervisor-stage-convention",
+    ),
+    path(
+        "supervisor/stages/<int:pk>/cv",
+        EncadrantStageCvView.as_view(),
+        name="supervisor-stage-cv",
+    ),
+    path(
+        "supervisor/stages/<int:pk>/reports",
+        EncadrantStageRapportsView.as_view(),
+        name="supervisor-stage-reports",
+    ),
+    path(
+        "supervisor/reports/<int:pk>/comments",
+        EncadrantCommenterRapportView.as_view(),
+        name="supervisor-report-comments",
+    ),
+    path(
+        "supervisor/stages/<int:pk>/grade",
+        EncadrantNoterStageView.as_view(),
+        name="supervisor-stage-grade",
+    ),
+    path(
+        "supervisor/stages/<int:pk>/evaluation",
+        EncadrantEvaluationStageView.as_view(),
+        name="supervisor-stage-evaluation",
+    ),
+    # Tuteur entreprise (F32, EVAL-01)
+    path(
+        "tutor/stages/<int:pk>/evaluation",
+        TuteurEvaluationStageView.as_view(),
+        name="tutor-stage-evaluation",
+    ),
+    # Étudiant (Mobile JWT + Web Session : #98 ETU-06, #99 ETU-07)
+    path(
+        "my-stages",
+        MesStagesEtudiantView.as_view(),
+        name="student-stages-list",
+    ),
+    path(
+        "stages/<int:pk>/reports",
+        EtudiantStageRapportsView.as_view(),
+        name="student-stage-reports",
+    ),
+    path(
+        "stages/<int:pk>/evaluation",
+        EtudiantStageEvaluationView.as_view(),
+        name="student-stage-evaluation",
+    ),
+    # Téléchargement contrôlé des rapports (R7)
+    path(
+        "reports/<int:pk>/download",
+        TelechargerRapportView.as_view(),
+        name="report-download",
     ),
 ]

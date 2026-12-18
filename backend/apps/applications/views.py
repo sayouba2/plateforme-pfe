@@ -143,6 +143,18 @@ class TelechargerCvCandidatureView(MixinAuthentificationEtudiant, APIView):
             ).first()
             if candidature is None:
                 raise NotFound
+        elif utilisateur.role == Role.ENCADRANT_ACADEMIQUE:
+            from apps.internships.models import Stage
+
+            stage_lie = Stage.objects.filter(convention__candidature_id=pk)
+            if not stage_lie.exists():
+                raise PermissionDenied
+            candidature = qs.filter(
+                pk=pk,
+                convention__stage__encadrant_academique=utilisateur,
+            ).first()
+            if candidature is None:
+                raise NotFound
         elif utilisateur.role == Role.ADMINISTRATEUR:
             if (
                 utilisateur.mfa_actif or settings.ADMIN_MFA_REQUIRED

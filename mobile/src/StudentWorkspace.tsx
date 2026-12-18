@@ -21,7 +21,9 @@ import {
   type StatutCandidature,
 } from './api';
 
-type Onglet = 'offres' | 'candidatures' | 'profil';
+import { StudentStageTab } from './StudentStageTab';
+
+type Onglet = 'offres' | 'candidatures' | 'stage' | 'profil';
 const MAX_CV_OCTETS = 5 * 1024 * 1024;
 
 const LIBELLES_STATUT: Record<StatutCandidature, string> = {
@@ -228,10 +230,16 @@ export function StudentWorkspace(props: StudentWorkspaceProps) {
   return (
     <View style={styles.conteneur}>
       <View style={styles.onglets} accessibilityRole="tablist">
-        {(['offres', 'candidatures', 'profil'] as const).map((cle) => {
+        {(['offres', 'candidatures', 'stage', 'profil'] as const).map((cle) => {
           const actif = onglet === cle;
           const libelle =
-            cle === 'offres' ? 'Offres' : cle === 'candidatures' ? 'Candidatures' : 'Profil';
+            cle === 'offres'
+              ? 'Offres'
+              : cle === 'candidatures'
+                ? 'Candidatures'
+                : cle === 'stage'
+                  ? 'Stage'
+                  : 'Profil';
           return (
             <Pressable
               key={cle}
@@ -396,6 +404,10 @@ export function StudentWorkspace(props: StudentWorkspaceProps) {
             ))
           )}
         </View>
+      )}
+
+      {onglet === 'stage' && (
+        <StudentStageTab access={access} onSessionExpiree={onSessionExpiree} />
       )}
 
       {onglet === 'profil' && (

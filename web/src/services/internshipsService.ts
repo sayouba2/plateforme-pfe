@@ -1,11 +1,16 @@
 import { getAppConfig, type AppConfig } from '../config/env.ts'
 import type { PaginatedResponse } from '../types/admin.ts'
 import type {
+  AcademicGradeResult,
   AdminApplication,
   AdminConvention,
   AdminStage,
   AdminStageDetail,
   PersonSummary,
+  ReportComment,
+  StageReport,
+  SupervisorConvention,
+  SupervisorEvaluation,
   SupervisorStageDetail,
   SupervisorStageListItem,
 } from '../types/internships.ts'
@@ -35,6 +40,22 @@ export interface InternshipsService {
     signal?: AbortSignal,
   ): Promise<PaginatedResponse<SupervisorStageListItem>>
   getSupervisorStage(stageId: number, signal?: AbortSignal): Promise<SupervisorStageDetail>
+  getSupervisorStageConvention(
+    stageId: number,
+    signal?: AbortSignal,
+  ): Promise<SupervisorConvention>
+  supervisorStageCvUrl(stageId: number): string
+  listSupervisorStageReports(
+    stageId: number,
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<StageReport>>
+  reportDownloadUrl(reportId: number): string
+  commentReport(reportId: number, contenu: string): Promise<ReportComment>
+  gradeStage(stageId: number, note: string, appreciation?: string): Promise<AcademicGradeResult>
+  getSupervisorStageEvaluation(
+    stageId: number,
+    signal?: AbortSignal,
+  ): Promise<SupervisorEvaluation>
 }
 
 export interface InternshipsServiceDeps {
@@ -146,6 +167,55 @@ export function createInternshipsService(
       return httpClient.request<SupervisorStageDetail>({
         method: 'GET',
         path: `/supervisor/stages/${stageId}`,
+        ...(signal ? { signal } : {}),
+      })
+    },
+
+    getSupervisorStageConvention(stageId: number, signal?: AbortSignal) {
+      return httpClient.request<SupervisorConvention>({
+        method: 'GET',
+        path: `/supervisor/stages/${stageId}/convention`,
+        ...(signal ? { signal } : {}),
+      })
+    },
+
+    supervisorStageCvUrl(stageId: number) {
+      return `${baseUrl}/supervisor/stages/${stageId}/cv`
+    },
+
+    listSupervisorStageReports(stageId: number, signal?: AbortSignal) {
+      return httpClient.request<PaginatedResponse<StageReport>>({
+        method: 'GET',
+        path: `/supervisor/stages/${stageId}/reports`,
+        ...(signal ? { signal } : {}),
+      })
+    },
+
+    reportDownloadUrl(reportId: number) {
+      return `${baseUrl}/reports/${reportId}/download`
+    },
+
+    commentReport(reportId: number, contenu: string) {
+      return httpClient.request<ReportComment>({
+        method: 'POST',
+        path: `/supervisor/reports/${reportId}/comments`,
+        body: { contenu },
+      })
+    },
+
+    gradeStage(stageId: number, note: string, appreciation = '') {
+      const cleaned = appreciation.trim()
+      return httpClient.request<AcademicGradeResult>({
+        method: 'POST',
+        path: `/supervisor/stages/${stageId}/grade`,
+        body: cleaned ? { note, appreciation: cleaned } : { note },
+      })
+    },
+
+    getSupervisorStageEvaluation(stageId: number, signal?: AbortSignal) {
+      return httpClient.request<SupervisorEvaluation>({
+        method: 'GET',
+        path: `/supervisor/stages/${stageId}/evaluation`,
         ...(signal ? { signal } : {}),
       })
     },
