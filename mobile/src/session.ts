@@ -1,14 +1,17 @@
 import * as SecureStore from 'expo-secure-store';
 
 import {
+  changerMotDePasse,
   connexion,
   deconnexion,
   ErreurApi,
   ErreurConfiguration,
+  mettreAJourProfil,
   preparerTransport,
   profil,
   renouvellement,
   type Jetons,
+  type Profil,
 } from './api';
 
 const identifiant = 'pfe.session.refresh';
@@ -77,6 +80,24 @@ export async function fermerSession(): Promise<void> {
     }
   }
   await SecureStore.deleteItemAsync(identifiant, options);
+}
+
+export async function modifierProfilSession(
+  access: string,
+  firstName: string,
+  lastName: string,
+): Promise<Profil> {
+  return mettreAJourProfil(access, firstName, lastName);
+}
+
+export async function changerMotDePasseSession(
+  access: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<string> {
+  const jetons = await changerMotDePasse(access, currentPassword, newPassword);
+  await conserverRefresh(jetons);
+  return jetons.access;
 }
 
 export function messageConnexion(erreur: unknown): string {

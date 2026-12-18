@@ -114,11 +114,62 @@ export type ApiErrorCode =
   | 'COMPANY_VALIDATION_NOT_ELIGIBLE'
   | 'EMAIL_NOT_VERIFIED'
   | 'ALREADY_VALIDATED'
+  | 'MFA_REQUIRED'
+  | 'MFA_CODE_INVALID'
+  | 'MFA_ALREADY_ACTIVE'
+  | 'MFA_NOT_CONFIGURED'
+  | 'INVALID_CURRENT_PASSWORD'
+  | 'RESET_LINK_INVALID'
   | 'THROTTLED'
   | 'NOT_FOUND'
   | 'INVALID_STATE'
   | 'NETWORK_ERROR'
   | 'UNKNOWN_ERROR'
+
+export interface UserProfile extends AuthenticatedUser {
+  readonly mfa_actif: boolean
+  readonly mfa_verifie: boolean
+  readonly mfa_requis: boolean
+}
+
+export interface ProfileUpdatePayload {
+  readonly first_name: string
+  readonly last_name: string
+}
+
+export interface PasswordChangePayload {
+  readonly current_password: string
+  readonly new_password: string
+}
+
+export interface PasswordResetConfirmPayload {
+  readonly token: string
+  readonly new_password: string
+}
+
+export interface MfaStatus {
+  readonly mfa_actif: boolean
+  readonly mfa_verifie: boolean
+  readonly mfa_requis: boolean
+  readonly codes_secours_restants: number
+}
+
+export interface MfaSetupResult {
+  readonly secret: string
+  readonly otpauth_uri: string
+}
+
+export interface MfaConfirmResult {
+  readonly mfa_actif: boolean
+  readonly mfa_verifie: boolean
+  readonly recovery_codes: readonly string[]
+}
+
+export interface MfaVerifyResult {
+  readonly mfa_actif: boolean
+  readonly mfa_verifie: boolean
+  readonly methode: string
+}
 
 export type FieldErrorMap = Readonly<Record<string, readonly string[]>>
 

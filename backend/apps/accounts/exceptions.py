@@ -46,3 +46,47 @@ class EntrepriseDejaValidee(exceptions.APIException):
     status_code = status.HTTP_409_CONFLICT
     default_detail = "Ce compte entreprise est déjà validé."
     default_code = "ALREADY_VALIDATED"
+
+
+class MfaRequis(exceptions.PermissionDenied):
+    """L'accès administrateur exige la validation du second facteur (MFA TOTP)."""
+
+    default_detail = "La validation du second facteur (MFA) est requise pour cette action."
+    default_code = "MFA_REQUIRED"
+
+
+class CodeMfaInvalide(exceptions.ValidationError):
+    """Code TOTP ou code de secours invalide, expiré ou déjà utilisé."""
+
+    default_detail = "Code de vérification invalide ou déjà utilisé."
+    default_code = "MFA_CODE_INVALID"
+
+
+class MfaDejaActif(exceptions.APIException):
+    """Le second facteur est déjà activé sur ce compte."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "La double authentification est déjà activée sur ce compte."
+    default_code = "MFA_ALREADY_ACTIVE"
+
+
+class MfaNonConfigure(exceptions.APIException):
+    """Aucune configuration MFA n'est active ou en cours sur cette session."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "La double authentification n'est pas configurée."
+    default_code = "MFA_NOT_CONFIGURED"
+
+
+class MotDePasseActuelInvalide(exceptions.ValidationError):
+    """Le mot de passe actuel saisi lors d'un changement est incorrect."""
+
+    default_detail = "Le mot de passe actuel est incorrect."
+    default_code = "INVALID_CURRENT_PASSWORD"
+
+
+class LienReinitialisationInvalide(exceptions.ValidationError):
+    """Lien de réinitialisation de mot de passe inconnu, expiré ou déjà utilisé."""
+
+    default_detail = "Ce lien de réinitialisation est invalide, expiré ou déjà utilisé."
+    default_code = "RESET_LINK_INVALID"

@@ -11,23 +11,41 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.utils import timezone
+from rest_framework import serializers as drf_serializers
 from rest_framework.exceptions import NotFound
 
 from .exceptions import (
+    CodeMfaInvalide,
     ConfirmationInvalide,
     EmailNonVerifie,
     EntrepriseDejaValidee,
     EntrepriseNonEligible,
+    LienReinitialisationInvalide,
+    MfaDejaActif,
+    MfaNonConfigure,
+    MotDePasseActuelInvalide,
 )
-from .models import Entreprise, Role
+from .mfa import (
+    consommer_code_secours,
+    generer_codes_secours,
+    verifier_code_totp,
+)
+from .models import Entreprise, Role, SessionMobile
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
 
 MESSAGE_INSCRIPTION = "Si l'adresse est admissible, un e-mail vient d'être envoyé."
+MESSAGE_REINITIALISATION = (
+    "Si un compte actif correspond à cette adresse, "
+    "un lien de réinitialisation vient d'être envoyé."
+)
 
 
 def hacher_jeton(jeton: str) -> str:
@@ -306,3 +324,272 @@ def valider_compte_entreprise(*, compte_id: int, administrateur):
         raise classe_erreur
 
     return cible_validee
+
+
+def revoquer_sessions_utilisateur(utilisateur, *, exclure_session_mobile_id=None) -> int:
+    """Incrémente ``session_epoch`` et révoque les sessions mobiles (hors courante si fournie)."""
+    User.objects.filter(pk=utilisateur.pk).update(session_epoch=F("session_epoch") + 1)
+    utilisateur.refresh_from_db(fields=["session_epoch"])
+
+    maintenant = timezone.now()
+    qs_mobile = SessionMobile.objects.filter(utilisateur=utilisateur, revoquee_le__isnull=True)
+    if exclure_session_mobile_id is not None:
+        qs_mobile = qs_mobile.exclude(pk=exclure_session_mobile_id)
+    qs_mobile.update(revoquee_le=maintenant)
+    return utilisateur.session_epoch
+
+
+def mettre_a_jour_profil(utilisateur, *, first_name: str, last_name: str):
+    """Met à jour uniquement les champs autorisés du profil personnel (F03, AS-ADM03)."""
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    with transaction.atomic():
+        cible = User.objects.select_for_update().get(pk=utilisateur.pk)
+        cible.first_name = first_name
+        cible.last_name = last_name
+        cible.save(update_fields=["first_name", "last_name"])
+        enregistrer_evenement(
+            action=ActionAudit.MODIFICATION_PROFIL,
+            resultat=ResultatAudit.SUCCES,
+            acteur=cible,
+            cible_type="compte",
+            cible_id=cible.pk,
+            details={"champs": "first_name,last_name"},
+        )
+    return cible
+
+
+def changer_mot_de_passe(
+    utilisateur,
+    *,
+    mot_de_passe_actuel: str,
+    nouveau_mot_de_passe: str,
+    exclure_session_mobile_id=None,
+):
+    """Change le mot de passe après vérification de l'ancien et révoque les autres sessions."""
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    if not utilisateur.check_password(mot_de_passe_actuel):
+        enregistrer_evenement(
+            action=ActionAudit.CHANGEMENT_MOT_DE_PASSE,
+            resultat=ResultatAudit.REFUS,
+            acteur=utilisateur,
+            cible_type="compte",
+            cible_id=utilisateur.pk,
+            details={"motif": "mot_de_passe_actuel_invalide"},
+        )
+        raise MotDePasseActuelInvalide
+
+    try:
+        validate_password(nouveau_mot_de_passe, user=utilisateur)
+    except DjangoValidationError as exc:
+        raise drf_serializers.ValidationError({"new_password": list(exc.messages)}) from exc
+
+    with transaction.atomic():
+        cible = User.objects.select_for_update().get(pk=utilisateur.pk)
+        cible.set_password(nouveau_mot_de_passe)
+        cible.save(update_fields=["password"])
+        revoquer_sessions_utilisateur(cible, exclure_session_mobile_id=exclure_session_mobile_id)
+        enregistrer_evenement(
+            action=ActionAudit.CHANGEMENT_MOT_DE_PASSE,
+            resultat=ResultatAudit.SUCCES,
+            acteur=cible,
+            cible_type="compte",
+            cible_id=cible.pk,
+        )
+    return cible
+
+
+def envoyer_reinitialisation_mot_de_passe(utilisateur, jeton: str) -> None:
+    lien = f"{settings.PUBLIC_WEB_URL}/reinitialiser-mot-de-passe#token={jeton}"
+    duree_minutes = max(1, settings.PASSWORD_RESET_TOKEN_TTL // 60)
+    _envoyer(
+        utilisateur.email,
+        "Réinitialisez votre mot de passe",
+        (
+            "Bonjour,\n\n"
+            "Une demande de réinitialisation de mot de passe a été enregistrée sur la "
+            "plateforme de gestion des stages / PFE.\n"
+            f"Pour choisir un nouveau mot de passe, ouvrez ce lien :\n\n{lien}\n\n"
+            f"Ce lien expire dans {duree_minutes} minutes et ne sert qu'une seule fois.\n"
+            "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n"
+        ),
+    )
+
+
+def demander_reinitialisation_mot_de_passe(email: str, *, acteur_admin=None) -> None:
+    """Émet un lien F05 à usage unique uniquement à l'adresse enregistrée d'un compte actif."""
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    jeton: str | None = None
+    cible = None
+    with transaction.atomic():
+        utilisateur = User.objects.select_for_update().filter(email__iexact=email).first()
+        if utilisateur is not None and utilisateur.is_active:
+            jeton = secrets.token_urlsafe(32)
+            utilisateur.reset_token_hash = hacher_jeton(jeton)
+            utilisateur.reset_token_expire_le = timezone.now() + timedelta(
+                seconds=settings.PASSWORD_RESET_TOKEN_TTL
+            )
+            utilisateur.save(update_fields=["reset_token_hash", "reset_token_expire_le"])
+            cible = utilisateur
+            enregistrer_evenement(
+                action=ActionAudit.REINITIALISATION_MOT_DE_PASSE,
+                resultat=ResultatAudit.SUCCES,
+                acteur=acteur_admin if acteur_admin is not None else utilisateur,
+                cible_type="compte",
+                cible_id=utilisateur.pk,
+                details={
+                    "etape": "demande",
+                    "origine": "administrateur" if acteur_admin is not None else "utilisateur",
+                },
+            )
+    if jeton is not None and cible is not None:
+        envoyer_reinitialisation_mot_de_passe(cible, jeton)
+
+
+def confirmer_reinitialisation_mot_de_passe(jeton: str, nouveau_mot_de_passe: str) -> None:
+    """Consomme atomiquement un lien F05 : révoque les sessions, conserve état actif et MFA."""
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    empreinte = hacher_jeton(jeton)
+    with transaction.atomic():
+        utilisateur = (
+            User.objects.select_for_update()
+            .filter(reset_token_hash=empreinte)
+            .exclude(reset_token_hash="")
+            .first()
+        )
+        maintenant = timezone.now()
+        if (
+            utilisateur is None
+            or utilisateur.reset_token_expire_le is None
+            or utilisateur.reset_token_expire_le < maintenant
+        ):
+            raise LienReinitialisationInvalide
+
+        try:
+            validate_password(nouveau_mot_de_passe, user=utilisateur)
+        except DjangoValidationError as exc:
+            raise drf_serializers.ValidationError({"new_password": list(exc.messages)}) from exc
+
+        # AS-ADM04 : ne réactive jamais un compte désactivé et ne désactive jamais le MFA.
+        utilisateur.set_password(nouveau_mot_de_passe)
+        utilisateur.reset_token_hash = ""
+        utilisateur.reset_token_expire_le = None
+        utilisateur.save(update_fields=["password", "reset_token_hash", "reset_token_expire_le"])
+        revoquer_sessions_utilisateur(utilisateur)
+        enregistrer_evenement(
+            action=ActionAudit.REINITIALISATION_MOT_DE_PASSE,
+            resultat=ResultatAudit.SUCCES,
+            acteur=utilisateur,
+            cible_type="compte",
+            cible_id=utilisateur.pk,
+            details={"etape": "confirmation"},
+        )
+
+
+def activer_mfa_totp(utilisateur, *, secret_temporaire: str, code: str) -> list[str]:
+    """Confirme et active le second facteur TOTP d'un administrateur (ADM-01, AS-ADM01)."""
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    with transaction.atomic():
+        cible = User.objects.select_for_update().get(pk=utilisateur.pk)
+        if cible.mfa_actif:
+            raise MfaDejaActif
+        if not secret_temporaire:
+            raise MfaNonConfigure
+        creneau = verifier_code_totp(secret_temporaire, code)
+        if creneau is None:
+            enregistrer_evenement(
+                action=ActionAudit.MFA_ACTIVATION,
+                resultat=ResultatAudit.REFUS,
+                acteur=cible,
+                cible_type="compte",
+                cible_id=cible.pk,
+                details={"motif": "code_invalide"},
+            )
+            raise CodeMfaInvalide
+
+        codes_clair, empreintes = generer_codes_secours()
+        cible.mfa_secret = secret_temporaire
+        cible.mfa_actif = True
+        cible.mfa_codes_secours = empreintes
+        cible.mfa_dernier_creneau = creneau
+        cible.save(
+            update_fields=["mfa_secret", "mfa_actif", "mfa_codes_secours", "mfa_dernier_creneau"]
+        )
+        enregistrer_evenement(
+            action=ActionAudit.MFA_ACTIVATION,
+            resultat=ResultatAudit.SUCCES,
+            acteur=cible,
+            cible_type="compte",
+            cible_id=cible.pk,
+            details={"methode": "totp"},
+        )
+    return codes_clair
+
+
+def verifier_mfa_session(utilisateur, *, code: str) -> str:
+    """Valide un code TOTP (anti-rejeu) ou un code de secours à usage unique (ADM-01)."""
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    refus = False
+    methode = ""
+    with transaction.atomic():
+        cible = User.objects.select_for_update().get(pk=utilisateur.pk)
+        if not cible.mfa_actif or not cible.mfa_secret:
+            raise MfaNonConfigure
+
+        creneau = verifier_code_totp(
+            cible.mfa_secret,
+            code,
+            dernier_creneau=cible.mfa_dernier_creneau,
+        )
+        if creneau is not None:
+            cible.mfa_dernier_creneau = creneau
+            cible.save(update_fields=["mfa_dernier_creneau"])
+            methode = "totp"
+            enregistrer_evenement(
+                action=ActionAudit.MFA_VERIFICATION,
+                resultat=ResultatAudit.SUCCES,
+                acteur=cible,
+                cible_type="compte",
+                cible_id=cible.pk,
+                details={"methode": "totp"},
+            )
+        else:
+            ok_secours, restants = consommer_code_secours(list(cible.mfa_codes_secours), code)
+            if ok_secours:
+                cible.mfa_codes_secours = restants
+                cible.save(update_fields=["mfa_codes_secours"])
+                methode = "code_secours"
+                enregistrer_evenement(
+                    action=ActionAudit.MFA_VERIFICATION,
+                    resultat=ResultatAudit.SUCCES,
+                    acteur=cible,
+                    cible_type="compte",
+                    cible_id=cible.pk,
+                    details={"methode": "code_secours", "restants": len(restants)},
+                )
+            else:
+                refus = True
+
+    if refus:
+        enregistrer_evenement(
+            action=ActionAudit.MFA_VERIFICATION,
+            resultat=ResultatAudit.REFUS,
+            acteur=utilisateur,
+            cible_type="compte",
+            cible_id=utilisateur.pk,
+            details={"motif": "code_invalide"},
+        )
+        raise CodeMfaInvalide
+
+    return methode

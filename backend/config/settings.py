@@ -110,6 +110,10 @@ CSRF_FAILURE_VIEW = "apps.core.exceptions.csrf_failure"
 
 # Inscription étudiante (F01) : le lien de confirmation pointe vers le client web.
 CONFIRMATION_TOKEN_TTL = env.int("CONFIRMATION_TOKEN_TTL_SECONDS", default=24 * 60 * 60)
+# Récupération de mot de passe (F05) : 30 minutes (ASVS V6.4).
+PASSWORD_RESET_TOKEN_TTL = env.int("PASSWORD_RESET_TOKEN_TTL_SECONDS", default=30 * 60)
+# MFA TOTP administrateur obligatoire hors développement (ADM-01 / AS-ADM01 / PRD §8).
+ADMIN_MFA_REQUIRED = env.bool("DJANGO_ADMIN_MFA_REQUIRED", default=not DEBUG)
 # Par défaut, aucun e-mail n'est réellement envoyé (tests et développement isolé).
 EMAIL_BACKEND = env(
     "DJANGO_EMAIL_BACKEND",
@@ -181,6 +185,8 @@ REST_FRAMEWORK = {
         "inscription": env("DJANGO_THROTTLE_INSCRIPTION", default="5/hour"),
         "confirmation": env("DJANGO_THROTTLE_CONFIRMATION", default="10/min"),
         "connexion": env("DJANGO_THROTTLE_CONNEXION", default="5/min"),
+        "mfa": env("DJANGO_THROTTLE_MFA", default="5/min"),
+        "reset": env("DJANGO_THROTTLE_RESET", default="5/hour"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     # Format d'erreur commun : 422 pour une saisie invalide, 401 sans session.

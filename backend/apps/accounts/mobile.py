@@ -20,12 +20,20 @@ from rest_framework_simplejwt.utils import datetime_from_epoch
 
 from .models import Role, SessionMobile
 from .permissions import EstEtudiant
-from .serializers import ConnexionSerializer, MeSerializer, SerializerStrict
+from .serializers import (
+    ChangementMotDePasseSerializer,
+    ConnexionSerializer,
+    MeSerializer,
+    ProfilEditionSerializer,
+    SerializerStrict,
+)
+from .services import changer_mot_de_passe, mettre_a_jour_profil
 from .throttles import LimiteConnexion
 from .views import VuePublique, identifier_utilisateur
 
 logger = logging.getLogger("pfe.audit.authentication")
 _SESSION_CLAIM = "sid"
+_EPOCH_CLAIM = "epoch"
 
 
 class RafraichissementMobileSerializer(SerializerStrict):
@@ -50,6 +58,7 @@ def _identifiant_session(jeton):
 def _emettre_paire(session):
     refresh = RefreshToken.for_user(session.utilisateur)
     refresh[_SESSION_CLAIM] = str(session.pk)
+    refresh[_EPOCH_CLAIM] = session.utilisateur.session_epoch
     session.jti_rafraichissement = refresh[api_settings.JTI_CLAIM]
     session.expire_le = datetime_from_epoch(refresh["exp"])
     return {"access": str(refresh.access_token), "refresh": str(refresh)}
@@ -63,13 +72,20 @@ def _session_a_verrouiller(jeton_brut):
         raise NotAuthenticated from None
 
     identifiant = _identifiant_session(refresh)
-    session = SessionMobile.objects.select_for_update().filter(pk=identifiant).first()
+    session = (
+        SessionMobile.objects.select_for_update()
+        .select_related("utilisateur")
+        .filter(pk=identifiant)
+        .first()
+    )
+    epoch = refresh.get(_EPOCH_CLAIM)
     if (
         session is None
         or session.revoquee_le is not None
         or session.expire_le <= timezone.now()
         or session.jti_rafraichissement != refresh[api_settings.JTI_CLAIM]
         or str(session.utilisateur_id) != str(refresh.get(api_settings.USER_ID_CLAIM))
+        or (epoch is not None and epoch != session.utilisateur.session_epoch)
     ):
         raise NotAuthenticated
     return session
@@ -86,6 +102,9 @@ class AuthentificationMobile(JWTAuthentication):
 
     def get_user(self, validated_token):
         utilisateur = super().get_user(validated_token)
+        epoch = validated_token.get(_EPOCH_CLAIM)
+        if epoch is not None and epoch != utilisateur.session_epoch:
+            raise NotAuthenticated
         if not SessionMobile.objects.filter(
             pk=_identifiant_session(validated_token),
             utilisateur=utilisateur,
@@ -170,3 +189,66 @@ class MobileMeView(APIView):
     @extend_schema(summary="Étudiant de la session mobile courante", responses={200: MeSerializer})
     def get(self, request):
         return Response(MeSerializer(request.user).data, headers={"Cache-Control": "no-store"})
+
+
+class MobileProfilView(APIView):
+    """Consultation et édition du profil étudiant sur mobile (ETU-02 #94, AS-ETU02 #157)."""
+
+    authentication_classes = [AuthentificationMobile]
+    permission_classes = [IsAuthenticated, EstEtudiant]
+    parser_classes = [JSONParser]
+
+    @extend_schema(summary="Consulter son profil étudiant mobile", responses={200: MeSerializer})
+    def get(self, request):
+        return Response(MeSerializer(request.user).data, headers={"Cache-Control": "no-store"})
+
+    @extend_schema(
+        summary="Modifier les champs autorisés du profil étudiant mobile",
+        request=ProfilEditionSerializer,
+        responses={200: MeSerializer},
+    )
+    def patch(self, request):
+        serializer = ProfilEditionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        utilisateur = mettre_a_jour_profil(
+            request.user,
+            first_name=serializer.validated_data["first_name"],
+            last_name=serializer.validated_data["last_name"],
+        )
+        return Response(MeSerializer(utilisateur).data, headers={"Cache-Control": "no-store"})
+
+
+class MobileChangerMotDePasseView(APIView):
+    """Changement de mot de passe étudiant mobile avec révocation des autres sessions (#94)."""
+
+    authentication_classes = [AuthentificationMobile]
+    permission_classes = [IsAuthenticated, EstEtudiant]
+    parser_classes = [JSONParser]
+
+    @extend_schema(
+        summary="Changer le mot de passe étudiant et renouveler uniquement la session courante",
+        request=ChangementMotDePasseSerializer,
+        responses={200: PaireMobileSerializer},
+    )
+    def post(self, request):
+        serializer = ChangementMotDePasseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        session_id = _identifiant_session(request.auth)
+        utilisateur = changer_mot_de_passe(
+            request.user,
+            mot_de_passe_actuel=serializer.validated_data["current_password"],
+            nouveau_mot_de_passe=serializer.validated_data["new_password"],
+            exclure_session_mobile_id=session_id,
+        )
+        with transaction.atomic():
+            session = (
+                SessionMobile.objects.select_for_update()
+                .filter(pk=session_id, utilisateur=utilisateur, revoquee_le__isnull=True)
+                .first()
+            )
+            if session is None:
+                raise NotAuthenticated
+            session.utilisateur = utilisateur
+            paire = _emettre_paire(session)
+            session.save(update_fields=["jti_rafraichissement", "expire_le"])
+        return Response(paire, headers={"Cache-Control": "no-store"})

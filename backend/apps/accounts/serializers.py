@@ -186,3 +186,129 @@ class MeSerializer(serializers.ModelSerializer):
         model = User
         fields = ["id", "email", "first_name", "last_name", "role"]
         read_only_fields = fields
+
+
+class ProfilLectureSerializer(serializers.ModelSerializer):
+    """Vue détaillée du profil personnel ; distingue l'état MFA sans exposer de secret."""
+
+    mfa_verifie = serializers.SerializerMethodField()
+    mfa_requis = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "email",
+            "first_name",
+            "last_name",
+            "role",
+            "mfa_actif",
+            "mfa_verifie",
+            "mfa_requis",
+        ]
+        read_only_fields = fields
+
+    def get_mfa_verifie(self, obj) -> bool:
+        requete = self.context.get("request")
+        session = getattr(requete, "session", None)
+        return bool(session is not None and session.get("mfa_verifie") is True)
+
+    def get_mfa_requis(self, obj) -> bool:
+        from django.conf import settings
+
+        from .models import Role
+
+        if obj.role != Role.ADMINISTRATEUR:
+            return False
+        return bool(obj.mfa_actif or settings.ADMIN_MFA_REQUIRED)
+
+
+class ProfilEditionSerializer(SerializerStrict):
+    """Liste blanche explicite (F03 / AS-ADM03 / AS-ETU02) : seuls nom et prénom."""
+
+    first_name = serializers.CharField(min_length=1, max_length=150)
+    last_name = serializers.CharField(min_length=1, max_length=150)
+
+    def validate_first_name(self, valeur: str) -> str:
+        nettoye = _valider_texte_sans_controle(valeur, label="le prénom")
+        if not nettoye:
+            raise serializers.ValidationError("Le prénom est obligatoire.")
+        return nettoye
+
+    def validate_last_name(self, valeur: str) -> str:
+        nettoye = _valider_texte_sans_controle(valeur, label="le nom")
+        if not nettoye:
+            raise serializers.ValidationError("Le nom est obligatoire.")
+        return nettoye
+
+
+class ChangementMotDePasseSerializer(SerializerStrict):
+    """Changement de mot de passe authentifié (F03 / ADM-02 / ENC-02 / ETU-02)."""
+
+    current_password = serializers.CharField(
+        min_length=1,
+        max_length=128,
+        write_only=True,
+        trim_whitespace=False,
+    )
+    new_password = serializers.CharField(
+        min_length=12,
+        max_length=128,
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+
+class DemandeReinitialisationSerializer(SerializerStrict):
+    """Demande publique de réinitialisation de mot de passe (F05 / ADM-03)."""
+
+    email = serializers.EmailField(max_length=254)
+
+    def validate_email(self, valeur: str) -> str:
+        return valeur.strip().lower()
+
+
+class ConfirmationReinitialisationSerializer(SerializerStrict):
+    """Consommation d'un lien de réinitialisation (F05 / AS-ADM04)."""
+
+    token = serializers.CharField(min_length=1, max_length=512, trim_whitespace=False)
+    new_password = serializers.CharField(
+        min_length=12,
+        max_length=128,
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+
+class CodeMfaSerializer(SerializerStrict):
+    """Code TOTP à 6 chiffres ou code de secours (ADM-01 / AS-ADM01)."""
+
+    code = serializers.CharField(min_length=6, max_length=16, trim_whitespace=True)
+
+
+class MfaSetupRequeteSerializer(SerializerStrict):
+    """Corps vide obligatoire pour initier l'enrôlement MFA."""
+
+
+class MfaStatutSerializer(serializers.Serializer):
+    mfa_actif = serializers.BooleanField()
+    mfa_verifie = serializers.BooleanField()
+    mfa_requis = serializers.BooleanField()
+    codes_secours_restants = serializers.IntegerField()
+
+
+class MfaSetupReponseSerializer(serializers.Serializer):
+    secret = serializers.CharField()
+    otpauth_uri = serializers.CharField()
+
+
+class MfaConfirmReponseSerializer(serializers.Serializer):
+    mfa_actif = serializers.BooleanField()
+    mfa_verifie = serializers.BooleanField()
+    recovery_codes = serializers.ListField(child=serializers.CharField())
+
+
+class MfaVerifyReponseSerializer(serializers.Serializer):
+    mfa_actif = serializers.BooleanField()
+    mfa_verifie = serializers.BooleanField()
+    methode = serializers.CharField()

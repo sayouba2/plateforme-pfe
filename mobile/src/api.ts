@@ -3,7 +3,15 @@ import {
   isSslPinningAvailable,
 } from 'react-native-ssl-public-key-pinning';
 
-type Route = '/auth/mobile/login' | '/auth/mobile/refresh' | '/auth/mobile/logout' | '/auth/mobile/me';
+type Route =
+  | '/auth/mobile/login'
+  | '/auth/mobile/refresh'
+  | '/auth/mobile/logout'
+  | '/auth/mobile/me'
+  | '/auth/mobile/profile'
+  | '/auth/mobile/password';
+
+type Methode = 'GET' | 'POST' | 'PATCH';
 
 export type Jetons = { access: string; refresh: string };
 export type Profil = { id: number; email: string; first_name: string; last_name: string; role: 'etudiant' };
@@ -60,15 +68,21 @@ export function preparerTransport(): Promise<string> {
   return transport;
 }
 
-async function requete(route: Route, corps?: Record<string, string>, access?: string): Promise<unknown> {
+async function requete(
+  route: Route,
+  corps?: Record<string, string>,
+  access?: string,
+  methode?: Methode,
+): Promise<unknown> {
   const url = (await preparerTransport()) + route;
+  const verbe: Methode = methode ?? (corps ? 'POST' : 'GET');
 
   // Le fetch global d’Expo SDK 57 emploie un autre transport natif.
   // XMLHttpRequest passe par le client React Native auquel le pinning est appliqué.
   return new Promise((resolve, reject) => {
     const demande = new XMLHttpRequest();
     const refuser = () => reject(new ErreurApi(0));
-    demande.open(corps ? 'POST' : 'GET', url);
+    demande.open(verbe, url);
     demande.timeout = 12000;
     demande.withCredentials = false;
     demande.setRequestHeader('Accept', 'application/json');
@@ -118,8 +132,7 @@ export async function deconnexion(refresh: string) {
   await requete('/auth/mobile/logout', { refresh });
 }
 
-export async function profil(access: string): Promise<Profil> {
-  const reponse = await requete('/auth/mobile/me', undefined, access);
+function verifierProfil(reponse: unknown): Profil {
   if (typeof reponse === 'object' && reponse !== null &&
       'id' in reponse && typeof reponse.id === 'number' &&
       'email' in reponse && typeof reponse.email === 'string' &&
@@ -136,4 +149,39 @@ export async function profil(access: string): Promise<Profil> {
     };
   }
   throw new ErreurApi(0);
+}
+
+export async function profil(access: string): Promise<Profil> {
+  return verifierProfil(await requete('/auth/mobile/me', undefined, access, 'GET'));
+}
+
+export async function mettreAJourProfil(
+  access: string,
+  first_name: string,
+  last_name: string,
+): Promise<Profil> {
+  // Liste blanche stricte (ETU-02 / AS-ETU02) : seuls prénom et nom sont transmis.
+  return verifierProfil(
+    await requete(
+      '/auth/mobile/profile',
+      { first_name: first_name.trim(), last_name: last_name.trim() },
+      access,
+      'PATCH',
+    ),
+  );
+}
+
+export async function changerMotDePasse(
+  access: string,
+  current_password: string,
+  new_password: string,
+): Promise<Jetons> {
+  return verifierJetons(
+    await requete(
+      '/auth/mobile/password',
+      { current_password, new_password },
+      access,
+      'POST',
+    ),
+  );
 }

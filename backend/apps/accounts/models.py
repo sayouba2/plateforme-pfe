@@ -37,6 +37,20 @@ class User(AbstractUser):
     confirmation_token_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     confirmation_token_expire_le = models.DateTimeField(null=True, blank=True)
 
+    # Récupération de mot de passe (F05) : jeton 256 bits haché SHA-256, TTL 30 min.
+    reset_token_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    reset_token_expire_le = models.DateTimeField(null=True, blank=True)
+
+    # Double authentification TOTP RFC 6238 pour les administrateurs (ADM-01 / AS-ADM01).
+    mfa_secret = models.CharField(max_length=128, blank=True, default="")
+    mfa_actif = models.BooleanField(default=False)
+    mfa_codes_secours = models.JSONField(default=list, blank=True)
+    mfa_dernier_creneau = models.BigIntegerField(null=True, blank=True)
+
+    # Incrémenté lors d'un changement/réinitialisation de mot de passe ou d'une désactivation
+    # pour invalider immédiatement toutes les autres sessions web et jetons mobiles.
+    session_epoch = models.PositiveIntegerField(default=1)
+
     objects = UserManager()
 
     class Meta:

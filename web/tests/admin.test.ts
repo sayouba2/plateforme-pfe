@@ -8,8 +8,8 @@ import { ApiClientError } from '../src/types/auth.ts'
 test('redirection post-connexion : dirige administrateur, entreprise et les autres rôles vers leur espace', () => {
   assert.equal(homePathFor('administrateur'), '/administration')
   assert.equal(homePathFor('responsable_entreprise'), '/espace-entreprise')
+  assert.equal(homePathFor('encadrant_academique'), '/espace-encadrant')
   assert.equal(homePathFor('etudiant'), '/espace-etudiant')
-  assert.equal(homePathFor('encadrant'), '/espace-etudiant')
   assert.equal(homePathFor('tuteur_entreprise'), '/espace-etudiant')
 })
 

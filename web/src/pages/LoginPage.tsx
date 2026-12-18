@@ -136,6 +136,19 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
       </form>
 
       <p className="auth-pied-carte">
+        <a
+          className="lien-texte"
+          href="/mot-de-passe-oublie"
+          onClick={(event) => {
+            event.preventDefault()
+            onNavigate('/mot-de-passe-oublie')
+          }}
+        >
+          Mot de passe oublié ?
+        </a>
+      </p>
+
+      <p className="auth-pied-carte">
         Pas encore de compte ?{' '}
         <a
           className="lien-texte"
