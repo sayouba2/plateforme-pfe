@@ -53,9 +53,15 @@ export function CompanyOffersPage({ onNavigate }: CompanyOffersPageProps) {
       <main className="espace-centreur">
         <section className="espace-carte" aria-labelledby="offres-titre">
           <div className="espace-barre-haut">
-            <a className="lien-texte" href="/" onClick={follow('/')}>
-              Accueil
-            </a>
+            <nav className="catalogue-fil-ariane" aria-label="Navigation entreprise">
+              <a className="lien-texte" href="/" onClick={follow('/')}>
+                Accueil
+              </a>
+              <span aria-hidden="true">·</span>
+              <a className="lien-texte" href="/offres" onClick={follow('/offres')}>
+                Catalogue des offres
+              </a>
+            </nav>
             <button type="button" className="bouton-secondaire-espace" onClick={handleLogout}>
               Se déconnecter
             </button>

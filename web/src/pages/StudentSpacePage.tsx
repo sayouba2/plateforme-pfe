@@ -84,6 +84,16 @@ export function StudentSpacePage({ user, onRefresh, onNavigate }: StudentSpacePa
           </dl>
 
           <div className="espace-actions">
+            <a
+              className="bouton-auth-principal"
+              href="/offres"
+              onClick={(event) => {
+                event.preventDefault()
+                onNavigate('/offres')
+              }}
+            >
+              Consulter les offres de stage
+            </a>
             <button
               type="button"
               className="bouton-secondaire-espace"
@@ -91,14 +101,6 @@ export function StudentSpacePage({ user, onRefresh, onNavigate }: StudentSpacePa
               disabled={isLoggingOut}
             >
               Actualiser le profil
-            </button>
-            <button
-              type="button"
-              className="bouton-auth-principal"
-              onClick={handleLogout}
-              disabled={isLoggingOut}
-            >
-              {isLoggingOut ? 'Déconnexion…' : 'Se déconnecter'}
             </button>
           </div>
         </section>

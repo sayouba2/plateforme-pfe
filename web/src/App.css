@@ -881,3 +881,183 @@ footer { border-top: 1px solid #dce2dc; padding: 26px 0; font-size: 12px; color:
   color: #6c757d;
   cursor: not-allowed;
 }
+
+/* --- Catalogue des offres publiées (F10, #95, #132) --- */
+
+.catalogue-fil-ariane {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #52665e;
+}
+
+.catalogue-recherche {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  padding: 16px;
+  margin-bottom: 20px;
+  background: #f8f9fa;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+}
+
+.catalogue-recherche .champ-input {
+  min-height: 44px;
+  font-size: max(1rem, 1em);
+}
+
+.catalogue-recherche-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.catalogue-recherche-actions .bouton-auth-principal,
+.catalogue-recherche-actions .bouton-secondaire-espace {
+  width: auto;
+  min-height: 44px;
+  padding-inline: 16px;
+}
+
+.catalogue-resume,
+.catalogue-chargement {
+  margin: 0 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #2b3c36;
+}
+
+.catalogue-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalogue-carte {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid #dce2dc;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+.catalogue-carte-titre {
+  margin: 0 0 4px;
+  font-size: 18px;
+  line-height: 1.3;
+  color: #212529;
+}
+
+.catalogue-carte-entreprise {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #176653;
+}
+
+.catalogue-carte-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  background: #f6f8f7;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.catalogue-carte-meta dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #52665e;
+  margin-bottom: 2px;
+}
+
+.catalogue-carte-meta dd {
+  margin: 0;
+  font-weight: 500;
+  color: #212529;
+}
+
+.catalogue-carte-competences {
+  margin: 0;
+  font-size: 13px;
+  color: #495057;
+  line-height: 1.5;
+}
+
+.catalogue-carte-actions {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+}
+
+.catalogue-lien-detail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.catalogue-lien-detail:focus-visible,
+.catalogue-carte-titre a:focus-visible {
+  outline: 3px solid #0d6efd;
+  outline-offset: 2px;
+}
+
+.catalogue-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #e9ecef;
+}
+
+.catalogue-page-indicateur {
+  font-size: 14px;
+  color: #495057;
+  font-weight: 500;
+}
+
+.catalogue-detail-liste {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.catalogue-detail-item {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #ebedf0;
+}
+
+.catalogue-detail-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+@media (max-width: 760px) {
+  .catalogue-recherche {
+    grid-template-columns: 1fr;
+  }
+
+  .catalogue-carte-meta {
+    grid-template-columns: 1fr;
+  }
+}
