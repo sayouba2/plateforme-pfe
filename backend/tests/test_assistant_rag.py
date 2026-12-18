@@ -565,3 +565,113 @@ def test_as_adm12_limites_taille_debit_429_timeout_et_concurrence(monkeypatch):
         )
         assert rep_429.status_code == 429
         assert rep_429.json()["code"] == "THROTTLED"
+
+
+@pytest.mark.django_db
+def test_rag_openai_anonymisation_variantes_fr_et_echec_ferme(monkeypatch):
+    cache.clear()
+    admin, _ = _creer_utilisateur(email="adm.oai@uca.ac.ma", role=Role.ADMINISTRATEUR)
+    etu, mdp_etu = _creer_utilisateur(email="etu.oai@uca.ac.ma", role=Role.ETUDIANT)
+    auth_etu = _connecter_mobile(etu.email, mdp_etu)
+
+    doc_etu = services.ingerer_document_reglementaire(
+        administrateur=admin,
+        titre="Règlement des stages PFE",
+        contenu=(
+            "# Règlement général des stages\n\n"
+            "La durée réglementaire du stage PFE est comprise entre quatre et six mois."
+        ),
+        source_format="markdown",
+        roles_autorises=[Role.ETUDIANT],
+    )
+    doc_adm = services.ingerer_document_reglementaire(
+        administrateur=admin,
+        titre="Directive interne confidentielle",
+        contenu="Règlement réservé au comité interne d'administration.",
+        source_format="text",
+        roles_autorises=[Role.ADMINISTRATEUR],
+    )
+    frag_etu_id = doc_etu.fragments.first().id
+    frag_adm_id = doc_adm.fragments.first().id
+
+    # 1. Repli extractif hors LLM : « regles » retrouve « Règlement » et nettoie les `#` Markdown
+    with override_settings(RAG_OLLAMA_BASE_URL="", OPENAI_API_KEY=""):
+        rep_local = Client().post(
+            f"{API}/assistant/query",
+            {"question": "quelles sont les regles ?"},
+            content_type="application/json",
+            **auth_etu,
+        )
+    assert rep_local.status_code == 200
+    assert rep_local.json()["sans_source"] is False
+    assert "# " not in rep_local.json()["reponse"]
+    assert rep_local.json()["sources"][0]["fragment_id"] == frag_etu_id
+
+    # 2. Mode OpenAI : anonymisation PII de la question + zéro fuite du fragment admin
+    charges_envoyees: list[dict[str, str]] = []
+
+    def _faux_openai(*, prompt_systeme: str, contenu_utilisateur: str, max_tokens: int = 700):
+        charges_envoyees.append(
+            {"system": prompt_systeme, "user": contenu_utilisateur, "max_tokens": str(max_tokens)}
+        )
+        return (
+            json.dumps(
+                {
+                    "reponse": "Le stage PFE dure entre quatre et six mois selon le règlement.",
+                    "sources_utilisees": [frag_etu_id],
+                    "sans_source": False,
+                }
+            ),
+            "gpt-4o-mini",
+        )
+
+    monkeypatch.setattr(engine, "appeler_openai_json", _faux_openai)
+    with override_settings(RAG_OLLAMA_BASE_URL="", OPENAI_API_KEY="cle-fictive-test-openai"):
+        rep_oai = Client().post(
+            f"{API}/assistant/query",
+            {
+                "question": (
+                    "Bonjour je suis Nadia Fictif (etu.oai@uca.ac.ma, +212612345678), "
+                    "quelles sont les regles du stage ?"
+                )
+            },
+            content_type="application/json",
+            **auth_etu,
+        )
+    assert rep_oai.status_code == 200
+    assert rep_oai.json()["modele_version"] == "gpt-4o-mini"
+    assert rep_oai.json()["sans_source"] is False
+    assert len(charges_envoyees) == 1
+    envoye = charges_envoyees[0]["user"]
+    assert "etu.oai@uca.ac.ma" not in envoye
+    assert "Nadia" not in envoye
+    assert "+212612345678" not in envoye
+    assert "comité interne" not in envoye
+    assert "[EMAIL]" in envoye or "[CANDIDAT]" in envoye
+    assert "[TELEPHONE]" in envoye
+
+    # 3. Sortie OpenAI citant un fragment admin interdit -> échec fermé 503
+    cache.clear()
+    monkeypatch.setattr(
+        engine,
+        "appeler_openai_json",
+        lambda *, prompt_systeme, contenu_utilisateur, max_tokens=700: (
+            json.dumps(
+                {
+                    "reponse": "Fuite interdite",
+                    "sources_utilisees": [frag_adm_id],
+                    "sans_source": False,
+                }
+            ),
+            "gpt-4o-mini",
+        ),
+    )
+    with override_settings(RAG_OLLAMA_BASE_URL="", OPENAI_API_KEY="cle-fictive-test-openai"):
+        rep_fuite = Client().post(
+            f"{API}/assistant/query",
+            {"question": "quelles sont les regles ?"},
+            content_type="application/json",
+            **auth_etu,
+        )
+    assert rep_fuite.status_code == 503
+    assert rep_fuite.json()["code"] == "ASSISTANT_UNAVAILABLE"
