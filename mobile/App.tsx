@@ -14,10 +14,12 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { ErreurConfiguration, type Profil } from './src/api';
+import { ErreurApi, ErreurConfiguration, type Profil } from './src/api';
 import {
+  changerMotDePasseSession,
   fermerSession,
   messageConnexion,
+  modifierProfilSession,
   ouvrirSession,
   restaurerSession,
   verifierSession,
@@ -53,11 +55,23 @@ export default function App() {
   const [profil, setProfil] = useState<Profil | null>(null);
   const [email, setEmail] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
+  const [prenomEdition, setPrenomEdition] = useState('');
+  const [nomEdition, setNomEdition] = useState('');
+  const [mdpActuel, setMdpActuel] = useState('');
+  const [mdpNouveau, setMdpNouveau] = useState('');
+  const [mdpConfirmation, setMdpConfirmation] = useState('');
+  const [succes, setSucces] = useState('');
   const [erreur, setErreur] = useState('');
   const [occupe, setOccupe] = useState(false);
   const access = useRef<string | null>(null);
   const verrou = useRef(false);
   const champMotDePasse = useRef<TextInput>(null);
+
+  const synchroniserProfil = useCallback((p: Profil | null) => {
+    setProfil(p);
+    setPrenomEdition(p?.first_name ?? '');
+    setNomEdition(p?.last_name ?? '');
+  }, []);
 
   const reprendre = useCallback(async () => {
     if (verrou.current) return;
@@ -69,11 +83,11 @@ export default function App() {
         ? await verifierSession(access.current)
         : await restaurerSession();
       access.current = session?.access ?? null;
-      setProfil(session?.profil ?? null);
+      synchroniserProfil(session?.profil ?? null);
       setErreur(enSession && !session ? 'Votre session a expiré. Veuillez vous reconnecter.' : '');
       setEcran(session ? 'profil' : 'connexion');
     } catch (cause) {
-      setProfil(null);
+      synchroniserProfil(null);
       setErreur(cause instanceof ErreurConfiguration
         ? cause.message
         : 'Votre session n’a pas pu être vérifiée. Réessayez dans un instant.');
@@ -81,7 +95,7 @@ export default function App() {
     } finally {
       verrou.current = false;
     }
-  }, []);
+  }, [synchroniserProfil]);
 
   useEffect(() => {
     void reprendre();
@@ -106,11 +120,83 @@ export default function App() {
     try {
       const session = await ouvrirSession(adresse, motDePasse);
       access.current = session.access;
-      setProfil(session.profil);
+      synchroniserProfil(session.profil);
       setEmail('');
+      setSucces('');
       setEcran('profil');
     } catch (cause) {
       setErreur(messageConnexion(cause));
+    } finally {
+      setOccupe(false);
+      verrou.current = false;
+    }
+  }
+
+  async function enregistrerProfil() {
+    if (verrou.current || !access.current) return;
+    const p = prenomEdition.trim();
+    const n = nomEdition.trim();
+    if (!p || !n) {
+      setErreur('Le prénom et le nom sont obligatoires.');
+      return;
+    }
+    verrou.current = true;
+    setOccupe(true);
+    setErreur('');
+    setSucces('');
+    try {
+      const misAJour = await modifierProfilSession(access.current, p, n);
+      synchroniserProfil(misAJour);
+      setSucces('Votre profil étudiant a été mis à jour.');
+    } catch (cause) {
+      if (cause instanceof ErreurApi && cause.statut === 401) {
+        access.current = null;
+        synchroniserProfil(null);
+        setEcran('connexion');
+        setErreur('Votre session a expiré. Veuillez vous reconnecter.');
+      } else {
+        setErreur('Impossible de mettre à jour votre profil. Vérifiez votre saisie.');
+      }
+    } finally {
+      setOccupe(false);
+      verrou.current = false;
+    }
+  }
+
+  async function modifierMotDePasse() {
+    if (verrou.current || !access.current) return;
+    if (!mdpActuel || mdpNouveau.length < 12) {
+      setErreur('Saisissez le mot de passe actuel et un nouveau mot de passe d’au moins 12 caractères.');
+      return;
+    }
+    if (mdpNouveau !== mdpConfirmation) {
+      setErreur('Les deux nouveaux mots de passe ne correspondent pas.');
+      return;
+    }
+    verrou.current = true;
+    setOccupe(true);
+    setErreur('');
+    setSucces('');
+    const actuel = mdpActuel;
+    const nouveau = mdpNouveau;
+    setMdpActuel('');
+    setMdpNouveau('');
+    setMdpConfirmation('');
+    try {
+      const nouvelAccess = await changerMotDePasseSession(access.current, actuel, nouveau);
+      access.current = nouvelAccess;
+      setSucces('Mot de passe mis à jour. Vos autres sessions ont été révoquées.');
+    } catch (cause) {
+      if (cause instanceof ErreurApi && cause.statut === 422) {
+        setErreur('Mot de passe actuel incorrect ou nouveau mot de passe trop faible.');
+      } else if (cause instanceof ErreurApi && cause.statut === 401) {
+        access.current = null;
+        synchroniserProfil(null);
+        setEcran('connexion');
+        setErreur('Votre session a expiré. Veuillez vous reconnecter.');
+      } else {
+        setErreur('La mise à jour du mot de passe a échoué.');
+      }
     } finally {
       setOccupe(false);
       verrou.current = false;
@@ -122,10 +208,11 @@ export default function App() {
     verrou.current = true;
     setOccupe(true);
     setErreur('');
+    setSucces('');
     try {
       await fermerSession();
       access.current = null;
-      setProfil(null);
+      synchroniserProfil(null);
       setEcran('connexion');
     } catch {
       setErreur('La déconnexion n’a pas été confirmée. Réessayez.');
@@ -193,12 +280,80 @@ export default function App() {
                   )}
 
                   {profil && ecran === 'profil' && (
-                    <View style={styles.identite}>
-                      <Text style={styles.nom}>{profil.first_name} {profil.last_name}</Text>
-                      <Text style={styles.description}>{profil.email}</Text>
-                    </View>
+                    <>
+                      <View style={styles.identite}>
+                        <Text style={styles.nom}>{profil.first_name} {profil.last_name}</Text>
+                        <Text style={styles.description}>{profil.email} · Étudiant (protégé)</Text>
+                      </View>
+
+                      <Text style={styles.sectionTitre}>Modifier mon profil</Text>
+                      <Text style={styles.label}>Prénom</Text>
+                      <TextInput
+                        style={styles.champ}
+                        accessibilityLabel="Prénom"
+                        value={prenomEdition}
+                        maxLength={150}
+                        editable={!occupe}
+                        onChangeText={setPrenomEdition}
+                      />
+                      <Text style={styles.label}>Nom</Text>
+                      <TextInput
+                        style={styles.champ}
+                        accessibilityLabel="Nom"
+                        value={nomEdition}
+                        maxLength={150}
+                        editable={!occupe}
+                        onChangeText={setNomEdition}
+                      />
+                      <Bouton
+                        titre={occupe ? 'Enregistrement…' : 'Enregistrer le profil'}
+                        desactive={occupe}
+                        agir={() => void enregistrerProfil()}
+                      />
+
+                      <Text style={styles.sectionTitre}>Changer mon mot de passe</Text>
+                      <Text style={styles.label}>Mot de passe actuel</Text>
+                      <TextInput
+                        style={styles.champ}
+                        accessibilityLabel="Mot de passe actuel"
+                        value={mdpActuel}
+                        autoCapitalize="none"
+                        secureTextEntry
+                        maxLength={128}
+                        editable={!occupe}
+                        onChangeText={setMdpActuel}
+                      />
+                      <Text style={styles.label}>Nouveau mot de passe (12 caractères min.)</Text>
+                      <TextInput
+                        style={styles.champ}
+                        accessibilityLabel="Nouveau mot de passe"
+                        value={mdpNouveau}
+                        autoCapitalize="none"
+                        secureTextEntry
+                        maxLength={128}
+                        editable={!occupe}
+                        onChangeText={setMdpNouveau}
+                      />
+                      <Text style={styles.label}>Confirmer le nouveau mot de passe</Text>
+                      <TextInput
+                        style={styles.champ}
+                        accessibilityLabel="Confirmer le nouveau mot de passe"
+                        value={mdpConfirmation}
+                        autoCapitalize="none"
+                        secureTextEntry
+                        maxLength={128}
+                        editable={!occupe}
+                        onChangeText={setMdpConfirmation}
+                      />
+                      <Bouton
+                        titre={occupe ? 'Mise à jour…' : 'Changer le mot de passe'}
+                        desactive={occupe}
+                        agir={() => void modifierMotDePasse()}
+                      />
+                    </>
                   )}
 
+                  {!!succes && <Text style={styles.succes} accessibilityLiveRegion="polite">{succes}</Text>}
                   {!!erreur && <Text style={styles.erreur} accessibilityRole="alert" accessibilityLiveRegion="polite">{erreur}</Text>}
 
                   {ecran === 'connexion' && (
@@ -241,6 +396,8 @@ const styles = StyleSheet.create({
   description: { color: '#435650', fontSize: 16, lineHeight: 24 },
   identite: { gap: 6 },
   nom: { color: '#172d32', fontSize: 20, fontWeight: '700' },
+  sectionTitre: { color: '#176653', fontSize: 16, fontWeight: '700', marginTop: 12 },
+  succes: { color: '#0f5132', backgroundColor: '#d1e7dd', fontSize: 15, lineHeight: 22, padding: 12, borderRadius: 6 },
   erreur: { color: '#842721', backgroundColor: '#fbebe9', fontSize: 15, lineHeight: 22, padding: 12, borderRadius: 6 },
   bouton: {
     minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center',

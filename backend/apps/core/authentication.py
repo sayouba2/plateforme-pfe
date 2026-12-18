@@ -16,7 +16,20 @@ class AuthentificationSession(SessionAuthentication):
 
     DRF vérifie le CSRF pour les requêtes authentifiées ; on traduit son refus
     pour que le client reçoive le même ``code`` que sur les routes publiques.
+    Vérifie également ``session_epoch`` pour révoquer immédiatement toute session
+    antérieure après changement/réinitialisation de mot de passe ou désactivation.
     """
+
+    def authenticate(self, request):
+        resultat = super().authenticate(request)
+        if resultat is None:
+            return None
+        utilisateur, auth = resultat
+        epoch_session = request.session.get("session_epoch")
+        if epoch_session is not None and epoch_session != utilisateur.session_epoch:
+            request.session.flush()
+            return None
+        return (utilisateur, auth)
 
     def enforce_csrf(self, request):
         try:

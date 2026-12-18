@@ -28,8 +28,29 @@ urlpatterns = [
     ),
     path("auth/login", views.ConnexionView.as_view(), name="auth-connexion"),
     path("auth/logout", views.DeconnexionView.as_view(), name="auth-deconnexion"),
+    path(
+        "auth/password-reset/request",
+        views.DemandeReinitialisationView.as_view(),
+        name="auth-password-reset-request",
+    ),
+    path(
+        "auth/password-reset/confirm",
+        views.ConfirmationReinitialisationView.as_view(),
+        name="auth-password-reset-confirm",
+    ),
+    path("auth/mfa/status", views.MfaStatutView.as_view(), name="auth-mfa-status"),
+    path("auth/mfa/setup", views.MfaSetupView.as_view(), name="auth-mfa-setup"),
+    path("auth/mfa/confirm", views.MfaConfirmView.as_view(), name="auth-mfa-confirm"),
+    path("auth/mfa/verify", views.MfaVerifyView.as_view(), name="auth-mfa-verify"),
     path("me", views.MonCompteView.as_view(), name="mon-compte"),
+    path("me/profile", views.MonProfilView.as_view(), name="mon-profil"),
+    path("me/password", views.ChangerMotDePasseView.as_view(), name="mon-mot-de-passe"),
     path("student/me", views.MonCompteEtudiantView.as_view(), name="mon-compte-etudiant"),
+    path(
+        "supervisor/me",
+        views.MonCompteEncadrantView.as_view(),
+        name="mon-compte-encadrant",
+    ),
     path(
         "admin/company-accounts/pending",
         admin_views.ComptesEntrepriseEnAttenteView.as_view(),
@@ -44,4 +65,10 @@ urlpatterns = [
     path("auth/mobile/refresh", mobile.MobileRefreshView.as_view(), name="auth-mobile-refresh"),
     path("auth/mobile/logout", mobile.MobileLogoutView.as_view(), name="auth-mobile-logout"),
     path("auth/mobile/me", mobile.MobileMeView.as_view(), name="auth-mobile-me"),
+    path("auth/mobile/profile", mobile.MobileProfilView.as_view(), name="auth-mobile-profile"),
+    path(
+        "auth/mobile/password",
+        mobile.MobileChangerMotDePasseView.as_view(),
+        name="auth-mobile-password",
+    ),
 ]

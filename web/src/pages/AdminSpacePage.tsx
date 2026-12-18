@@ -182,6 +182,10 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             return
           }
           if (error.status === 403) {
+            if (error.code === 'MFA_REQUIRED') {
+              onNavigate('/mfa', { replace: true })
+              return
+            }
             setAccessState('forbidden')
             return
           }
@@ -224,6 +228,10 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             return
           }
           if (error.status === 403) {
+            if (error.code === 'MFA_REQUIRED') {
+              onNavigate('/mfa', { replace: true })
+              return
+            }
             setAccessState('forbidden')
             return
           }
@@ -433,6 +441,14 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             </p>
           </div>
           <div className="admin-entete-actions">
+            <button
+              type="button"
+              className="bouton-secondaire-espace"
+              onClick={() => onNavigate('/profil')}
+              disabled={isLoggingOut}
+            >
+              Mon profil / MFA
+            </button>
             <button
               type="button"
               className="bouton-secondaire-espace"

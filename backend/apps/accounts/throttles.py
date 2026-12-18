@@ -37,3 +37,24 @@ class LimiteConnexion(SimpleRateThrottle):
             f"{self.get_ident(request)}|{email}".encode()
         ).hexdigest()
         return self.cache_format % {"scope": self.scope, "ident": empreinte}
+
+
+class LimiteMfa(SimpleRateThrottle):
+    """Limite les tentatives de validation MFA (AS-ADM01) par compte et par IP."""
+
+    scope = "mfa"
+
+    def get_cache_key(self, request, view):
+        identifiant = (
+            f"u:{request.user.pk}"
+            if getattr(request, "user", None) and request.user.is_authenticated
+            else f"ip:{self.get_ident(request)}"
+        )
+        empreinte = hashlib.sha256(f"{self.get_ident(request)}|{identifiant}".encode()).hexdigest()
+        return self.cache_format % {"scope": self.scope, "ident": empreinte}
+
+
+class LimiteReinitialisation(LimiteConnexion):
+    """Limite les demandes de réinitialisation de mot de passe (F05 / AS-ADM04)."""
+
+    scope = "reset"

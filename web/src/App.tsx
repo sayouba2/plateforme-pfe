@@ -8,14 +8,19 @@ import { AdminSpacePage } from './pages/AdminSpacePage.tsx'
 import { CompanyOffersPage } from './pages/CompanyOffersPage.tsx'
 import { ConfirmCompanyEmailPage } from './pages/ConfirmCompanyEmailPage.tsx'
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage.tsx'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
+import { MfaPage } from './pages/MfaPage.tsx'
 import { OfferDetailPage } from './pages/OfferDetailPage.tsx'
 import { OfferFormPage } from './pages/OfferFormPage.tsx'
 import { OffersCatalogPage } from './pages/OffersCatalogPage.tsx'
+import { ProfilePage } from './pages/ProfilePage.tsx'
 import { RegisterCompanyPage } from './pages/RegisterCompanyPage.tsx'
 import { RegisterStudentPage } from './pages/RegisterStudentPage.tsx'
+import { ResetPasswordPage } from './pages/ResetPasswordPage.tsx'
 import { StudentSpacePage } from './pages/StudentSpacePage.tsx'
+import { SupervisorSpacePage } from './pages/SupervisorSpacePage.tsx'
 import { useAppRouter } from './router/useAppRouter.ts'
 
 function AppRoutes() {
@@ -43,6 +48,26 @@ function AppRoutes() {
 
   if (pathname === '/confirmation-entreprise') {
     return <ConfirmCompanyEmailPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/mot-de-passe-oublie') {
+    return <ForgotPasswordPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/reinitialiser-mot-de-passe') {
+    return <ResetPasswordPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/mfa') {
+    return <MfaPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/profil') {
+    return <ProfilePage onNavigate={navigate} />
+  }
+
+  if (pathname === '/espace-encadrant') {
+    return <SupervisorSpacePage onNavigate={navigate} />
   }
 
   if (pathname === '/espace-etudiant') {

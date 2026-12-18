@@ -20,12 +20,17 @@ export function evaluateRouteAccess(
   return { action: 'verify' }
 }
 
-export function homePathFor(role: Role): '/administration' | '/espace-entreprise' | '/espace-etudiant' {
+export function homePathFor(
+  role: Role,
+): '/administration' | '/espace-entreprise' | '/espace-encadrant' | '/espace-etudiant' {
   if (role === 'administrateur') {
     return '/administration'
   }
   if (role === 'responsable_entreprise') {
     return '/espace-entreprise'
+  }
+  if (role === 'encadrant_academique') {
+    return '/espace-encadrant'
   }
   return '/espace-etudiant'
 }

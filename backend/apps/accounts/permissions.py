@@ -1,7 +1,9 @@
 """Permissions transverses aux comptes."""
 
+from django.conf import settings
 from rest_framework.permissions import BasePermission
 
+from .exceptions import MfaRequis
 from .models import Entreprise, Role
 
 
@@ -73,5 +75,25 @@ class EstEncadrantAcademique(PermissionDeRole):
     role = Role.ENCADRANT_ACADEMIQUE
 
 
-class EstAdministrateur(PermissionDeRole):
+class EstAdministrateurSansMfa(PermissionDeRole):
+    """Administrateur actif authentifié, réservé au parcours d'enrôlement/vérification MFA."""
+
     role = Role.ADMINISTRATEUR
+
+
+class EstAdministrateur(PermissionDeRole):
+    """Administrateur actif ayant satisfait le MFA lorsqu'il est activé ou requis (ADM-01)."""
+
+    role = Role.ADMINISTRATEUR
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            return False
+        user = request.user
+        mfa_requis = bool(user.mfa_actif or settings.ADMIN_MFA_REQUIRED)
+        if not mfa_requis:
+            return True
+        session = getattr(request, "session", None)
+        if session is not None and session.get("mfa_verifie") is True:
+            return True
+        raise MfaRequis

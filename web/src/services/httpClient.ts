@@ -37,6 +37,12 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
   'COMPANY_VALIDATION_NOT_ELIGIBLE',
   'EMAIL_NOT_VERIFIED',
   'ALREADY_VALIDATED',
+  'MFA_REQUIRED',
+  'MFA_CODE_INVALID',
+  'MFA_ALREADY_ACTIVE',
+  'MFA_NOT_CONFIGURED',
+  'INVALID_CURRENT_PASSWORD',
+  'RESET_LINK_INVALID',
   'THROTTLED',
   'NOT_FOUND',
   'INVALID_STATE',
@@ -133,6 +139,24 @@ function extractErrorMessage(
   }
   if (code === 'COMPANY_VALIDATION_NOT_ELIGIBLE') {
     return 'Ce compte n’est pas éligible à la validation administrative d’entreprise.'
+  }
+  if (code === 'MFA_REQUIRED') {
+    return 'La validation du second facteur (MFA) est requise pour accéder à cet espace.'
+  }
+  if (code === 'MFA_CODE_INVALID') {
+    return 'Code de vérification invalide, expiré ou déjà utilisé.'
+  }
+  if (code === 'MFA_ALREADY_ACTIVE') {
+    return 'La double authentification est déjà activée sur ce compte.'
+  }
+  if (code === 'MFA_NOT_CONFIGURED') {
+    return 'La double authentification doit d’abord être configurée.'
+  }
+  if (code === 'INVALID_CURRENT_PASSWORD') {
+    return 'Le mot de passe actuel saisi est incorrect.'
+  }
+  if (code === 'RESET_LINK_INVALID') {
+    return 'Ce lien de réinitialisation est invalide, expiré ou déjà utilisé.'
   }
   if (body && typeof body.detail === 'string' && body.detail.trim()) {
     return body.detail
