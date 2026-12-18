@@ -43,8 +43,9 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.offers",
     "apps.applications",
+    "apps.internships",
     # Applications métier à créer au fil des phases :
-    # "apps.agreements", "apps.internships", "apps.evaluations", "apps.assistant",
+    # "apps.evaluations", "apps.assistant",
 ]
 
 MIDDLEWARE = [
@@ -252,6 +253,9 @@ SPECTACULAR_SETTINGS = {
     "SERVERS": [{"url": _URL_PUBLIQUE_API}] if _URL_PUBLIQUE_API else [],
     "ENUM_NAME_OVERRIDES": {
         "FormeJuridiqueEnum": "apps.accounts.models.FormeJuridique",
+        "StatutCandidatureEnum": "apps.applications.models.StatutCandidature",
+        "StatutConventionEnum": "apps.internships.models.StatutConvention",
+        "StatutStageEnum": "apps.internships.models.StatutStage",
     },
 }
 

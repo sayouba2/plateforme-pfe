@@ -24,6 +24,7 @@ class ActionAudit(models.TextChoices):
     MFA_ACTIVATION = "mfa_activation", "Activation du second facteur (MFA)"
     MFA_VERIFICATION = "mfa_verification", "Vérification du second facteur (MFA)"
     CONSULTATION_UTILISATEURS = "consultation_utilisateurs", "Consultation des utilisateurs"
+    CONSULTATION_DOSSIERS = "consultation_dossiers", "Consultation administrative des dossiers"
     VALIDATION_CONVENTION = "validation_convention", "Décision sur une convention"
     AFFECTATION_ENCADRANT = "affectation_encadrant", "Affectation d'un encadrant"
     DESACTIVATION_COMPTE = "desactivation_compte", "Désactivation d'un compte"

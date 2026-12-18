@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { evaluateRouteAccess } from '../auth/routeGuard.ts'
+import { AdminInternshipsPanel } from '../components/admin/AdminInternshipsPanel.tsx'
 import { AdminUsersPanel } from '../components/admin/AdminUsersPanel.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
@@ -21,7 +22,7 @@ interface AdminSpacePageProps {
   readonly onNavigate: (path: string, options?: { readonly replace?: boolean }) => void
 }
 
-type AdminTab = 'entreprises' | 'utilisateurs' | 'audit'
+type AdminTab = 'entreprises' | 'dossiers' | 'utilisateurs' | 'audit'
 type AdminAccessState = 'loading' | 'verified' | 'forbidden' | 'unavailable'
 
 interface AuditFilterFormState {
@@ -53,6 +54,7 @@ const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ readonly value: string; readonly lab
   { value: 'mfa_activation', label: 'Activation MFA' },
   { value: 'mfa_verification', label: 'Vérification MFA' },
   { value: 'consultation_utilisateurs', label: 'Consultation des utilisateurs' },
+  { value: 'consultation_dossiers', label: 'Consultation administrative des dossiers' },
   { value: 'validation_convention', label: 'Décision sur une convention' },
   { value: 'affectation_encadrant', label: 'Affectation d’un encadrant' },
   { value: 'desactivation_compte', label: 'Désactivation d’un compte' },
@@ -159,6 +161,7 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
   const [auditForm, setAuditForm] = useState<AuditFilterFormState>(INITIAL_AUDIT_FORM)
   const [appliedAuditFilters, setAppliedAuditFilters] = useState<AuditLogFilters>({ page: 1 })
   const [auditReload, setAuditReload] = useState(0)
+  const [dossiersReload, setDossiersReload] = useState(0)
   const [usersReload, setUsersReload] = useState(0)
   const [auditData, setAuditData] = useState<PaginatedResponse<AuditEvent> | null>(null)
   const [isLoadingAudit, setIsLoadingAudit] = useState(false)
@@ -462,6 +465,8 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
               onClick={() => {
                 if (activeTab === 'entreprises') {
                   setPendingReload((prev) => prev + 1)
+                } else if (activeTab === 'dossiers') {
+                  setDossiersReload((prev) => prev + 1)
                 } else if (activeTab === 'utilisateurs') {
                   setUsersReload((prev) => prev + 1)
                 } else {
@@ -494,6 +499,17 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
             onClick={() => setActiveTab('entreprises')}
           >
             Comptes entreprise en attente ({pendingData?.count ?? 0})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="onglet-dossiers"
+            aria-selected={activeTab === 'dossiers'}
+            aria-controls="panneau-dossiers"
+            className={`admin-onglet ${activeTab === 'dossiers' ? 'admin-onglet--actif' : ''}`}
+            onClick={() => setActiveTab('dossiers')}
+          >
+            Conventions &amp; Stages
           </button>
           <button
             type="button"
@@ -697,6 +713,24 @@ function AdminDashboard({ user, onNavigate }: AdminDashboardProps) {
               </>
             ) : null}
           </section>
+        ) : activeTab === 'dossiers' ? (
+          <AdminInternshipsPanel
+            reloadTick={dossiersReload}
+            onSessionExpired={() => {
+              markSessionExpired()
+              onNavigate('/connexion', { replace: true })
+            }}
+            onForbidden={() => setAccessState('forbidden')}
+            onMfaRequired={() => onNavigate('/mfa', { replace: true })}
+            onSuccess={(msg) => {
+              setGlobalError(null)
+              setSuccessMessage(msg)
+            }}
+            onError={(msg) => {
+              setSuccessMessage(null)
+              setGlobalError(msg)
+            }}
+          />
         ) : activeTab === 'utilisateurs' ? (
           <AdminUsersPanel
             currentAdminId={user.id}
