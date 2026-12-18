@@ -81,6 +81,19 @@ class SessionMobile(models.Model):
         return f"Session mobile de l'utilisateur {self.utilisateur_id}"
 
 
+class FormeJuridique(models.TextChoices):
+    SARL = "SARL", "SARL"
+    SARL_AU = "SARL_AU", "SARL AU"
+    SA = "SA", "SA"
+    SAS = "SAS", "SAS"
+    SNC = "SNC", "SNC"
+    SCS = "SCS", "SCS"
+    AUTO_ENTREPRENEUR = "AUTO_ENTREPRENEUR", "Auto-entrepreneur"
+    ASSOCIATION = "ASSOCIATION", "Association / Coopérative"
+    ETABLISSEMENT_PUBLIC = "ETABLISSEMENT_PUBLIC", "Établissement public"
+    AUTRE = "AUTRE", "Autre"
+
+
 class Entreprise(models.Model):
     """Entreprise d'un responsable, soumise à validation administrative (règle R3, F40)."""
 
@@ -90,6 +103,18 @@ class Entreprise(models.Model):
     )
     secteur = models.CharField(max_length=150, blank=True, default="")
     ville = models.CharField(max_length=100, blank=True, default="")
+    # Informations juridiques recueillies à l'inscription pour le contrôle F40 (R3).
+    # Valeurs par défaut vides pour préserver la compatibilité ascendante en base.
+    forme_juridique = models.CharField(
+        max_length=40,
+        choices=FormeJuridique.choices,
+        blank=True,
+        default="",
+    )
+    ice = models.CharField(max_length=15, blank=True, default="")
+    identifiant_fiscal = models.CharField(max_length=20, blank=True, default="")
+    registre_commerce = models.CharField(max_length=64, blank=True, default="")
+    adresse = models.CharField(max_length=255, blank=True, default="")
     # Vide tant que l'administrateur n'a pas validé l'entreprise (règle R3).
     validee_le = models.DateTimeField(null=True, blank=True, db_index=True)
     validee_par = models.ForeignKey(
@@ -107,6 +132,13 @@ class Entreprise(models.Model):
                 condition=models.Q(validee_par__isnull=True) | models.Q(validee_le__isnull=False),
                 name="accounts_entreprise_validation_coherente",
             ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(forme_juridique="")
+                    | models.Q(forme_juridique__in=FormeJuridique.values)
+                ),
+                name="accounts_entreprise_forme_juridique_valide",
+            ),
         ]
 
     def __str__(self):
@@ -115,3 +147,10 @@ class Entreprise(models.Model):
     @property
     def est_validee(self) -> bool:
         return self.validee_le is not None
+
+    @property
+    def ice_cle_valide(self) -> bool | None:
+        """Indique si la clé modulo 97 de l'ICE (15 chiffres) est mathématiquement valide."""
+        if not self.ice:
+            return None
+        return len(self.ice) == 15 and self.ice.isdigit() and int(self.ice) % 97 == 0

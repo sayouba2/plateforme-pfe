@@ -56,10 +56,19 @@ Erreurs `{detail, code}` : 401 `NOT_AUTHENTICATED`, 403 `ROLE_FORBIDDEN` ou `CSR
 Le préfixe `/company/` s'écarte du brouillon PDF (`/offers`) pour laisser `GET /offers` au
 catalogue (#132), dont le périmètre est différent.
 
-## Entreprise (à compléter par #129 et #45)
+## Entreprise (#129, #136, #45)
 
-`accounts.Entreprise` : `nom`, `responsable` (un seul compte), `validee_le` (vide tant que
-l'entreprise n'est pas validée).
+`accounts.Entreprise` : `nom`, `responsable` (un seul compte), `secteur`, `ville`, informations juridiques
+(`forme_juridique`, `ice` avec contrôle modulo 97 `ice_cle_valide`, `identifiant_fiscal`,
+`registre_commerce`, `adresse`), `validee_le` et `validee_par` (vides tant que l'entreprise n'est
+pas validée par un administrateur, règle R3).
+
+- Inscription responsable entreprise : `POST /api/v1/auth/register/company` (CSRF + throttle `inscription`,
+  compte créé `is_active=False`, lien envoyé vers `/confirmation-entreprise#token=...`, réponse uniforme `201`).
+- Confirmation e-mail entreprise : `POST /api/v1/auth/register/company/confirm` (CSRF + throttle `confirmation`,
+  maintient `is_active=False` jusqu'à validation F40 — règle R3).
+- Les identifiants juridiques sont exposés uniquement dans l'espace administrateur F40
+  (`GET /api/v1/admin/company-accounts/pending`), jamais dans le catalogue étudiant (`API3 – BOPLA`).
 
 Compte de démonstration fictif, en développement uniquement (`DJANGO_DEBUG=true`), depuis
 `backend/` :
@@ -75,6 +84,7 @@ Puis se connecter sur le web avec `responsable.demo@example.com`.
 
 | Ligne | Attaque | Contre-mesure | Tests |
 | --- | --- | --- | --- |
+| AS-ENT00 (#136) | inscription massive, énumération de comptes ou pré-validation | `SerializerStrict` (`422`), réponse uniforme `201`, CSRF (`403`), throttle (`429` + `Retry-After`), `is_active=False` après confirmation (R3), cloisonnement des jetons, BOPLA catalogue | `test_inscription_entreprise.py`, `web/tests/companyRegistration.test.ts` |
 | AS-ENT01 (#137) | lire ou modifier l'offre d'une autre entreprise | requêtes filtrées par entreprise, 404 | `test_offres_brouillon.py` |
 | AS-ENT02 (#138) | imposer l'entreprise ou l'état | serializer strict, 422 ; 409 hors brouillon | `test_offres_brouillon.py` |
 | AS-ENT03 (#139) | XSS stocké | longueurs bornées, JSON + `nosniff`, rendu React échappé | `test_offres_brouillon.py`, `web/tests/offers.test.ts` |
@@ -85,6 +95,8 @@ Puis se connecter sur le web avec `responsable.demo@example.com`.
 
 ## Preuves de démonstration
 
+- **Inscription responsable entreprise et contrôle juridique (#129, #136)** — rapport complet et 7 captures Chrome (inscription + clé ICE mod 97 → confirmation R3 → blocage `403` → validation F40 → `/espace-entreprise`) :
+  [rapport-inscription-entreprise.md](../preuves/07-inscription-entreprise/rapport-inscription-entreprise.md).
 - **Brouillon (#130)** — parcours joué le 14 décembre 2026 dans Chromium sur PostgreSQL et Redis,
   données fictives : connexion, création, rechargement, modification, rechargement. Aucune boîte de
   dialogue ni erreur JavaScript ; la balise `<script>` saisie reste affichée en texte.

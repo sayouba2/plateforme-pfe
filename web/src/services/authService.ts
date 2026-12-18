@@ -3,6 +3,7 @@ import { createAuthMockDriver, type AuthMockDriver } from '../mocks/authMock.ts'
 import {
   ApiClientError,
   type AuthenticatedUser,
+  type CompanyRegistrationPayload,
   type EmailConfirmationPayload,
   type LoginPayload,
   type StudentRegistrationPayload,
@@ -14,6 +15,8 @@ import { createHttpClient, type HttpClient } from './httpClient.ts'
 export interface AuthService {
   registerStudent(payload: StudentRegistrationPayload): Promise<StudentRegistrationResponse>
   confirmStudentEmail(token: string): Promise<void>
+  registerCompany(payload: CompanyRegistrationPayload): Promise<StudentRegistrationResponse>
+  confirmCompanyEmail(token: string): Promise<void>
   login(email: string, password: string): Promise<AuthenticatedUser>
   getMe(signal?: AbortSignal): Promise<AuthenticatedUser>
   getStudentProfile(signal?: AbortSignal): Promise<AuthenticatedUser>
@@ -37,6 +40,26 @@ function sanitizeRegistrationPayload(
     first_name: payload.first_name.trim(),
     last_name: payload.last_name.trim(),
     password: payload.password,
+  }
+}
+
+function sanitizeCompanyRegistrationPayload(
+  payload: CompanyRegistrationPayload,
+): CompanyRegistrationPayload {
+  // Whitelist explicite (AS-ENT00 : aucun champ privilégié n'est transmis).
+  return {
+    email: normalizeEmail(payload.email),
+    first_name: payload.first_name.trim(),
+    last_name: payload.last_name.trim(),
+    password: payload.password,
+    company_name: payload.company_name.trim(),
+    company_sector: payload.company_sector.trim(),
+    company_city: payload.company_city.trim(),
+    company_legal_form: payload.company_legal_form,
+    company_ice: payload.company_ice.trim(),
+    company_if: payload.company_if.trim(),
+    company_rc: payload.company_rc.trim(),
+    company_address: payload.company_address.trim(),
   }
 }
 
@@ -105,6 +128,32 @@ export function createAuthService(deps: AuthServiceDeps = {}): AuthService {
       await httpClient.request<void>({
         method: 'POST',
         path: '/auth/register/student/confirm',
+        body: payload,
+      })
+    },
+
+    async registerCompany(
+      payload: CompanyRegistrationPayload,
+    ): Promise<StudentRegistrationResponse> {
+      const sanitized = sanitizeCompanyRegistrationPayload(payload)
+      if (config.useMocks) {
+        return mockDriver.registerCompany(sanitized)
+      }
+      return httpClient.request<StudentRegistrationResponse>({
+        method: 'POST',
+        path: '/auth/register/company',
+        body: sanitized,
+      })
+    },
+
+    async confirmCompanyEmail(token: string): Promise<void> {
+      const payload: EmailConfirmationPayload = { token }
+      if (config.useMocks) {
+        return mockDriver.confirmCompanyEmail(token)
+      }
+      await httpClient.request<void>({
+        method: 'POST',
+        path: '/auth/register/company/confirm',
         body: payload,
       })
     },

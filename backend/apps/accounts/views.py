@@ -26,6 +26,7 @@ from .permissions import EstCompteActif, EstEtudiant
 from .serializers import (
     ConfirmationSerializer,
     ConnexionSerializer,
+    InscriptionEntrepriseSerializer,
     InscriptionEtudiantSerializer,
     MeSerializer,
 )
@@ -33,6 +34,7 @@ from .services import (
     MESSAGE_INSCRIPTION,
     confirmer_adresse,
     inscrire_etudiant,
+    inscrire_responsable_entreprise,
 )
 from .throttles import LimiteConfirmation, LimiteConnexion, LimiteInscription
 
@@ -120,14 +122,56 @@ class ConfirmationEtudiantView(VuePublique):
     throttle_classes = [LimiteConfirmation]
 
     @extend_schema(
-        summary="Confirmer l'adresse et activer le compte",
+        summary="Confirmer l'adresse et activer le compte étudiant",
         request=ConfirmationSerializer,
         responses={204: None},
     )
     def post(self, request):
         serializer = ConfirmationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        confirmer_adresse(serializer.validated_data["token"])
+        confirmer_adresse(serializer.validated_data["token"], role_attendu=Role.ETUDIANT)
+        return Response(status=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class InscriptionEntrepriseView(VuePublique):
+    parser_classes = [JSONParser]
+    throttle_classes = [LimiteInscription]
+
+    @extend_schema(
+        summary="Créer un compte responsable entreprise en attente de confirmation puis validation",
+        request=InscriptionEntrepriseSerializer,
+        responses={201: OpenApiTypes.OBJECT},
+    )
+    def post(self, request):
+        serializer = InscriptionEntrepriseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        inscrire_responsable_entreprise(serializer.validated_data)
+        # Réponse identique que l'adresse soit nouvelle ou déjà enregistrée (AS-ENT00).
+        return Response(
+            {"detail": MESSAGE_INSCRIPTION},
+            status=status.HTTP_201_CREATED,
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class ConfirmationEntrepriseView(VuePublique):
+    parser_classes = [JSONParser]
+    throttle_classes = [LimiteConfirmation]
+
+    @extend_schema(
+        summary="Confirmer l'adresse e-mail d'un responsable entreprise (reste en attente R3)",
+        request=ConfirmationSerializer,
+        responses={204: None},
+    )
+    def post(self, request):
+        serializer = ConfirmationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        confirmer_adresse(
+            serializer.validated_data["token"],
+            role_attendu=Role.RESPONSABLE_ENTREPRISE,
+        )
         return Response(status=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
 
 

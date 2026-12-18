@@ -233,6 +233,9 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "SERVERS": [{"url": _URL_PUBLIQUE_API}] if _URL_PUBLIQUE_API else [],
+    "ENUM_NAME_OVERRIDES": {
+        "FormeJuridiqueEnum": "apps.accounts.models.FormeJuridique",
+    },
 }
 
 CORS_ALLOWED_ORIGINS = env.list("DJANGO_CORS_ALLOWED_ORIGINS", default=[])

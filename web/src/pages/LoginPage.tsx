@@ -136,7 +136,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
       </form>
 
       <p className="auth-pied-carte">
-        Pas encore de compte étudiant ?{' '}
+        Pas encore de compte ?{' '}
         <a
           className="lien-texte"
           href="/inscription"
@@ -145,7 +145,18 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
             onNavigate('/inscription')
           }}
         >
-          S’inscrire
+          Étudiant
+        </a>
+        {' · '}
+        <a
+          className="lien-texte"
+          href="/inscription-entreprise"
+          onClick={(event) => {
+            event.preventDefault()
+            onNavigate('/inscription-entreprise')
+          }}
+        >
+          Entreprise
         </a>
       </p>
     </AuthLayout>

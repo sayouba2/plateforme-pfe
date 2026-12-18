@@ -5,6 +5,38 @@ export type Role =
   | 'encadrant_academique'
   | 'administrateur'
 
+export type CompanyLegalForm =
+  | 'SARL'
+  | 'SARL_AU'
+  | 'SA'
+  | 'SAS'
+  | 'SNC'
+  | 'SCS'
+  | 'AUTO_ENTREPRENEUR'
+  | 'ASSOCIATION'
+  | 'ETABLISSEMENT_PUBLIC'
+  | 'AUTRE'
+
+export const COMPANY_LEGAL_FORM_OPTIONS: ReadonlyArray<{
+  readonly value: CompanyLegalForm
+  readonly label: string
+}> = [
+  { value: 'SARL', label: 'SARL' },
+  { value: 'SARL_AU', label: 'SARL AU' },
+  { value: 'SA', label: 'SA' },
+  { value: 'SAS', label: 'SAS' },
+  { value: 'SNC', label: 'SNC' },
+  { value: 'SCS', label: 'SCS' },
+  { value: 'AUTO_ENTREPRENEUR', label: 'Auto-entrepreneur' },
+  { value: 'ASSOCIATION', label: 'Association / Coopérative' },
+  { value: 'ETABLISSEMENT_PUBLIC', label: 'Établissement public' },
+  { value: 'AUTRE', label: 'Autre' },
+]
+
+export const COMPANY_LEGAL_FORM_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
+  COMPANY_LEGAL_FORM_OPTIONS.map((option) => [option.value, option.label]),
+)
+
 /**
  * Corps envoyé à POST /api/v1/auth/register/student (openapi-etudiant-web.yaml).
  * additionalProperties: false -> role et status sont strictement interdits côté client.
@@ -14,6 +46,25 @@ export interface StudentRegistrationPayload {
   readonly first_name: string
   readonly last_name: string
   readonly password: string
+}
+
+/**
+ * Corps envoyé à POST /api/v1/auth/register/company (#129, AS-ENT00).
+ * additionalProperties: false -> role, is_active, is_staff, est_validee interdits.
+ */
+export interface CompanyRegistrationPayload {
+  readonly email: string
+  readonly first_name: string
+  readonly last_name: string
+  readonly password: string
+  readonly company_name: string
+  readonly company_sector: string
+  readonly company_city: string
+  readonly company_legal_form: CompanyLegalForm
+  readonly company_ice: string
+  readonly company_if: string
+  readonly company_rc: string
+  readonly company_address: string
 }
 
 /**

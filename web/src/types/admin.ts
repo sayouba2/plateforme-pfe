@@ -3,6 +3,12 @@ export interface EntrepriseResume {
   readonly nom: string
   readonly secteur: string
   readonly ville: string
+  readonly forme_juridique: string
+  readonly ice: string
+  readonly ice_cle_valide: boolean | null
+  readonly identifiant_fiscal: string
+  readonly registre_commerce: string
+  readonly adresse: string
   readonly creee_le: string
   readonly validee_le: string | null
 }

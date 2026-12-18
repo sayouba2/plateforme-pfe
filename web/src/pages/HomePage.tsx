@@ -84,6 +84,15 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 Se connecter
               </a>
               <a
+                href="/inscription-entreprise"
+                onClick={(event) => {
+                  event.preventDefault()
+                  onNavigate('/inscription-entreprise')
+                }}
+              >
+                Inscrire une entreprise
+              </a>
+              <a
                 className="bouton"
                 href="/inscription"
                 onClick={(event) => {
