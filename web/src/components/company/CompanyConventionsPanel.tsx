@@ -101,7 +101,6 @@ export function CompanyConventionsPanel({
       ) : (
         <div
           className="table-wrapper"
-          tabIndex={0}
           role="region"
           aria-labelledby="titre-conventions-entreprise"
         >

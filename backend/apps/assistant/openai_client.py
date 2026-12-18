@@ -34,13 +34,20 @@ MAX_CARACTERES_REPONSE_OPENAI = 32_768
 _MOTIFS_ANONYMISATION: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[EMAIL]"),
     (re.compile(r"(?:\+212|00212|\+33|0033|\b0)[1-9](?:[\s.-]?\d){8,11}\b"), "[TELEPHONE]"),
-    (re.compile(r"\b(?:CIN|CNI)\s*[:#-]?\s*[A-Z]{1,2}\d{4,6}\b", re.IGNORECASE), "[IDENTIFIANT]"),
-    (re.compile(r"\b(?:apog[ée]e|cne|massar)\s*[:#-]?\s*[A-Z0-9]{5,14}\b", re.IGNORECASE), "[ID]"),
+    (
+        re.compile(r"\b(?:CIN|CNI)(?:[:#-]\s*|\s+)[A-Z]{1,2}\d{4,6}\b", re.IGNORECASE),
+        "[IDENTIFIANT]",
+    ),
+    (
+        re.compile(r"\b(?:apog[ée]e|cne|massar)(?:[:#-]\s*|\s+)[A-Z0-9]{5,14}\b", re.IGNORECASE),
+        "[ID]",
+    ),
     (re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b"), "[IBAN]"),
     (re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE), "[LIEN]"),
     (
         re.compile(
-            r"\b(?:n[ée]e?\s+le|date\s+de\s+naissance)\s*[:\-]?\s*[\d/\-. ]{6,20}",
+            r"\b(?:n[ée]e?\s+le|date\s+de\s+naissance)(?:[:\-]\s*|\s+)"
+            r"\d{1,4}[/\-.]\d{1,2}[/\-.]\d{2,4}\b",
             re.IGNORECASE,
         ),
         "[DATE_NAISSANCE]",

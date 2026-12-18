@@ -98,18 +98,14 @@ export function CompanyApplicationsPanel({
     if (activeOfferId === null) return
     const controller = new AbortController()
     let active = true
-    Promise.resolve().then(() => {
-      if (!active) return
+    async function loadApplications(offerId: number) {
       setIsLoading(true)
       setErrorMessage(null)
-    })
-    service.listOfferApplications(activeOfferId, 1, controller.signal).then(
-      (page) => {
+      try {
+        const page = await service.listOfferApplications(offerId, 1, controller.signal)
         if (!active || controller.signal.aborted) return
         setApplications(page.results)
-        setIsLoading(false)
-      },
-      (err: unknown) => {
+      } catch (err: unknown) {
         if (!active || controller.signal.aborted) return
         setApplications([])
         setErrorMessage(
@@ -117,9 +113,11 @@ export function CompanyApplicationsPanel({
             ? err.message
             : 'Impossible de charger les candidatures de cette offre.',
         )
-        setIsLoading(false)
-      },
-    )
+      } finally {
+        if (active && !controller.signal.aborted) setIsLoading(false)
+      }
+    }
+    void loadApplications(activeOfferId)
     return () => {
       active = false
       controller.abort()

@@ -157,7 +157,7 @@ export function CompanyOffersPage({ onNavigate }: CompanyOffersPageProps) {
               />
             ) : (
               <>
-                <div className="table-wrapper" tabIndex={0} role="region" aria-labelledby="offres-titre">
+                <div className="table-wrapper" role="region" aria-labelledby="offres-titre">
                   <table className="admin-table">
                     <thead>
                       <tr>

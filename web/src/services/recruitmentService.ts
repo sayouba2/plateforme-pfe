@@ -83,11 +83,19 @@ export interface RecruitmentServiceDeps {
   readonly httpClient?: HttpClient
 }
 
+function trimTrailingSlashes(url: string): string {
+  let end = url.length
+  while (end > 0 && url.charCodeAt(end - 1) === 47) {
+    end -= 1
+  }
+  return url.slice(0, end)
+}
+
 export function createRecruitmentService(
   deps: RecruitmentServiceDeps = {},
 ): RecruitmentService {
   const config = deps.config ?? getAppConfig()
-  const baseUrl = config.apiBaseUrl.replace(/\/+$/, '')
+  const baseUrl = trimTrailingSlashes(config.apiBaseUrl)
   const httpClient = deps.httpClient ?? createHttpClient(baseUrl)
 
   return {

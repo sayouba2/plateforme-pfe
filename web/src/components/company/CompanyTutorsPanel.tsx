@@ -215,7 +215,7 @@ export function CompanyTutorsPanel({
             message="Aucun stage actif dans votre entreprise pour le moment."
           />
         ) : (
-          <div className="table-wrapper" tabIndex={0} role="region" aria-labelledby="titre-stages-tuteurs">
+          <div className="table-wrapper" role="region" aria-labelledby="titre-stages-tuteurs">
             <table className="admin-table">
               <thead>
                 <tr>
