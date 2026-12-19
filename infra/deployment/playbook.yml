@@ -1,5 +1,5 @@
 ---
-- name: Déployer la plateforme PFE sur la VM de préproduction
+- name: Déployer la plateforme PFE et son observabilité sur la VM Azure
   hosts: localhost
   connection: local
   gather_facts: false
@@ -42,14 +42,22 @@
         cache_valid_time: 3600
         lock_timeout: 180
 
-    - name: Préparer les répertoires de déploiement et de validation ACME
+    - name: Préparer les répertoires de déploiement, observabilité et validation ACME
       ansible.builtin.file:
         path: "{{ item }}"
         state: directory
         owner: root
         group: root
         mode: '0755'
-      loop: [/srv/pfe, /srv/pfe/releases, /var/www/pfe-acme, /etc/letsencrypt/renewal-hooks/deploy]
+      loop: [/srv/pfe, /srv/pfe/releases, /srv/pfe/monitoring, /var/www/pfe-acme, /etc/letsencrypt/renewal-hooks/deploy]
+
+    - name: Préparer le répertoire chiffré par droits des sauvegardes PostgreSQL
+      ansible.builtin.file:
+        path: /srv/pfe/backups
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
 
     - name: Créer la boîte locale de préproduction accessible uniquement au processus Django
       ansible.builtin.file:
@@ -59,11 +67,12 @@
         group: root
         mode: '0700'
 
-    - name: Initialiser les secrets locaux lors du premier déploiement
+    - name: Initialiser ou compléter les secrets locaux de manière idempotente
       ansible.builtin.script:
         cmd: templates/create-secrets.py
         executable: /usr/bin/python3
-        creates: /srv/pfe/secrets/runtime.conf
+      register: secrets_init
+      changed_when: "'CHANGED' in secrets_init.stdout"
       no_log: true
 
     - name: Installer le script d’initialisation des rôles PostgreSQL
@@ -73,6 +82,36 @@
         owner: root
         group: root
         mode: '0644'
+
+    - name: Installer la sauvegarde quotidienne PostgreSQL (rétention 7 jours)
+      ansible.builtin.copy:
+        src: templates/pg-backup.sh
+        dest: /etc/cron.daily/pfe-pg-backup
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Générer la configuration Prometheus
+      ansible.builtin.template:
+        src: monitoring/prometheus.yml.j2
+        dest: /srv/pfe/monitoring/prometheus.yml
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Installer les règles d’alerte Prometheus, Alertmanager et le provisioning Grafana
+      ansible.builtin.copy:
+        src: "templates/monitoring/{{ item }}"
+        dest: "/srv/pfe/monitoring/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - alerts.yml
+        - alertmanager.yml
+        - grafana-datasources.yml
+        - grafana-dashboards.yml
+        - jobizz-overview.json
 
     - name: Activer Docker au démarrage
       ansible.builtin.systemd_service:
@@ -331,6 +370,47 @@
           register: admin_response
           changed_when: false
           failed_when: admin_response.rc != 0 or admin_response.stdout != '404'
+
+        - name: Vérifier que /api/metrics reste fermé depuis l’extérieur
+          ansible.builtin.command:
+            argv: "{{ curl_https + ['--output', '/dev/null', '--write-out', '%{http_code}', 'https://' + hostname + '/api/metrics'] }}"
+          register: metrics_public_response
+          changed_when: false
+          failed_when: metrics_public_response.rc != 0 or metrics_public_response.stdout != '404'
+
+        - name: Démarrer la pile d’observabilité (Prometheus, Alertmanager, Grafana et exporters)
+          ansible.builtin.command:
+            argv: "{{ compose_candidate + ['up', '--detach', '--no-deps', '--force-recreate', '--pull', 'missing', 'postgres-exporter', 'redis-exporter', 'nginx-exporter', 'node-exporter', 'alertmanager', 'prometheus', 'grafana'] }}"
+          register: monitoring_up
+          changed_when: >-
+            monitoring_up.stderr is regex('Creating|Recreating|Starting')
+
+        - name: Attendre que Prometheus soit prêt en boucle locale
+          ansible.builtin.command:
+            argv: [curl, --silent, --show-error, --fail, --max-time, '5', 'http://127.0.0.1:9090/-/ready']
+          register: prom_ready
+          retries: 12
+          delay: 3
+          until: prom_ready.rc == 0
+          changed_when: false
+
+        - name: Attendre que Alertmanager soit prêt en boucle locale
+          ansible.builtin.command:
+            argv: [curl, --silent, --show-error, --fail, --max-time, '5', 'http://127.0.0.1:9093/-/ready']
+          register: am_ready
+          retries: 12
+          delay: 3
+          until: am_ready.rc == 0
+          changed_when: false
+
+        - name: Vérifier la disponibilité HTTPS de Grafana (/grafana/api/health)
+          ansible.builtin.command:
+            argv: "{{ curl_https + ['--fail', 'https://' + hostname + '/grafana/api/health'] }}"
+          register: grafana_response
+          retries: 15
+          delay: 3
+          until: grafana_response.rc == 0 and (grafana_response.stdout | from_json).database == 'ok'
+          changed_when: false
 
       rescue:
         - name: Mémoriser le contrôle qui a échoué
