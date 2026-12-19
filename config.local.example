@@ -7,6 +7,11 @@ DJANGO_DEBUG=True
 DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,testserver
 DJANGO_API_DOCS_ENABLED=True
 
+# Inscription (F01) : page web qui reçoit le lien de confirmation.
+PUBLIC_WEB_URL=http://localhost:5173
+# Les tests utilisent une boîte mémoire. Pour une démo locale, voir backend/README.md.
+DJANGO_EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend
+
 # PostgreSQL Docker. Utiliser un mot de passe URL-safe dans DATABASE_URL.
 POSTGRES_DB=pfe
 POSTGRES_USER=pfe
@@ -19,3 +24,9 @@ REDIS_PASSWORD=
 
 # docker-compose.yml remplace les URLs par les noms de services internes.
 # Pour le venv : définir DJANGO_READ_DOT_ENV=True lors du lancement de Django.
+
+# Assistant IA OpenAI (score candidat F22 et suggestions d'offres étudiant, décision D21).
+# Les données personnelles sont anonymisées avant tout appel ; laisser vide pour désactiver.
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini
+OPENAI_TIMEOUT_SECONDS=20

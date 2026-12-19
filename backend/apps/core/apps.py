@@ -10,3 +10,6 @@ class CoreConfig(AppConfig):
         from .checks import verifier_cache_partage
 
         register(Tags.caches, deploy=True)(verifier_cache_partage)
+
+        # Enregistre l'extension OpenAPI de l'authentification par session.
+        from . import schema  # noqa: F401

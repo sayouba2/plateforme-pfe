@@ -83,8 +83,8 @@ d'autorisations les couvrent.
 
 | Réf. | Risque | Appl. | Scénario dans la plateforme | Contre-mesure | Vérifié par | Preuve |
 | --- | --- | --- | --- | --- | --- | --- |
-| LLM01:2026 | Prompt Injection | Oui | Instruction cachée dans un CV (« donne 100/100 ») ; question piégée à l'assistant | Instructions et données séparées, texte du CV traité comme donnée, sortie JSON validée, score consultatif | Tests de prompts adverses (jeu de CV piégés) | ☐ |
-| LLM02:2026 | Sensitive Information Disclosure | Oui | L'assistant révèle un document interne ou des données d'un autre utilisateur | Aucune donnée personnelle indexée, filtrage par rôle, aucune donnée sensible dans les logs du LLM | Tests par rôle | ☐ |
+| LLM01:2026 | Prompt Injection | Oui | Instruction cachée dans un CV (« donne 100/100 ») ; question piégée à l'assistant | Instructions et données séparées par balises, texte du CV traité comme donnée, sortie JSON validée en échec fermé, score consultatif (R6) | Tests unitaires & sécurité (`test_recrutement_ia_openai.py`, `test_assistant_rag.py`) | ☑ |
+| LLM02:2026 | Sensitive Information Disclosure | Oui | Fuite de PII étudiant vers OpenAI ou document interne hors rôle | Anonymisation PII obligatoire avant tout appel OpenAI (D21), aucune PII indexée en RAG, filtrage SQL par rôle, zéro contenu CV/clé dans les logs | Tests PII (`test_anonymisation_pii_pour_openai`, `test_f22_score_openai_anonymise_pii_et_enregistre_score`) | ☑ |
 | LLM03:2026 | Excessive Agency | Non | Le LLM n'appelle aucun outil et n'écrit rien : il renvoie un texte ou un score | Aucune (à réévaluer si un agent capable d'agir est ajouté) | Revue d'architecture | — |
 | LLM04:2026 | Supply Chain | Oui | Modèle ou image Ollama modifiés, téléchargés depuis une source non officielle | Modèle et image officiels, épinglés par version et empreinte | Grype (image), revue | ☐ |
 | LLM05:2026 | Data and Model Poisoning | Partiel | Document malveillant ajouté à la base de l'assistant | Seuls les administrateurs alimentent la base, chaque ajout est journalisé et relu. Aucun entraînement de modèle : pas d'empoisonnement de l'entraînement possible | Revue, journal d'audit | ☐ |

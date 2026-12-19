@@ -1,0 +1,15 @@
+# Modèle public de configuration locale pour l'application mobile (Expo).
+# À copier localement (ex. cp config.local.example .env.local), compléter avec vos valeurs
+# publiques HTTPS/SPKI, puis charger dans votre shell : set -a; source .env.local; set +a
+# Ne jamais placer de secret dans une variable EXPO_PUBLIC_* ni commiter de fichier .env*.
+
+# Origine HTTPS de l'API (avec ou sans /api/v1 ; trafic HTTP en clair refusé).
+EXPO_PUBLIC_API_URL=https://api.example.org/api/v1
+
+# Deux empreintes SPKI SHA-256 en Base64 séparées par une virgule (clé active + clé de secours distincte).
+# Exemple de calcul depuis le certificat du serveur HTTPS :
+#   openssl s_client -servername api.example.org -connect api.example.org:443 </dev/null 2>/dev/null \
+#     | openssl x509 -pubkey -noout \
+#     | openssl pkey -pubin -outform der \
+#     | openssl dgst -sha256 -binary | openssl base64
+EXPO_PUBLIC_API_SPKI_PINS=REMPLACER_EMPREINTE_ACTIVE_BASE64,REMPLACER_EMPREINTE_SECOURS_BASE64

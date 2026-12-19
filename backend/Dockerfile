@@ -24,6 +24,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
+# Correctifs de sécurité Debian (CVE-2026-150246 / CVE-2026-135901 sur shadow)
+# avant la mise à jour de l'image de base python:3.14-slim.
+RUN apt-get -o Acquire::Retries=3 update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install --yes --no-install-recommends \
+        login.defs=1:4.17.5-0+deb13u1 \
+        passwd=1:4.17.5-0+deb13u1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Les dépendances sont déjà installées dans /opt/venv par l'étape de construction.
 # Retirer pip et le bootstrap ensurepip supprime aussi leurs bibliothèques embarquées,
 # inutiles à l'exécution et auditées par Trivy (msgpack, setuptools, urllib3, etc.).

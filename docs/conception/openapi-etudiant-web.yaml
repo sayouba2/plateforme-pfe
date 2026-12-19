@@ -1,0 +1,521 @@
+openapi: 3.1.0
+
+info:
+  title: Plateforme stages / PFE — Inscription mobile et session web étudiante
+  version: 0.1.0
+  summary: Inscription étudiante sur mobile (F01), confirmation d’adresse et session web (F02).
+  description: |
+    Contrat de l'inscription sur mobile, de la confirmation de l'adresse par e-mail et de la session
+    web étudiante. Toutes les données d'exemple sont fictives.
+
+    ## Session (décision D10)
+    Session Django par cookie. Aucun JWT ni jeton de rafraîchissement côté web, rien dans
+    `localStorage`. Web et API partagent la même origine (D11) : pas de CORS en production.
+
+    | Cookie | Attributs |
+    | --- | --- |
+    | `sessionid` | `HttpOnly`, `Secure` en production, `SameSite=Lax`, `Path=/` |
+    | `csrftoken` | lisible par JavaScript, `Secure` en production, `SameSite=Lax`, `Path=/` |
+
+    ## CSRF
+    1. Appeler `GET /auth/csrf` pour recevoir le cookie `csrftoken`.
+    2. Envoyer sa valeur dans l'en-tête `X-CSRFToken` de chaque `POST` web, y compris la
+       confirmation et la connexion. L'inscription mobile est une opération publique sans session.
+    3. Django renouvelle le jeton à la connexion : relire le cookie avant le `POST` suivant.
+
+    Note d'implémentation : DRF ne vérifie le CSRF que pour un utilisateur déjà authentifié.
+    La confirmation et la connexion l'activent explicitement (`csrf_protect`).
+
+    ## Format des erreurs
+    `{"detail": "...", "code": "..."}`, avec `errors` (messages par champ) pour les réponses 422.
+    Le client s'appuie sur `code`, jamais sur le texte de `detail`. Aucune trace d'erreur.
+
+    | Situation | Statut | `code` |
+    | --- | --- | --- |
+    | Corps JSON illisible | 400 | `MALFORMED_REQUEST` |
+    | Champ absent, invalide, inconnu ou réservé au serveur | 422 | `VALIDATION_ERROR` |
+    | Adresse hors domaine institutionnel | 422 | `VALIDATION_ERROR` |
+    | Mot de passe non conforme | 422 | `VALIDATION_ERROR` |
+    | Lien de confirmation invalide, expiré ou déjà utilisé | 422 | `CONFIRMATION_LINK_INVALID` |
+    | Identifiants invalides | 401 | `INVALID_CREDENTIALS` |
+    | Bon mot de passe, compte en attente ou désactivé | 403 | `ACCOUNT_NOT_ACTIVE` |
+    | Requête de navigateur sur l'inscription mobile | 403 | `STUDENT_REGISTRATION_MOBILE_ONLY` |
+    | Session absente, expirée, révoquée ou compte désactivé depuis la connexion | 401 | `NOT_AUTHENTICATED` |
+    | Rôle non autorisé | 403 | `ROLE_FORBIDDEN` |
+    | Jeton CSRF absent ou invalide | 403 | `CSRF_FAILED` |
+    | Type de contenu autre que JSON | 415 | `UNSUPPORTED_MEDIA_TYPE` |
+    | Limite de débit dépassée (avec `Retry-After`) | 429 | `THROTTLED` |
+
+    Note d'implémentation : par défaut, DRF répond 400 aux erreurs de validation et 403 à une requête
+    sans session. Les statuts 422 et 401 ci-dessus demandent un gestionnaire d'exceptions et un
+    en-tête `WWW-Authenticate` sur la classe d'authentification.
+
+    ## Refus de rôle
+    Aucune des opérations de ce contrat n'est réservée à un rôle : la connexion et `GET /me` sont
+    communes à tous. Les ressources de l'espace étudiant (livrées plus tard) répondront
+    `403 ROLE_FORBIDDEN` à un autre rôle, sans indiquer le rôle attendu. Voir
+    `#/components/responses/RoleForbidden`.
+
+    ## Limites de débit (valeurs proposées)
+    | Opération | Limite |
+    | --- | --- |
+    | Inscription | 5 par heure et par IP |
+    | Confirmation | 10 par minute et par IP |
+    | Connexion | 5 par minute, par IP et par adresse e-mail (normalisée) |
+    | Autres | limites globales de l'API |
+
+    L'IP cliente doit être établie à partir du proxy de confiance (`NUM_PROXIES` de DRF), et non
+    d'un en-tête `X-Forwarded-For` librement fourni par le client.
+
+    ## Points à confirmer en relecture
+    | Point | Proposition de ce contrat |
+    | --- | --- |
+    | Domaine institutionnel | `@uca.ac.ma` (proposition du PRD) |
+    | Saisie invalide : 400 ou 422 | 422, comme le PDF |
+    | Sans session : 401 ou 403 | 401, comme #93 et le PDF |
+    | Compte inactif à la connexion | 403 `ACCOUNT_NOT_ACTIVE` si le mot de passe est correct, sinon 401 (PDF) ; la mention « 401 » de #93 est à corriger |
+    | Valeur du rôle | `etudiant`, comme le code (le PDF écrit `STUDENT`) |
+    | Durée du lien de confirmation | 24 heures, usage unique |
+    | Durée de session | 8 heures (le défaut Django est de 2 semaines) |
+    | Limites de débit | tableau ci-dessus |
+
+servers:
+  - url: /api/v1
+    description: Base de l'API servie par l'origine du site web et configurée dans l'application mobile.
+
+tags:
+  - name: Inscription
+  - name: Session
+
+paths:
+  /auth/csrf:
+    get:
+      tags: [Session]
+      operationId: initialiserCsrf
+      summary: Obtenir le cookie CSRF
+      description: Opération technique préalable aux écritures du parcours web.
+      security: []
+      x-authz: {roles: [PUB], ownership: aucune}
+      responses:
+        '204':
+          description: Cookie `csrftoken` posé, sans corps.
+          headers:
+            Set-Cookie:
+              schema: {type: string}
+              example: csrftoken=jetonfictif; Path=/; SameSite=Lax; Secure
+        '429': {$ref: '#/components/responses/Throttled'}
+
+  /auth/mobile/register/student:
+    post:
+      tags: [Inscription]
+      operationId: inscrireEtudiant
+      summary: Inscrire un étudiant depuis l'application mobile
+      description: |
+        Le serveur fixe le rôle `etudiant` et l'état « en attente », normalise l'adresse
+        (espaces retirés, minuscules) et demande l'envoi d'un e-mail de confirmation.
+
+        La réponse est identique que l'adresse soit nouvelle ou déjà enregistrée. Un compte
+        étudiant en attente reçoit un nouveau lien et conserve son mot de passe d'origine.
+        Les autres comptes existants reçoivent un e-mail d'information. Le formulaire mobile
+        vérifie la répétition du mot de passe avant l'envoi.
+
+        L'API refuse les requêtes portant les en-têtes de navigateur `Origin` ou `Sec-Fetch-Site`.
+        L'ancienne route de création web `/auth/register/student` renvoie `404`.
+      security: []
+      x-authz: {roles: [PUB], ownership: aucune}
+      x-rate-limit: 5/heure/IP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StudentRegistration'}
+            example:
+              email: etudiant.fictif@uca.ac.ma
+              first_name: Amina
+              last_name: Exemple
+              password: "<MOT_DE_PASSE_FICTIF>"
+      responses:
+        '201':
+          description: Demande prise en compte. Aucune information sur l'existence du compte.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Message'}
+              example:
+                detail: Si l'adresse est admissible, un e-mail vient d'être envoyé.
+        '400': {$ref: '#/components/responses/Malformed'}
+        '403':
+          description: Inscription étudiante réservée à l'application mobile.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example:
+                detail: Inscrivez-vous depuis l'application mobile.
+                code: STUDENT_REGISTRATION_MOBILE_ONLY
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422':
+          description: Saisie refusée.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ValidationError'}
+              examples:
+                domaine_externe:
+                  value:
+                    detail: Certains champs sont invalides.
+                    code: VALIDATION_ERROR
+                    errors: {email: [Utilisez votre adresse institutionnelle.]}
+                mot_de_passe_faible:
+                  value:
+                    detail: Certains champs sont invalides.
+                    code: VALIDATION_ERROR
+                    errors: {password: [Le mot de passe doit contenir au moins 12 caractères.]}
+                champ_reserve:
+                  value:
+                    detail: Certains champs sont invalides.
+                    code: VALIDATION_ERROR
+                    errors: {role: [Champ non autorisé.]}
+        '429': {$ref: '#/components/responses/Throttled'}
+
+  /auth/register/student/confirm:
+    post:
+      tags: [Inscription]
+      operationId: confirmerAdresseEtudiant
+      summary: Confirmer l'adresse et activer le compte
+      description: |
+        L'e-mail pointe vers une page web, en HTTPS hors développement :
+        `https://<hôte>/confirmation#token=<jeton>`. Le jeton est placé dans le fragment pour ne pas
+        apparaître dans les journaux du serveur ; la page l'envoie ensuite dans le corps de ce `POST`.
+        Un simple `GET` (antivirus, aperçu de messagerie) n'active rien.
+
+        Le jeton est lié au compte, expire après 24 heures et ne sert qu'une fois. Lien invalide,
+        expiré ou déjà utilisé : même réponse, état du compte inchangé. La confirmation n'ouvre pas
+        de session. Elle ne réactive jamais un compte désactivé. `/auth/activate` reste réservé aux
+        comptes créés par un tiers.
+      security: []
+      x-authz: {roles: [PUB], ownership: jeton de confirmation, csrf: requis}
+      x-rate-limit: 10/minute/IP
+      parameters: [{$ref: '#/components/parameters/CsrfToken'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailConfirmation'}
+            example: {token: jeton-de-confirmation-fictif}
+      responses:
+        '204':
+          description: Compte activé ; l'étudiant peut se connecter.
+        '400': {$ref: '#/components/responses/Malformed'}
+        '403': {$ref: '#/components/responses/CsrfFailed'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422':
+          description: Lien inutilisable, ou corps invalide.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ValidationError'}
+              examples:
+                lien_inutilisable:
+                  value:
+                    detail: Ce lien est invalide, expiré ou déjà utilisé.
+                    code: CONFIRMATION_LINK_INVALID
+                jeton_absent:
+                  value:
+                    detail: Certains champs sont invalides.
+                    code: VALIDATION_ERROR
+                    errors: {token: [Ce champ est obligatoire.]}
+        '429': {$ref: '#/components/responses/Throttled'}
+
+  /auth/login:
+    post:
+      tags: [Session]
+      operationId: ouvrirSession
+      summary: Ouvrir une session Django
+      description: |
+        Le serveur crée un nouvel identifiant de session à chaque connexion. Une adresse inconnue
+        et un mot de passe erroné donnent exactement la même réponse. Succès, échecs et
+        déconnexions sont journalisés sans mot de passe ni identifiant de session.
+      security: []
+      x-authz: {roles: [PUB], ownership: identifiants, csrf: requis}
+      x-rate-limit: 5/minute/IP et adresse
+      parameters: [{$ref: '#/components/parameters/CsrfToken'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Login'}
+            example:
+              email: etudiant.fictif@uca.ac.ma
+              password: "<MOT_DE_PASSE_FICTIF>"
+      responses:
+        '200':
+          description: Session ouverte.
+          headers:
+            Set-Cookie:
+              description: Cookies `sessionid` et `csrftoken` (renouvelé).
+              schema: {type: string}
+              example: sessionid=sessionfictive; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=28800
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Me'}
+              example: &moi
+                id: 42
+                email: etudiant.fictif@uca.ac.ma
+                first_name: Amina
+                last_name: Exemple
+                role: etudiant
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401':
+          description: Identifiants invalides.
+          headers:
+            WWW-Authenticate: {$ref: '#/components/headers/WwwAuthenticate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: Adresse ou mot de passe incorrect., code: INVALID_CREDENTIALS}
+        '403':
+          description: Compte inactif (mot de passe correct) ou échec CSRF.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                compte_inactif:
+                  value: {detail: Ce compte n'est pas actif., code: ACCOUNT_NOT_ACTIVE}
+                csrf:
+                  value: {detail: Vérification CSRF échouée., code: CSRF_FAILED}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422':
+          description: Champ absent, invalide ou inconnu.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ValidationError'}
+              example:
+                detail: Certains champs sont invalides.
+                code: VALIDATION_ERROR
+                errors: {password: [Ce champ est obligatoire.]}
+        '429': {$ref: '#/components/responses/Throttled'}
+
+  /me:
+    get:
+      tags: [Session]
+      operationId: lireUtilisateurConnecte
+      summary: Utilisateur de la session courante
+      description: |
+        Informations minimales pour le premier écran. Le rôle et l'état du compte sont relus en
+        base à chaque requête : une désactivation prend effet immédiatement.
+      security: [{sessionCookie: []}]
+      x-authz: {roles: [ETU, RESP, TUT, ENC, ADM], ownership: compte de la session}
+      responses:
+        '200':
+          description: Utilisateur connecté.
+          headers:
+            Cache-Control:
+              schema: {type: string}
+              example: no-store
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Me'}
+              example: *moi
+        '401': {$ref: '#/components/responses/NotAuthenticated'}
+        '429': {$ref: '#/components/responses/Throttled'}
+
+  /student/me:
+    get:
+      tags: [Session]
+      operationId: lireProfilEtudiantConnecte
+      summary: Profil associé à l’espace étudiant
+      security: [{sessionCookie: []}]
+      x-authz: {roles: [ETU], ownership: compte de la session}
+      responses:
+        '200':
+          description: Profil de l’étudiant connecté.
+          headers:
+            Cache-Control:
+              schema: {type: string}
+              example: no-store
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Me'}
+              example: *moi
+        '401': {$ref: '#/components/responses/NotAuthenticated'}
+        '403': {$ref: '#/components/responses/RoleForbidden'}
+        '429': {$ref: '#/components/responses/Throttled'}
+
+  /auth/logout:
+    post:
+      tags: [Session]
+      operationId: fermerSession
+      summary: Détruire la session côté serveur
+      security: [{sessionCookie: []}]
+      x-authz: {roles: [ETU, RESP, TUT, ENC, ADM], ownership: session courante, csrf: requis}
+      parameters: [{$ref: '#/components/parameters/CsrfToken'}]
+      responses:
+        '204':
+          description: Session détruite et cookie expiré. L'ancien identifiant est refusé.
+          headers:
+            Set-Cookie:
+              schema: {type: string}
+              example: sessionid=""; Path=/; Max-Age=0
+        '401': {$ref: '#/components/responses/NotAuthenticated'}
+        '403': {$ref: '#/components/responses/CsrfFailed'}
+        '429': {$ref: '#/components/responses/Throttled'}
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sessionid
+
+  parameters:
+    CsrfToken:
+      name: X-CSRFToken
+      in: header
+      required: true
+      description: Valeur du cookie `csrftoken`.
+      schema: {type: string}
+      example: jetonfictif
+
+  headers:
+    WwwAuthenticate:
+      schema: {type: string}
+      example: Session
+
+  schemas:
+    StudentRegistration:
+      type: object
+      additionalProperties: false
+      required: [email, first_name, last_name, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 150
+          pattern: '@[Uu][Cc][Aa]\.[Aa][Cc]\.[Mm][Aa]\s*$'
+          description: >-
+            Domaine exact `uca.ac.ma` (sous-domaines refusés). 150 caractères au plus, car
+            l'adresse sert aussi d'identifiant Django.
+        first_name: {type: string, minLength: 1, maxLength: 150}
+        last_name: {type: string, minLength: 1, maxLength: 150}
+        password:
+          type: string
+          writeOnly: true
+          minLength: 12
+          maxLength: 128
+          description: >-
+            Aucune règle de composition. Les validateurs Django refusent aussi les mots de passe
+            courants, entièrement numériques ou proches des informations du compte.
+
+    EmailConfirmation:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: {type: string, writeOnly: true, minLength: 1, maxLength: 512}
+
+    Login:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+        password: {type: string, writeOnly: true, minLength: 1, maxLength: 128}
+
+    Me:
+      type: object
+      additionalProperties: false
+      required: [id, email, first_name, last_name, role]
+      properties:
+        id: {type: integer}
+        email: {type: string, format: email}
+        first_name: {type: string}
+        last_name: {type: string}
+        role:
+          type: string
+          enum:
+            - etudiant
+            - responsable_entreprise
+            - tuteur_entreprise
+            - encadrant_academique
+            - administrateur
+
+    Message:
+      type: object
+      additionalProperties: false
+      required: [detail]
+      properties:
+        detail: {type: string}
+
+    Error:
+      type: object
+      additionalProperties: false
+      required: [detail, code]
+      properties:
+        detail: {type: string}
+        code:
+          type: string
+          enum:
+            - MALFORMED_REQUEST
+            - INVALID_CREDENTIALS
+            - NOT_AUTHENTICATED
+            - ACCOUNT_NOT_ACTIVE
+            - ROLE_FORBIDDEN
+            - CSRF_FAILED
+            - UNSUPPORTED_MEDIA_TYPE
+            - THROTTLED
+
+    ValidationError:
+      type: object
+      additionalProperties: false
+      required: [detail, code]
+      properties:
+        detail: {type: string}
+        code: {type: string, enum: [VALIDATION_ERROR, CONFIRMATION_LINK_INVALID]}
+        errors:
+          type: object
+          description: Messages par champ.
+          additionalProperties:
+            type: array
+            items: {type: string}
+
+  responses:
+    Malformed:
+      description: Corps JSON illisible.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {detail: Requête illisible., code: MALFORMED_REQUEST}
+    NotAuthenticated:
+      description: Session absente, expirée ou révoquée, ou compte désactivé.
+      headers:
+        WWW-Authenticate: {$ref: '#/components/headers/WwwAuthenticate'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {detail: Authentification requise., code: NOT_AUTHENTICATED}
+    CsrfFailed:
+      description: Jeton CSRF absent ou invalide.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {detail: Vérification CSRF échouée., code: CSRF_FAILED}
+    RoleForbidden:
+      description: Rôle non autorisé (ressources réservées à un rôle).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {detail: Action non autorisée., code: ROLE_FORBIDDEN}
+    UnsupportedMediaType:
+      description: Seul `application/json` est accepté.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {detail: Type de contenu non pris en charge., code: UNSUPPORTED_MEDIA_TYPE}
+    Throttled:
+      description: Limite de débit dépassée.
+      headers:
+        Retry-After:
+          description: Secondes à attendre.
+          schema: {type: integer, minimum: 1}
+          example: 60
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {detail: Trop de requêtes. Réessayez plus tard., code: THROTTLED}

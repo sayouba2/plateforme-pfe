@@ -28,8 +28,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: devsecops-${{ github.ref }}
-  cancel-in-progress: true
+  # Azure continue une commande déjà lancée même si le runner disparaît. Les
+  # livraisons actives se terminent avant le lancement de la suivante.
+  group: devsecops-${{ github.ref }}${{ github.repository == 'sayouba2/plateforme-pfe' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop' && vars.PFE_PREPRODUCTION_ENABLED == 'true' && '-preproduction' || '' }}
+  cancel-in-progress: ${{ !(github.repository == 'sayouba2/plateforme-pfe' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop' && vars.PFE_PREPRODUCTION_ENABLED == 'true') }}
 
 env:
   PYTHON_VERSION: "3.14" # aligné sur l'image python:3.14-slim
@@ -116,7 +118,7 @@ jobs:
           test "$bloquants" -eq 0
       - name: Publier Opengrep dans l'onglet Security
         if: always() && hashFiles('opengrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: opengrep.sarif
           category: opengrep
@@ -268,6 +270,10 @@ jobs:
       - name: Vérification TypeScript
         working-directory: ${{ matrix.app }}
         run: npm run typecheck
+      - name: Tests web
+        if: matrix.app == 'web'
+        working-directory: web
+        run: npm test
       - name: Compatibilité des dépendances Expo
         if: matrix.app == 'mobile'
         working-directory: mobile
@@ -275,6 +281,20 @@ jobs:
       - name: Compiler le web ou exporter les bundles Android et iOS
         working-directory: ${{ matrix.app }}
         run: npm run build
+      - name: Conserver le build web validé pour la livraison
+        if: >-
+          matrix.app == 'web' &&
+          github.repository == 'sayouba2/plateforme-pfe' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          github.ref == 'refs/heads/develop' &&
+          vars.PFE_PREPRODUCTION_ENABLED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
 
   # --- Vulnerability Scanning + durcissement : Dockerfile (Hadolint), inventaire des composants
   # de l'image (SBOM CycloneDX, Syft) et vulnérabilités de ce SBOM (Grype)
@@ -282,6 +302,8 @@ jobs:
     name: Image Docker (Hadolint, Syft, Grype)
     needs: [secrets, opengrep, dependencies, tests]
     runs-on: ubuntu-latest
+    outputs:
+      backend-artifact: ${{ steps.backend-artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -327,10 +349,12 @@ jobs:
           name: sbom-backend
           path: sbom-backend.cdx.json
           retention-days: 90
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: backend-artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: backend-image
+          name: backend-image-${{ github.run_attempt }}
           path: backend-image.tar
+          if-no-files-found: error
           retention-days: 1
 
   # --- Pratique : DAST (OWASP ZAP) sur l'API démarrée, piloté par le plan versionné
@@ -345,7 +369,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: backend-image
+          artifact-ids: ${{ needs.image.outputs.backend-artifact }}
+          merge-multiple: true
       - name: Démarrer l'API
         run: |
           docker load -i backend-image.tar
@@ -399,6 +424,181 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # audits en ligne : actions vulnérables ou usurpées
         run: zizmor .github/workflows
+
+  infrastructure:
+    name: Configuration Terraform et Ansible
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - name: Valider Terraform sans accès à Azure
+        run: |
+          terraform -chdir=infra/terraform fmt -check -recursive
+          terraform -chdir=infra/terraform init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/terraform validate
+      - name: Valider la syntaxe de livraison
+        run: |
+          ansible-playbook -i localhost, -c local --syntax-check infra/deployment/playbook.yml
+          bash -n infra/deployment/run-command.sh
+          bash infra/deployment/test-run-command.sh
+
+  publish:
+    name: Publication des images signées (GHCR)
+    needs: [secrets, opengrep, sonarqube, dependencies, tests, frontend, image, dast, workflows, infrastructure]
+    if: >-
+      github.repository == 'sayouba2/plateforme-pfe' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/develop' &&
+      vars.PFE_PREPRODUCTION_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      packages: write
+      id-token: write
+    outputs:
+      backend-image: ${{ steps.images.outputs.backend-image }}
+      web-image: ${{ steps.images.outputs.web-image }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.image.outputs.backend-artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/backend
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: ${{ runner.temp }}/web
+      - name: Préparer l’image auditée et l’artefact statique
+        run: |
+          docker load -i "$RUNNER_TEMP/backend/backend-image.tar"
+          test -s "$RUNNER_TEMP/web/index.html"
+          docker build --tag pfe-web:ci --file - "$RUNNER_TEMP/web" <<'DOCKERFILE'
+          FROM scratch
+          LABEL org.opencontainers.image.source="https://github.com/sayouba2/plateforme-pfe"
+          COPY . /site/
+          USER 65534:65534
+          CMD ["/artefact-statique"]
+          DOCKERFILE
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Publier et signer les images par empreinte
+        id: images
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          trap 'docker logout ghcr.io' EXIT
+
+          for composant in backend web; do
+            depot="ghcr.io/${GITHUB_REPOSITORY,,}-$composant"
+            etiquette="$depot:$GITHUB_SHA"
+            docker tag "pfe-$composant:ci" "$etiquette"
+            for tentative in 1 2 3; do
+              if docker push "$etiquette"; then
+                break
+              fi
+              if (( tentative == 3 )); then
+                exit 1
+              fi
+              sleep 5
+            done
+            empreintes=$(docker image inspect "$etiquette" --format '{{json .RepoDigests}}')
+            reference=$(jq -er --arg prefixe "$depot@" \
+              'map(select(startswith($prefixe))) | if length == 1 then .[0] else error("empreinte ambiguë") end' \
+              <<< "$empreintes")
+            cosign sign --yes "$reference"
+            printf '%s-image=%s\n' "$composant" "$reference" >> "$GITHUB_OUTPUT"
+          done
+
+  deploy-preproduction:
+    name: Livraison Azure en préproduction
+    needs: [publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    environment: preproduction
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Vérifier les signatures et préparer le script Ansible
+        env:
+          BACKEND_IMAGE: ${{ needs.publish.outputs.backend-image }}
+          WEB_IMAGE: ${{ needs.publish.outputs.web-image }}
+          PFE_HOSTNAME: ${{ vars.PFE_HOSTNAME }}
+        run: |
+          identite="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/devsecops.yml@refs/heads/develop"
+          cosign verify \
+            --certificate-identity "$identite" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-sha "$GITHUB_SHA" \
+            "$BACKEND_IMAGE" "$WEB_IMAGE" > /dev/null
+          bash infra/deployment/run-command.sh \
+            "$BACKEND_IMAGE" "$WEB_IMAGE" "$PFE_HOSTNAME" "$GITHUB_SHA" "$RUNNER_TEMP/deploy.sh"
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Livrer la version courante de develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
+        run: |
+          version_courante=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq '.object.sha')
+          unset GH_TOKEN
+          if [[ "$version_courante" != "$GITHUB_SHA" ]]; then
+            echo "::error::Une version plus récente de develop est disponible."
+            exit 1
+          fi
+          az vm run-command invoke \
+            --resource-group "${AZURE_RESOURCE_GROUP:?Variable AZURE_RESOURCE_GROUP manquante}" \
+            --name "${AZURE_VM_NAME:?Variable AZURE_VM_NAME manquante}" \
+            --command-id RunShellScript \
+            --scripts "@$RUNNER_TEMP/deploy.sh" \
+            --only-show-errors --output json > "$RUNNER_TEMP/run-command.json"
+          if ! jq -e --arg succes "PFE_DEPLOYED:$GITHUB_SHA" \
+            'any(.value[]?.message; split("\n") | any(. == $succes))' \
+            "$RUNNER_TEMP/run-command.json" > /dev/null; then
+            echo "::error::La VM n'a pas confirmé la livraison. Consulter le journal Azure Run Command sur la VM."
+            exit 1
+          fi
+      - name: Vérifier l’accès public au web et la santé de l’API
+        shell: bash
+        env:
+          PFE_HOSTNAME: ${{ vars.PFE_HOSTNAME }}
+          BACKEND_IMAGE: ${{ needs.publish.outputs.backend-image }}
+          WEB_IMAGE: ${{ needs.publish.outputs.web-image }}
+        run: |
+          statut_web=$(curl --fail --silent --show-error --retry 3 --max-time 15 \
+            --output /dev/null --write-out '%{http_code}' "https://$PFE_HOSTNAME/")
+          test "$statut_web" = 200
+          curl --fail --silent --show-error --retry 3 --max-time 15 \
+            "https://$PFE_HOSTNAME/api/health/" | jq -e '.status == "ok"'
+          {
+            printf '### Préproduction Azure\n\n'
+            printf -- '- Site [https://%s/](https://%s/)\n' "$PFE_HOSTNAME" "$PFE_HOSTNAME"
+            printf -- '- Commit `%s`\n' "$GITHUB_SHA"
+            printf -- '- API `%s`\n' "$BACKEND_IMAGE"
+            printf -- '- Web `%s`\n' "$WEB_IMAGE"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # --- Pratique : Collaboration. Une issue par problème, commune à main et develop.
   open-issue:

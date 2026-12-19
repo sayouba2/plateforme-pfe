@@ -1,0 +1,378 @@
+---
+- name: Déployer la plateforme PFE sur la VM de préproduction
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: true
+  vars:
+    hostname: "{{ lookup('ansible.builtin.env', 'PFE_HOSTNAME') }}"
+    backend_image: "{{ lookup('ansible.builtin.env', 'BACKEND_IMAGE') }}"
+    web_image: "{{ lookup('ansible.builtin.env', 'WEB_IMAGE') }}"
+    release_sha: "{{ lookup('ansible.builtin.env', 'RELEASE_SHA') }}"
+    dns_label: '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+    hostname_pattern: '^(?=.{1,253}$){{ dns_label }}(?:\.{{ dns_label }})+$'
+    image_pattern: '^ghcr\.io/[a-z0-9]+(?:[._-][a-z0-9]+)*/[a-z0-9]+(?:[._-][a-z0-9]+)*@sha256:[0-9a-f]{64}$'
+    compose_base: [docker, compose, --project-name, pfe, --env-file, /srv/pfe/secrets/runtime.conf, --file]
+    compose_candidate: "{{ compose_base + [release.path + '/compose.yml'] }}"
+    curl_https: [curl, --silent, --show-error, --noproxy, '*', --max-time, '8', --resolve, '{{ hostname }}:443:127.0.0.1']
+    django_dependency_check: >-
+      from django.core.cache import cache;
+      from django.contrib.auth import get_user_model;
+      list(get_user_model().objects.values_list('pk', flat=True)[:1]);
+      cache.set('deployment-probe', 'ok', 20);
+      healthy = cache.get('deployment-probe') == 'ok';
+      cache.delete('deployment-probe');
+      raise SystemExit(not healthy)
+
+  tasks:
+    - name: Valider le domaine et les références immuables à livrer
+      ansible.builtin.assert:
+        that:
+          - hostname is match(hostname_pattern)
+          - backend_image is match(image_pattern)
+          - web_image is match(image_pattern)
+          - release_sha is match('^[0-9a-f]{40}$')
+        quiet: true
+
+    - name: Installer les paquets Ubuntu nécessaires
+      ansible.builtin.apt:
+        name: [ca-certificates, certbot, curl, docker.io, docker-compose-v2, nginx]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 180
+
+    - name: Préparer les répertoires de déploiement et de validation ACME
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop: [/srv/pfe, /srv/pfe/releases, /var/www/pfe-acme, /etc/letsencrypt/renewal-hooks/deploy]
+
+    - name: Créer la boîte locale de préproduction accessible uniquement au processus Django
+      ansible.builtin.file:
+        path: /srv/pfe/mail
+        state: directory
+        owner: '10001'
+        group: root
+        mode: '0700'
+
+    - name: Initialiser les secrets locaux lors du premier déploiement
+      ansible.builtin.script:
+        cmd: templates/create-secrets.py
+        executable: /usr/bin/python3
+        creates: /srv/pfe/secrets/runtime.conf
+      no_log: true
+
+    - name: Installer le script d’initialisation des rôles PostgreSQL
+      ansible.builtin.copy:
+        src: templates/init-db.sql
+        dest: /srv/pfe/init-db.sql
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Activer Docker au démarrage
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Examiner la version active sans suivre son lien
+      ansible.builtin.stat:
+        path: /srv/pfe/current
+        follow: false
+      register: current
+
+    - name: Mémoriser la version active pour le retour arrière
+      ansible.builtin.set_fact:
+        previous_release: "{{ current.stat.lnk_source | default('') }}"
+
+    - name: Vérifier la structure du lien de la version active
+      ansible.builtin.assert:
+        that:
+          - not current.stat.exists or previous_release is match('^/srv/pfe/releases/[0-9a-f]{40}-[a-z0-9_]+$')
+        quiet: true
+
+    - name: Préparer Nginx et le certificat
+      block:
+        - name: Retirer le site Nginx livré par défaut sur la VM dédiée
+          ansible.builtin.file:
+            path: /etc/nginx/sites-enabled/default
+            state: absent
+
+        - name: Vérifier si le certificat public est déjà présent
+          ansible.builtin.stat:
+            path: "/etc/letsencrypt/live/{{ hostname }}/fullchain.pem"
+            follow: true
+            get_checksum: false
+            get_mime: false
+          register: certificate
+
+        - name: Installer le serveur HTTP pour le premier défi ACME
+          ansible.builtin.template:
+            src: nginx.conf.j2
+            dest: /etc/nginx/sites-enabled/pfe.conf
+            owner: root
+            group: root
+            mode: '0644'
+          vars:
+            tls_enabled: false
+          when: not certificate.stat.exists
+
+        - name: Vérifier la configuration HTTP de Nginx
+          ansible.builtin.command: nginx -t -q
+          changed_when: false
+          when: not certificate.stat.exists
+
+        - name: Servir le défi HTTP avec Nginx
+          ansible.builtin.systemd_service:
+            name: nginx
+            state: reloaded
+            enabled: true
+          when: not certificate.stat.exists
+
+        - name: Demander le premier certificat HTTPS public
+          ansible.builtin.command:
+            argv:
+              - certbot
+              - certonly
+              - --webroot
+              - --webroot-path=/var/www/pfe-acme
+              - --non-interactive
+              - --agree-tos
+              - --register-unsafely-without-email
+              - --cert-name
+              - "{{ hostname }}"
+              - --domains
+              - "{{ hostname }}"
+          when: not certificate.stat.exists
+
+        - name: Installer le point d’entrée définitif HTTPS
+          ansible.builtin.template:
+            src: nginx.conf.j2
+            dest: /etc/nginx/sites-enabled/pfe.conf
+            owner: root
+            group: root
+            mode: '0644'
+          vars:
+            tls_enabled: true
+          register: nginx_https
+
+        - name: Vérifier la configuration Nginx
+          ansible.builtin.command: nginx -t -q
+          changed_when: false
+
+        - name: Activer la configuration HTTPS de Nginx
+          ansible.builtin.systemd_service:
+            name: nginx
+            state: "{{ 'reloaded' if nginx_https.changed else 'started' }}"
+            enabled: true
+
+        - name: Recharger Nginx après chaque renouvellement de certificat
+          ansible.builtin.copy:
+            dest: /etc/letsencrypt/renewal-hooks/deploy/reload-nginx
+            content: |
+              #!/bin/sh
+              exec systemctl reload nginx
+            owner: root
+            group: root
+            mode: '0755'
+
+        - name: Activer le renouvellement automatique du certificat
+          ansible.builtin.systemd_service:
+            name: certbot.timer
+            state: started
+            enabled: true
+
+    - name: Déployer la nouvelle version et revenir à la précédente en cas d’échec
+      block:
+        - name: Télécharger les images par digest depuis GHCR
+          ansible.builtin.command:
+            argv: [docker, image, pull, '{{ item }}']
+          loop: ['{{ backend_image }}', '{{ web_image }}']
+          register: image_pull
+          changed_when: "'Downloaded newer image' in image_pull.stdout"
+
+        - name: Générer un répertoire séparé pour cette tentative de livraison
+          ansible.builtin.tempfile:
+            path: /srv/pfe/releases
+            prefix: "{{ release_sha }}-"
+            state: directory
+          register: release
+
+        - name: Générer la configuration Compose pour le digest de cette version
+          ansible.builtin.template:
+            src: compose.yml.j2
+            dest: "{{ release.path }}/compose.yml"
+            owner: root
+            group: root
+            mode: '0600'
+
+        - name: Vérifier Compose sans afficher les variables interpolées
+          ansible.builtin.command:
+            argv: "{{ compose_candidate + ['config', '--quiet'] }}"
+          changed_when: false
+          no_log: true
+
+        - name: Préparer le dossier du site
+          ansible.builtin.file:
+            path: "{{ release.path }}/web"
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'
+
+        - name: Extraire le site sans démarrer son conteneur
+          block:
+            - name: Créer le conteneur d’extraction isolé
+              ansible.builtin.command:
+                argv: [docker, create, --network, none, --entrypoint, /unused, '{{ web_image }}']
+              register: web_container
+
+            - name: Copier les fichiers de l’artefact React
+              ansible.builtin.command:
+                argv: [docker, cp, '{{ web_container.stdout }}:/site/.', '{{ release.path }}/web/']
+
+            - name: Rechercher des liens ou des fichiers spéciaux dans le site
+              ansible.builtin.command:
+                argv: [find, '{{ release.path }}/web', '!', '(', -type, d, -o, -type, f, ')', -print, -quit]
+              register: unsafe_file
+              changed_when: false
+
+            - name: Vérifier la présence de l’index du site
+              ansible.builtin.stat:
+                path: "{{ release.path }}/web/index.html"
+                get_checksum: false
+                get_mime: false
+              register: web_index
+
+            - name: Refuser une arborescence web invalide
+              ansible.builtin.assert:
+                that:
+                  - unsafe_file.stdout == ''
+                  - web_index.stat.isreg | default(false)
+                  - web_index.stat.size > 0
+                quiet: true
+          always:
+            - name: Supprimer le conteneur d’extraction
+              ansible.builtin.command:
+                argv: [docker, rm, '{{ web_container.stdout }}']
+              when: web_container is defined and web_container.rc == 0
+
+        - name: Démarrer PostgreSQL et Redis et attendre leurs sondes
+          ansible.builtin.command:
+            argv: "{{ compose_candidate + ['up', '--detach', '--wait', '--wait-timeout', '90', '--pull', 'missing', 'db', 'redis'] }}"
+          register: storage_up
+          changed_when: >-
+            storage_up.stderr is regex('Creating|Recreating|Starting')
+
+        - name: Exécuter les contrôles Django de déploiement
+          ansible.builtin.command:
+            argv: "{{ compose_candidate + ['run', '--rm', '--no-deps', 'api', 'python', 'manage.py', 'check', '--deploy', '--fail-level', 'WARNING'] }}"
+          changed_when: false
+          no_log: true
+
+        - name: Appliquer les migrations Django
+          ansible.builtin.command:
+            argv: "{{ compose_candidate + ['run', '--rm', '--no-deps', 'migrate'] }}"
+          register: migration
+          changed_when: "'Applying ' in migration.stdout"
+          no_log: true
+
+        - name: Vérifier que le rôle Django peut lire le schéma migré et utiliser Redis
+          ansible.builtin.command:
+            argv: "{{ compose_candidate + ['run', '--rm', '--no-deps', 'api', 'python', 'manage.py', 'shell', '-c', django_dependency_check] }}"
+          changed_when: false
+          no_log: true
+
+        - name: Marquer le début du remplacement de l’API
+          ansible.builtin.set_fact:
+            api_switch_started: true
+
+        - name: Remplacer l’API et attendre sa sonde de santé
+          ansible.builtin.command:
+            argv: "{{ compose_candidate + ['up', '--detach', '--no-deps', '--wait', '--wait-timeout', '90', '--pull', 'never', 'api'] }}"
+          register: api_up
+          changed_when: >-
+            api_up.stderr is regex('Creating|Recreating|Starting')
+
+        - name: Ouvrir la lecture du site au serveur Nginx
+          ansible.builtin.file:
+            path: "{{ release.path }}"
+            state: directory
+            mode: '0755'
+
+        - name: Activer les fichiers web de la nouvelle version
+          ansible.builtin.file:
+            path: /srv/pfe/current
+            src: "{{ release.path }}"
+            state: link
+
+        - name: Vérifier l’API au travers de Nginx et du certificat public
+          ansible.builtin.command:
+            argv: "{{ curl_https + ['--fail', 'https://' + hostname + '/api/health/'] }}"
+          register: api_response
+          changed_when: false
+          failed_when: api_response.rc != 0 or (api_response.stdout | from_json).status != 'ok'
+
+        - name: Vérifier la page React au travers de Nginx et du certificat public
+          ansible.builtin.command:
+            argv: "{{ curl_https + ['--fail', 'https://' + hostname + '/'] }}"
+          register: web_response
+          changed_when: false
+          failed_when: web_response.rc != 0 or 'id="root"' not in web_response.stdout
+
+        - name: Vérifier que l’administration Django reste fermée
+          ansible.builtin.command:
+            argv: "{{ curl_https + ['--output', '/dev/null', '--write-out', '%{http_code}', 'https://' + hostname + '/admin/'] }}"
+          register: admin_response
+          changed_when: false
+          failed_when: admin_response.rc != 0 or admin_response.stdout != '404'
+
+      rescue:
+        - name: Mémoriser le contrôle qui a échoué
+          ansible.builtin.set_fact:
+            failed_task_name: "{{ ansible_failed_task.name }}"
+
+        - name: Réactiver les fichiers web précédents
+          ansible.builtin.file:
+            path: /srv/pfe/current
+            src: "{{ previous_release }}"
+            state: link
+          when: api_switch_started | default(false) and previous_release != ''
+
+        - name: Redémarrer l’API de la version précédente avec le même stockage
+          ansible.builtin.command:
+            argv: "{{ compose_base + [previous_release + '/compose.yml', 'up', '--detach', '--no-deps', '--wait', '--wait-timeout', '90', 'api'] }}"
+          when: api_switch_started | default(false) and previous_release != ''
+
+        - name: Vérifier l’accès au schéma et au cache après le retour arrière
+          ansible.builtin.command:
+            argv: "{{ compose_base + [previous_release + '/compose.yml', 'run', '--rm', '--no-deps', 'api', 'python', 'manage.py', 'shell', '-c', django_dependency_check] }}"
+          changed_when: false
+          no_log: true
+          when: api_switch_started | default(false) and previous_release != ''
+
+        - name: Retirer le lien web si le premier déploiement a échoué
+          ansible.builtin.file:
+            path: /srv/pfe/current
+            state: absent
+          when: api_switch_started | default(false) and previous_release == ''
+
+        - name: Retirer l’API si le premier déploiement a échoué
+          ansible.builtin.command:
+            argv: "{{ compose_candidate + ['rm', '--stop', '--force', 'api'] }}"
+          when: api_switch_started | default(false) and previous_release == ''
+
+        - name: Supprimer les fichiers de la tentative qui a échoué
+          ansible.builtin.file:
+            path: "{{ release.path }}"
+            state: absent
+          when: release.path is defined
+
+        - name: Signaler l’échec du déploiement à GitHub Actions
+          ansible.builtin.fail:
+            msg: "La livraison a échoué à l’étape « {{ failed_task_name }} »."

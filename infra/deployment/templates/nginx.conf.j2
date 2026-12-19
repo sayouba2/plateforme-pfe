@@ -1,0 +1,91 @@
+server_names_hash_bucket_size 256;
+limit_req_zone $binary_remote_addr zone=pfe_api:10m rate=10r/s;
+log_format pfe_access '$time_iso8601 $request_method $status $body_bytes_sent $request_time';
+
+server {
+    listen 80 default_server;
+    server_name _;
+    access_log off;
+    return 444;
+}
+
+server {
+    listen 80;
+    server_name {{ hostname }};
+    server_tokens off;
+    access_log /var/log/nginx/pfe-access.log pfe_access;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/pfe-acme;
+        try_files $uri =404;
+    }
+
+    location / {
+{% if tls_enabled | bool %}
+        return 308 https://{{ hostname }}$request_uri;
+{% else %}
+        return 503;
+{% endif %}
+    }
+}
+{% if tls_enabled | bool %}
+
+server {
+    listen 443 ssl default_server;
+    server_name _;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_reject_handshake on;
+}
+
+server {
+    listen 443 ssl;
+    server_name {{ hostname }};
+    server_tokens off;
+    access_log /var/log/nginx/pfe-access.log pfe_access;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_certificate /etc/letsencrypt/live/{{ hostname }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ hostname }}/privkey.pem;
+
+    root /srv/pfe/current/web;
+    disable_symlinks on from=$document_root;
+    client_max_body_size 5m;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header X-Frame-Options "DENY" always;
+
+    location ~* ^/admin(?:/|$) {
+        return 404;
+    }
+
+    location /api/ {
+        limit_req zone=pfe_api burst=20 nodelay;
+        limit_req_status 429;
+        limit_req_log_level notice;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header X-Frame-Options;
+    }
+
+    location = /index.html {
+        expires -1;
+        try_files /index.html =503;
+    }
+
+    location /assets/ {
+        try_files $uri =404;
+    }
+
+    # L’index et les assets sont remplacés ensemble par le lien de la version active.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+{% endif %}

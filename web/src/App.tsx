@@ -1,45 +1,180 @@
+import { useEffect } from 'react'
 import './App.css'
+import './workspace-components.css'
+import { homePathFor } from './auth/routeGuard.ts'
+import { adminSections } from './components/admin/adminSections.ts'
+import { companySectionForPath, COMPANY_SECTIONS } from './components/company/companySections.ts'
+import { AuthenticatedRoute } from './components/layout/AuthenticatedRoute.tsx'
+import { AuthLayout } from './components/layout/AuthLayout.tsx'
+import { CompanyRoute } from './components/layout/CompanyRoute.tsx'
+import { ProtectedRoute } from './components/layout/ProtectedRoute.tsx'
+import { studentSections, supervisorSections, tutorSections } from './components/layout/workspaceRoutes.ts'
+import { AuthProvider } from './context/AuthContext.tsx'
+import { AdminSpacePage } from './pages/AdminSpacePage.tsx'
+import { CompanyOffersPage } from './pages/CompanyOffersPage.tsx'
+import { ConfirmCompanyEmailPage } from './pages/ConfirmCompanyEmailPage.tsx'
+import { ConfirmEmailPage } from './pages/ConfirmEmailPage.tsx'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage.tsx'
+import { LoginPage } from './pages/LoginPage.tsx'
+import { MfaPage } from './pages/MfaPage.tsx'
+import { OfferDetailPage } from './pages/OfferDetailPage.tsx'
+import { OfferFormPage } from './pages/OfferFormPage.tsx'
+import { OffersCatalogPage } from './pages/OffersCatalogPage.tsx'
+import { ProfilePage } from './pages/ProfilePage.tsx'
+import { RegisterCompanyPage } from './pages/RegisterCompanyPage.tsx'
+import { ResetPasswordPage } from './pages/ResetPasswordPage.tsx'
+import { StudentSpacePage } from './pages/StudentSpacePage.tsx'
+import { SupervisorSpacePage } from './pages/SupervisorSpacePage.tsx'
+import { TutorSpacePage } from './pages/TutorSpacePage.tsx'
+import { useAppRouter, type NavigateOptions } from './router/useAppRouter.ts'
 
-const etapes = [
-  { numero: '01', titre: 'Trouver son stage', description: 'Des offres aux candidatures, préparez votre prochaine expérience.' },
-  { numero: '02', titre: 'Préparer sa convention', description: 'Un parcours partagé avec votre entreprise et votre établissement.' },
-  { numero: '03', titre: 'Avancer ensemble', description: 'Gardez le lien avec vos encadrants tout au long de votre stage.' },
-]
+interface RedirectProps {
+  readonly to: string
+  readonly onNavigate: (path: string, options?: NavigateOptions) => void
+}
+
+function Redirect({ to, onNavigate }: RedirectProps) {
+  useEffect(() => {
+    onNavigate(to, { replace: true })
+  }, [to, onNavigate])
+
+  return null
+}
+
+function AppRoutes() {
+  const { pathname, navigate } = useAppRouter()
+
+  if (pathname === '/connexion' || pathname === '/login') {
+    return <LoginPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/inscription' || pathname === '/register') {
+    return <Redirect to="/connexion" onNavigate={navigate} />
+  }
+
+  if (pathname === '/inscription-entreprise') {
+    return <RegisterCompanyPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/confirmation') {
+    return <ConfirmEmailPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/confirmation-entreprise') {
+    return <ConfirmCompanyEmailPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/mot-de-passe-oublie') {
+    return <ForgotPasswordPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/reinitialiser-mot-de-passe') {
+    return <ResetPasswordPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/mfa') {
+    return <MfaPage onNavigate={navigate} />
+  }
+
+  if (pathname === '/profil') {
+    return <ProfilePage onNavigate={navigate} />
+  }
+
+  const supervisorSection = supervisorSections.find(({ path }) => path === pathname)
+  if (supervisorSection) {
+    return <SupervisorSpacePage onNavigate={navigate} section={supervisorSection.id} />
+  }
+
+  const tutorSection = tutorSections.find(({ path }) => path === pathname)
+  if (tutorSection) {
+    return <TutorSpacePage onNavigate={navigate} section={tutorSection.id} />
+  }
+
+  const studentSection = studentSections.find(({ path }) => path === pathname)
+  if (studentSection) {
+    return (
+      <ProtectedRoute onNavigate={navigate}>
+        {(profile, refresh) => (
+          <StudentSpacePage user={profile} onRefresh={refresh} onNavigate={navigate} section={studentSection.id} />
+        )}
+      </ProtectedRoute>
+    )
+  }
+
+  if (pathname === '/offres') {
+    return (
+      <AuthenticatedRoute onNavigate={navigate} redirectCompanyTo={COMPANY_SECTIONS[1].path}>
+        {(user) => <OffersCatalogPage user={user} onNavigate={navigate} />}
+      </AuthenticatedRoute>
+    )
+  }
+
+  const catalogOfferMatch = /^\/offres\/([1-9]\d*)$/.exec(pathname)
+  if (catalogOfferMatch) {
+    return (
+      <AuthenticatedRoute onNavigate={navigate} redirectCompanyTo={COMPANY_SECTIONS[1].path}>
+        {() => <OfferDetailPage offerId={Number(catalogOfferMatch[1])} onNavigate={navigate} />}
+      </AuthenticatedRoute>
+    )
+  }
+
+  const adminSection = adminSections.find(({ path }) => path === pathname)
+  if (adminSection) {
+    return <AdminSpacePage onNavigate={navigate} initialSection={adminSection.id} />
+  }
+
+  const companySection = companySectionForPath(pathname)
+  if (companySection) {
+    return (
+      <CompanyRoute onNavigate={navigate}>
+        <CompanyOffersPage onNavigate={navigate} initialSection={companySection} />
+      </CompanyRoute>
+    )
+  }
+
+  const offerMatch = /^\/espace-entreprise\/offres\/(nouvelle|[1-9]\d*)$/.exec(pathname)
+  if (offerMatch) {
+    const offerId = offerMatch[1] === 'nouvelle' ? null : Number(offerMatch[1])
+    return (
+      <CompanyRoute onNavigate={navigate}>
+        <OfferFormPage offerId={offerId} onNavigate={navigate} />
+      </CompanyRoute>
+    )
+  }
+
+  return (
+    <AuthenticatedRoute onNavigate={navigate}>
+      {(user) => {
+        const workspacePath = homePathFor(user.role)
+        if (pathname === '/') {
+          return <Redirect to={workspacePath} onNavigate={navigate} />
+        }
+
+        return (
+          <AuthLayout titre="Page introuvable">
+            <div className="auth-actions-centre">
+              <a
+                className="bouton-auth-principal"
+                href={workspacePath}
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigate(workspacePath)
+                }}
+              >
+                Retour à mon espace
+              </a>
+            </div>
+          </AuthLayout>
+        )
+      }}
+    </AuthenticatedRoute>
+  )
+}
 
 export default function App() {
   return (
-    <div className="page">
-      <header className="entete">
-        <a className="marque" href="#accueil" aria-label="Plateforme PFE, accueil">
-          <span className="monogramme" aria-hidden="true">P</span>
-          Plateforme PFE
-        </a>
-        <span className="statut">Ouverture prochaine</span>
-      </header>
-      <main id="accueil">
-        <section className="introduction" aria-labelledby="titre">
-          <p className="surtitre">Stages · Projets de fin d’études</p>
-          <h1 id="titre">Votre stage,<br /><span>un parcours accompagné.</span></h1>
-          <p className="description">
-            Un espace commun pour les étudiants, les entreprises et les encadrants.
-            De la première candidature à l’évaluation finale.
-          </p>
-          <p className="information">Votre espace de gestion des stages est en préparation.</p>
-        </section>
-        <section aria-labelledby="parcours">
-          <h2 id="parcours" className="titre-parcours">Chaque étape compte.</h2>
-          <ol className="etapes">
-            {etapes.map((etape) => (
-              <li key={etape.numero}>
-                <span className="numero" aria-hidden="true">{etape.numero}</span>
-                <h3>{etape.titre}</h3>
-                <p>{etape.description}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-      </main>
-      <footer>FST Marrakech · Stages et projets de fin d’études</footer>
-    </div>
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
   )
 }

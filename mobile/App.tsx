@@ -1,61 +1,165 @@
+import {
+  Poppins_400Regular,
+  Poppins_500Medium,
+  Poppins_600SemiBold,
+  Poppins_700Bold,
+  useFonts,
+} from '@expo-google-fonts/poppins';
 import { StatusBar } from 'expo-status-bar';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-const etapes = [
-  ['01', 'Trouver son stage', 'Préparez votre prochaine expérience professionnelle.'],
-  ['02', 'Préparer sa convention', 'Construisez votre parcours avec votre entreprise et votre établissement.'],
-  ['03', 'Avancer ensemble', 'Gardez le lien avec vos encadrants tout au long de votre stage.'],
-] as const;
+import { DonneesProvider } from './src/donnees';
+import { MenuLateral } from './src/Menu';
+import { NavProvider, Routeur, useNav, type Ecrans, type NomRoute } from './src/nav';
+import { onboardingVu } from './src/onboarding';
+import { HomeEcran } from './src/screens/Accueil';
+import {
+  ForgotEcran,
+  LoginEcran,
+  RegisterEcran,
+  ResetDoneEcran,
+  ResetEcran,
+  VerifyEcran,
+} from './src/screens/Auth';
+import { ApplicationDetailEcran, ApplicationsEcran } from './src/screens/Candidatures';
+import { OnboardingEcran, SplashEcran } from './src/screens/Entree';
+import {
+  CategoriesEcran,
+  CategoryEcran,
+  CompaniesEcran,
+  CompanyEcran,
+  SavedEcran,
+} from './src/screens/Explorer';
+import { AssistantEcran, MessagesEcran } from './src/screens/Messagerie';
+import { ApplyEcran, ApplySuccessEcran, JobEcran } from './src/screens/Offre';
+import { EditProfileEcran, ProfileEcran, ResumeEcran } from './src/screens/Profil';
+import { QuizRolesEcran, QuizTypesEcran } from './src/screens/Quiz';
+import { FiltersEcran, ResultsEcran, SearchEcran } from './src/screens/Recherche';
+import { ChangePasswordEcran, PreferencesEcran, SettingsEcran } from './src/screens/Reglages';
+import { StageEcran } from './src/screens/Stage';
+import { SessionProvider, useSession } from './src/session-context';
 
-export default function App() {
-  return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.page}>
+const ECRANS: Ecrans = {
+  splash: SplashEcran,
+  onboarding: OnboardingEcran,
+  login: LoginEcran,
+  register: RegisterEcran,
+  forgot: ForgotEcran,
+  verify: VerifyEcran,
+  reset: ResetEcran,
+  resetDone: ResetDoneEcran,
+  quizRoles: QuizRolesEcran,
+  quizTypes: QuizTypesEcran,
+  home: HomeEcran,
+  messages: MessagesEcran,
+  saved: SavedEcran,
+  categories: CategoriesEcran,
+  search: SearchEcran,
+  filters: FiltersEcran,
+  results: ResultsEcran,
+  job: JobEcran,
+  apply: ApplyEcran,
+  applySuccess: ApplySuccessEcran,
+  applications: ApplicationsEcran,
+  applicationDetail: ApplicationDetailEcran,
+  assistant: AssistantEcran,
+  companies: CompaniesEcran,
+  company: CompanyEcran,
+  category: CategoryEcran,
+  profile: ProfileEcran,
+  editProfile: EditProfileEcran,
+  resume: ResumeEcran,
+  preferences: PreferencesEcran,
+  settings: SettingsEcran,
+  changePassword: ChangePasswordEcran,
+  stage: StageEcran,
+};
+
+const ROUTES_BARRE_CLAIRE: ReadonlySet<NomRoute> = new Set(['splash', 'job', 'filters']);
+const ROUTES_PUBLIQUES: ReadonlySet<NomRoute> = new Set([
+  'splash',
+  'onboarding',
+  'login',
+  'register',
+  'forgot',
+  'verify',
+  'reset',
+  'resetDone',
+]);
+
+function Contenu() {
+  const { route } = useNav();
+  const { etat, profil } = useSession();
+  const styleBarre = ROUTES_BARRE_CLAIRE.has(route.name) ? 'light' : 'dark';
+
+  if (profil) {
+    return (
+      <DonneesProvider key={profil.id} utilisateur={profil.id}>
+        <StatusBar style={styleBarre} />
+        <Routeur ecrans={ECRANS} />
+        <MenuLateral />
+      </DonneesProvider>
+    );
+  }
+
+  if (!ROUTES_PUBLIQUES.has(route.name)) {
+    return etat === 'deconnecte' ? (
+      <>
         <StatusBar style="dark" />
-        <ScrollView contentContainerStyle={styles.contenu}>
-          <View style={styles.entete}>
-            <Text style={styles.monogramme} accessible={false}>P</Text>
-            <Text style={styles.marque}>Plateforme PFE</Text>
-          </View>
-          <Text style={styles.surtitre}>ESPACE ÉTUDIANT</Text>
-          <Text style={styles.titre} accessibilityRole="header">
-            Votre stage, un parcours accompagné.
-          </Text>
-          <Text style={styles.description}>
-            De la première candidature à l’évaluation finale, un espace pour chaque étape de votre stage.
-          </Text>
-          <Text style={styles.information}>Votre espace est en préparation.</Text>
-          <View style={styles.etapes}>
-            {etapes.map(([numero, titre, description]) => (
-              <View key={numero} style={styles.etape}>
-                <Text style={styles.numero} accessible={false}>{numero}</Text>
-                <Text style={styles.titreEtape} accessibilityRole="header">{titre}</Text>
-                <Text style={styles.texteEtape}>{description}</Text>
-              </View>
-            ))}
-          </View>
-          <Text style={styles.pied}>FST Marrakech · Stages et PFE</Text>
-        </ScrollView>
-      </SafeAreaView>
-    </SafeAreaProvider>
+        <LoginEcran />
+      </>
+    ) : (
+      <>
+        <StatusBar style="light" />
+        <SplashEcran />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <StatusBar style={styleBarre} />
+      <Routeur ecrans={ECRANS} />
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f7f8f4' },
-  contenu: { padding: 24, maxWidth: 640, width: '100%', alignSelf: 'center' },
-  entete: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 52 },
-  monogramme: { backgroundColor: '#176653', color: '#fff', fontSize: 24, fontWeight: '700', textAlign: 'center', lineHeight: 40, width: 40, height: 40, borderRadius: 12, overflow: 'hidden' },
-  marque: { fontSize: 18, fontWeight: '700', color: '#172d32' },
-  surtitre: { color: '#176653', fontSize: 12, fontWeight: '700', letterSpacing: 1.5, marginBottom: 20 },
-  titre: { fontSize: 36, lineHeight: 42, fontWeight: '700', color: '#176653', letterSpacing: -1 },
-  description: { fontSize: 17, lineHeight: 28, color: '#4a5c5b', marginTop: 22 },
-  information: { fontSize: 14, lineHeight: 22, color: '#52665e', marginTop: 24 },
-  etapes: { marginTop: 40, gap: 28 },
-  etape: { borderTopWidth: 1, borderTopColor: '#d5dfd6', paddingTop: 22 },
-  numero: { color: '#176653', fontSize: 13, fontWeight: '700' },
-  titreEtape: { color: '#172d32', fontSize: 18, fontWeight: '600', marginTop: 12, marginBottom: 8 },
-  texteEtape: { color: '#4a5c5b', fontSize: 15, lineHeight: 24 },
-  pied: { color: '#52665e', fontSize: 12, marginTop: 40, marginBottom: 12 },
-});
+function Application() {
+  const { reset } = useNav();
+
+  const surResolution = useCallback((connecte: boolean) => {
+    if (connecte) {
+      reset('home');
+      return;
+    }
+    void onboardingVu().then((vu) => {
+      reset(vu ? 'login' : 'onboarding');
+    });
+  }, [reset]);
+
+  return (
+    <SessionProvider surResolution={surResolution}>
+      <Contenu />
+    </SessionProvider>
+  );
+}
+
+export default function App() {
+  const [policesChargees] = useFonts({
+    Poppins_400Regular,
+    Poppins_500Medium,
+    Poppins_600SemiBold,
+    Poppins_700Bold,
+  });
+
+  if (!policesChargees) return null;
+
+  return (
+    <SafeAreaProvider>
+      <NavProvider initial="splash">
+        <Application />
+      </NavProvider>
+    </SafeAreaProvider>
+  );
+}
