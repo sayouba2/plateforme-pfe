@@ -59,13 +59,14 @@
         group: root
         mode: '0700'
 
-    - name: Créer la boîte locale de préproduction accessible uniquement au processus Django
+    - name: Créer les répertoires applicatifs privés accessibles uniquement au processus Django
       ansible.builtin.file:
-        path: /srv/pfe/mail
+        path: "{{ item }}"
         state: directory
         owner: '10001'
         group: root
         mode: '0700'
+      loop: [/srv/pfe/mail, /srv/pfe/private_media]
 
     - name: Initialiser ou compléter les secrets locaux de manière idempotente
       ansible.builtin.script:
