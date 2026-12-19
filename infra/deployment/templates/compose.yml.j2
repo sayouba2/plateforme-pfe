@@ -8,8 +8,19 @@ x-django: &django
     DJANGO_API_DOCS_ENABLED: 'False'
     DJANGO_SECURE_SSL_REDIRECT: 'True'
     DJANGO_SECURE_HSTS_SECONDS: '31536000'
-    DJANGO_EMAIL_BACKEND: django.core.mail.backends.filebased.EmailBackend
+    DJANGO_EMAIL_BACKEND: ${DJANGO_EMAIL_BACKEND:-django.core.mail.backends.filebased.EmailBackend}
     DJANGO_EMAIL_FILE_PATH: /var/pfe/mail
+    DJANGO_EMAIL_HOST: ${DJANGO_EMAIL_HOST:-localhost}
+    DJANGO_EMAIL_PORT: ${DJANGO_EMAIL_PORT:-587}
+    DJANGO_EMAIL_HOST_USER: ${DJANGO_EMAIL_HOST_USER:-}
+    DJANGO_EMAIL_HOST_PASSWORD: ${DJANGO_EMAIL_HOST_PASSWORD:-}
+    DJANGO_EMAIL_USE_TLS: ${DJANGO_EMAIL_USE_TLS:-True}
+    DJANGO_EMAIL_USE_SSL: ${DJANGO_EMAIL_USE_SSL:-False}
+    DJANGO_DEFAULT_FROM_EMAIL: ${DJANGO_DEFAULT_FROM_EMAIL:-ne-pas-repondre@uca.ac.ma}
+    DJANGO_PRIVATE_MEDIA_ROOT: /var/pfe/private_media
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    OPENAI_TIMEOUT_SECONDS: ${OPENAI_TIMEOUT_SECONDS:-20}
     DJANGO_METRICS_SCRAPE_TOKEN: ${METRICS_SCRAPE_TOKEN:?}
     PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus_multiproc
     PUBLIC_WEB_URL: 'https://{{ hostname }}'
@@ -18,6 +29,7 @@ x-django: &django
     REDIS_PASSWORD: ${REDIS_PASSWORD:?}
   volumes:
     - /srv/pfe/mail:/var/pfe/mail
+    - /srv/pfe/private_media:/var/pfe/private_media
   read_only: true
   tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=64m']
   cap_drop: [ALL]
