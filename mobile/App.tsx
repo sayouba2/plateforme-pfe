@@ -77,10 +77,20 @@ const ECRANS: Ecrans = {
 };
 
 const ROUTES_BARRE_CLAIRE: ReadonlySet<NomRoute> = new Set(['splash', 'job', 'filters']);
+const ROUTES_PUBLIQUES: ReadonlySet<NomRoute> = new Set([
+  'splash',
+  'onboarding',
+  'login',
+  'register',
+  'forgot',
+  'verify',
+  'reset',
+  'resetDone',
+]);
 
 function Contenu() {
   const { route } = useNav();
-  const { profil } = useSession();
+  const { etat, profil } = useSession();
   const styleBarre = ROUTES_BARRE_CLAIRE.has(route.name) ? 'light' : 'dark';
 
   if (profil) {
@@ -90,6 +100,20 @@ function Contenu() {
         <Routeur ecrans={ECRANS} />
         <MenuLateral />
       </DonneesProvider>
+    );
+  }
+
+  if (!ROUTES_PUBLIQUES.has(route.name)) {
+    return etat === 'deconnecte' ? (
+      <>
+        <StatusBar style="dark" />
+        <LoginEcran />
+      </>
+    ) : (
+      <>
+        <StatusBar style="light" />
+        <SplashEcran />
+      </>
     );
   }
 

@@ -91,6 +91,8 @@ export function SessionProvider({ children, surResolution }: {
         ? cause.message
         : 'Votre session n’a pas pu être vérifiée. Réessayez dans un instant.');
       setEtat('blocage');
+      resolu.current = false;
+      reset('splash');
     } finally {
       verrou.current = false;
     }
@@ -136,13 +138,14 @@ export function SessionProvider({ children, surResolution }: {
       await fermerSession();
       synchroniser(null, null);
       setEtat('deconnecte');
+      reset('login');
       return '';
     } catch {
       return 'La déconnexion n’a pas été confirmée. Réessayez.';
     } finally {
       verrou.current = false;
     }
-  }, [synchroniser]);
+  }, [synchroniser, reset]);
 
   const modifierProfil = useCallback(async (prenom: string, nom: string) => {
     if (verrou.current || !accessRef.current) return '';
@@ -189,7 +192,10 @@ export function SessionProvider({ children, surResolution }: {
   const valeur = useMemo<SessionContexte>(() => ({
     etat, profil, access, erreurBlocage, messageExpiration,
     connecter, deconnecter, modifierMotDePasse, modifierProfil, gererExpiration,
-    reessayer: () => void reprendre(),
+    reessayer: () => {
+      setEtat('verification');
+      void reprendre();
+    },
   }), [etat, profil, access, erreurBlocage, messageExpiration, connecter, deconnecter, modifierMotDePasse, modifierProfil, gererExpiration, reprendre]);
 
   return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;
