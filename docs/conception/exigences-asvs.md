@@ -6,7 +6,7 @@ conformément au [PRD](../PRD.md#8-exigences-non-fonctionnelles). Ce document co
 [OWASP.md](../OWASP.md) (risques des 4 Top 10) et la matrice mobile MASVS 2.1.
 
 Version 0.2 — 14 décembre 2026. État mesuré sur le périmètre livré à cette date : socle backend/web/mobile,
-parcours d'inscription et d'authentification étudiant web (session + CSRF, F01/F02), authentification
+parcours d'inscription étudiante sur mobile et de session web (CSRF, F01/F02), authentification
 mobile JWT avec rotation/révocation serveur, validation administrative des comptes entreprise (F40)
 et journal d'audit immuable en lecture seule (`apps.audit`, F45).
 

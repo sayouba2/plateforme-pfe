@@ -1,13 +1,12 @@
 openapi: 3.1.0
 
 info:
-  title: Plateforme stages / PFE — Contrat API du parcours étudiant (web)
+  title: Plateforme stages / PFE — Inscription mobile et session web étudiante
   version: 0.1.0
-  summary: Inscription (F01) et session étudiante (F02) sur le web.
+  summary: Inscription étudiante sur mobile (F01), confirmation d’adresse et session web (F02).
   description: |
-    Contrat de l'issue #115. Il précise ce qui s'applique au **parcours web** ; le rapport PDF de
-    spécification reste un brouillon et ce document prévaut pour les opérations ci-dessous.
-    Les endpoints ne sont pas encore implémentés. Toutes les données d'exemple sont fictives.
+    Contrat de l'inscription sur mobile, de la confirmation de l'adresse par e-mail et de la session
+    web étudiante. Toutes les données d'exemple sont fictives.
 
     ## Session (décision D10)
     Session Django par cookie. Aucun JWT ni jeton de rafraîchissement côté web, rien dans
@@ -20,12 +19,12 @@ info:
 
     ## CSRF
     1. Appeler `GET /auth/csrf` pour recevoir le cookie `csrftoken`.
-    2. Envoyer sa valeur dans l'en-tête `X-CSRFToken` de chaque `POST`, **y compris** l'inscription,
-       la confirmation et la connexion.
+    2. Envoyer sa valeur dans l'en-tête `X-CSRFToken` de chaque `POST` web, y compris la
+       confirmation et la connexion. L'inscription mobile est une opération publique sans session.
     3. Django renouvelle le jeton à la connexion : relire le cookie avant le `POST` suivant.
 
     Note d'implémentation : DRF ne vérifie le CSRF que pour un utilisateur déjà authentifié.
-    L'inscription, la confirmation et la connexion doivent l'activer explicitement (`csrf_protect`).
+    La confirmation et la connexion l'activent explicitement (`csrf_protect`).
 
     ## Format des erreurs
     `{"detail": "...", "code": "..."}`, avec `errors` (messages par champ) pour les réponses 422.
@@ -40,6 +39,7 @@ info:
     | Lien de confirmation invalide, expiré ou déjà utilisé | 422 | `CONFIRMATION_LINK_INVALID` |
     | Identifiants invalides | 401 | `INVALID_CREDENTIALS` |
     | Bon mot de passe, compte en attente ou désactivé | 403 | `ACCOUNT_NOT_ACTIVE` |
+    | Requête de navigateur sur l'inscription mobile | 403 | `STUDENT_REGISTRATION_MOBILE_ONLY` |
     | Session absente, expirée, révoquée ou compte désactivé depuis la connexion | 401 | `NOT_AUTHENTICATED` |
     | Rôle non autorisé | 403 | `ROLE_FORBIDDEN` |
     | Jeton CSRF absent ou invalide | 403 | `CSRF_FAILED` |
@@ -81,7 +81,7 @@ info:
 
 servers:
   - url: /api/v1
-    description: Même origine que l'application web.
+    description: Base de l'API servie par l'origine du site web et configurée dans l'application mobile.
 
 tags:
   - name: Inscription
@@ -93,7 +93,7 @@ paths:
       tags: [Session]
       operationId: initialiserCsrf
       summary: Obtenir le cookie CSRF
-      description: Opération technique préalable aux cinq opérations du parcours.
+      description: Opération technique préalable aux écritures du parcours web.
       security: []
       x-authz: {roles: [PUB], ownership: aucune}
       responses:
@@ -105,23 +105,25 @@ paths:
               example: csrftoken=jetonfictif; Path=/; SameSite=Lax; Secure
         '429': {$ref: '#/components/responses/Throttled'}
 
-  /auth/register/student:
+  /auth/mobile/register/student:
     post:
       tags: [Inscription]
       operationId: inscrireEtudiant
-      summary: Créer un compte étudiant en attente de confirmation
+      summary: Inscrire un étudiant depuis l'application mobile
       description: |
         Le serveur fixe le rôle `etudiant` et l'état « en attente », normalise l'adresse
-        (espaces retirés, minuscules) et envoie un e-mail de confirmation.
+        (espaces retirés, minuscules) et demande l'envoi d'un e-mail de confirmation.
 
-        La réponse est **identique** que l'adresse soit nouvelle ou déjà enregistrée. Un compte
-        existant n'est jamais modifié : s'il est en attente, un nouveau lien est envoyé ; sinon un
-        e-mail d'information est envoyé. La confirmation du mot de passe est vérifiée par le
-        formulaire web et n'est pas transmise à l'API.
+        La réponse est identique que l'adresse soit nouvelle ou déjà enregistrée. Un compte
+        étudiant en attente reçoit un nouveau lien et conserve son mot de passe d'origine.
+        Les autres comptes existants reçoivent un e-mail d'information. Le formulaire mobile
+        vérifie la répétition du mot de passe avant l'envoi.
+
+        L'API refuse les requêtes portant les en-têtes de navigateur `Origin` ou `Sec-Fetch-Site`.
+        L'ancienne route de création web `/auth/register/student` renvoie `404`.
       security: []
-      x-authz: {roles: [PUB], ownership: aucune, csrf: requis}
+      x-authz: {roles: [PUB], ownership: aucune}
       x-rate-limit: 5/heure/IP
-      parameters: [{$ref: '#/components/parameters/CsrfToken'}]
       requestBody:
         required: true
         content:
@@ -141,7 +143,14 @@ paths:
               example:
                 detail: Si l'adresse est admissible, un e-mail vient d'être envoyé.
         '400': {$ref: '#/components/responses/Malformed'}
-        '403': {$ref: '#/components/responses/CsrfFailed'}
+        '403':
+          description: Inscription étudiante réservée à l'application mobile.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example:
+                detail: Inscrivez-vous depuis l'application mobile.
+                code: STUDENT_REGISTRATION_MOBILE_ONLY
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422':
           description: Saisie refusée.

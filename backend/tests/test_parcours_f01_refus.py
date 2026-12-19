@@ -1,4 +1,4 @@
-"""Tests de sécurité et de parcours complet — F01/F02 web (issue #117, parent #93).
+"""Tests de sécurité et de parcours complet — F01 mobile et F02 web (issue #117).
 
 Base initiale rédigée par Samia Rouigui (`test/93-parcours-f01-refus`), finalisée
 après livraison des endpoints d'inscription et de session web (#115, #116, #126, #133).
@@ -57,7 +57,7 @@ def _inscrire(client, email="samia.fictive@uca.ac.ma", mot_de_passe=None, **extr
     }
     donnees.update(extra)
     return client.post(
-        f"{API}/auth/register/student",
+        f"{API}/auth/mobile/register/student",
         donnees,
         content_type="application/json",
     )
@@ -146,31 +146,23 @@ def etudiant_desactive(db):
 
 
 @pytest.mark.django_db
-class TestParcoursCompletWeb:
-    """Scénario 1 + 5 (#117) : de l'inscription à la déconnexion avec CSRF actif."""
+class TestParcoursInscriptionMobileSessionWeb:
+    """Scénario 1 + 5 (#117) : inscription mobile et session web avec CSRF actif."""
 
     def test_parcours_inscription_confirmation_connexion_espace_deconnexion_avec_csrf(self):
         client = Client(enforce_csrf_checks=True)
         email = "parcours.complet@uca.ac.ma"
         mot_de_passe = _mot_de_passe()
 
-        # 1. Initialisation du cookie CSRF
+        # 1. Inscription mobile sans cookie ni jeton CSRF
+        inscription = _inscrire(client, email=email, mot_de_passe=mot_de_passe)
+
+        # 2. Initialisation du cookie CSRF pour la confirmation et la session web
         csrf_init = client.get(f"{API}/auth/csrf")
         assert csrf_init.status_code == 204
         jeton_csrf = client.cookies[settings.CSRF_COOKIE_NAME].value
 
-        # 2. Inscription : compte créé en attente, e-mail envoyé dans la boîte fictive
-        inscription = client.post(
-            f"{API}/auth/register/student",
-            {
-                "email": email,
-                "first_name": "Samia",
-                "last_name": "Exemple",
-                "password": mot_de_passe,
-            },
-            content_type="application/json",
-            HTTP_X_CSRFTOKEN=jeton_csrf,
-        )
+        # Compte créé en attente, e-mail envoyé dans la boîte fictive
         assert inscription.status_code == 201
         assert inscription.json() == {"detail": MESSAGE_INSCRIPTION}
         compte = User.objects.get(email=email)
@@ -492,9 +484,12 @@ class TestCsrfEtSessionWeb:
     def test_csrf_verifie_sur_toutes_les_ecritures_web(self, etudiant_actif):
         client = Client(enforce_csrf_checks=True)
 
-        # Inscription, confirmation et connexion refusées sans CSRF -> 403 CSRF_FAILED
-        assert _inscrire(client, email="sans-csrf@uca.ac.ma").status_code == 403
-        assert _inscrire(client, email="sans-csrf@uca.ac.ma").json()["code"] == "CSRF_FAILED"
+        # Les écritures web restent refusées sans CSRF.
+        inscription = client.post(
+            f"{API}/auth/register/company", {}, content_type="application/json"
+        )
+        assert inscription.status_code == 403
+        assert inscription.json()["code"] == "CSRF_FAILED"
 
         confirmation = _confirmer(client, "jeton-fictif", HTTP_X_CSRFTOKEN="csrf-invalide")
         assert confirmation.status_code == 403

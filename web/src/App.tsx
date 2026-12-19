@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import './App.css'
 import './workspace-components.css'
+import { homePathFor } from './auth/routeGuard.ts'
 import { adminSections } from './components/admin/adminSections.ts'
 import { companySectionForPath, COMPANY_SECTIONS } from './components/company/companySections.ts'
 import { AuthenticatedRoute } from './components/layout/AuthenticatedRoute.tsx'
@@ -13,7 +15,6 @@ import { CompanyOffersPage } from './pages/CompanyOffersPage.tsx'
 import { ConfirmCompanyEmailPage } from './pages/ConfirmCompanyEmailPage.tsx'
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage.tsx'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage.tsx'
-import { HomePage } from './pages/HomePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { MfaPage } from './pages/MfaPage.tsx'
 import { OfferDetailPage } from './pages/OfferDetailPage.tsx'
@@ -21,26 +22,34 @@ import { OfferFormPage } from './pages/OfferFormPage.tsx'
 import { OffersCatalogPage } from './pages/OffersCatalogPage.tsx'
 import { ProfilePage } from './pages/ProfilePage.tsx'
 import { RegisterCompanyPage } from './pages/RegisterCompanyPage.tsx'
-import { RegisterStudentPage } from './pages/RegisterStudentPage.tsx'
 import { ResetPasswordPage } from './pages/ResetPasswordPage.tsx'
 import { StudentSpacePage } from './pages/StudentSpacePage.tsx'
 import { SupervisorSpacePage } from './pages/SupervisorSpacePage.tsx'
 import { TutorSpacePage } from './pages/TutorSpacePage.tsx'
-import { useAppRouter } from './router/useAppRouter.ts'
+import { useAppRouter, type NavigateOptions } from './router/useAppRouter.ts'
+
+interface RedirectProps {
+  readonly to: string
+  readonly onNavigate: (path: string, options?: NavigateOptions) => void
+}
+
+function Redirect({ to, onNavigate }: RedirectProps) {
+  useEffect(() => {
+    onNavigate(to, { replace: true })
+  }, [to, onNavigate])
+
+  return null
+}
 
 function AppRoutes() {
   const { pathname, navigate } = useAppRouter()
-
-  if (pathname === '/') {
-    return <HomePage onNavigate={navigate} />
-  }
 
   if (pathname === '/connexion' || pathname === '/login') {
     return <LoginPage onNavigate={navigate} />
   }
 
   if (pathname === '/inscription' || pathname === '/register') {
-    return <RegisterStudentPage onNavigate={navigate} />
+    return <Redirect to="/connexion" onNavigate={navigate} />
   }
 
   if (pathname === '/inscription-entreprise') {
@@ -134,20 +143,31 @@ function AppRoutes() {
   }
 
   return (
-    <AuthLayout titre="Page introuvable">
-      <div className="auth-actions-centre">
-        <a
-          className="bouton-auth-principal"
-          href="/"
-          onClick={(event) => {
-            event.preventDefault()
-            navigate('/')
-          }}
-        >
-          Retour à l’accueil
-        </a>
-      </div>
-    </AuthLayout>
+    <AuthenticatedRoute onNavigate={navigate}>
+      {(user) => {
+        const workspacePath = homePathFor(user.role)
+        if (pathname === '/') {
+          return <Redirect to={workspacePath} onNavigate={navigate} />
+        }
+
+        return (
+          <AuthLayout titre="Page introuvable">
+            <div className="auth-actions-centre">
+              <a
+                className="bouton-auth-principal"
+                href={workspacePath}
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigate(workspacePath)
+                }}
+              >
+                Retour à mon espace
+              </a>
+            </div>
+          </AuthLayout>
+        )
+      }}
+    </AuthenticatedRoute>
   )
 }
 

@@ -97,16 +97,19 @@ export function ConfirmEmailPage({
           {!errorMessage ? (
             <AlertBanner variant="info" message="Le lien de confirmation est incomplet." />
           ) : null}
+          <p className="auth-pied-carte">
+            Pour demander un nouveau lien, utilisez l’application mobile.
+          </p>
           <div className="auth-actions-centre">
             <a
               className="bouton-auth-principal"
-              href="/inscription"
+              href="/connexion"
               onClick={(event) => {
                 event.preventDefault()
-                onNavigate('/inscription')
+                onNavigate('/connexion')
               }}
             >
-              Demander un nouveau lien
+              Retour à la connexion
             </a>
           </div>
         </>

@@ -2,20 +2,18 @@ import { getAppConfig, type AppConfig } from '../config/env.ts'
 import { createAuthMockDriver, type AuthMockDriver } from '../mocks/authMock.ts'
 import {
   ApiClientError,
+  type AuthMessageResponse,
   type AuthenticatedUser,
   type CompanyRegistrationPayload,
   type EmailConfirmationPayload,
   type LoginPayload,
-  type StudentRegistrationPayload,
-  type StudentRegistrationResponse,
 } from '../types/auth.ts'
 import { normalizeEmail } from '../validation/authValidation.ts'
 import { createHttpClient, type HttpClient } from './httpClient.ts'
 
 export interface AuthService {
-  registerStudent(payload: StudentRegistrationPayload): Promise<StudentRegistrationResponse>
   confirmStudentEmail(token: string): Promise<void>
-  registerCompany(payload: CompanyRegistrationPayload): Promise<StudentRegistrationResponse>
+  registerCompany(payload: CompanyRegistrationPayload): Promise<AuthMessageResponse>
   confirmCompanyEmail(token: string): Promise<void>
   login(email: string, password: string): Promise<AuthenticatedUser>
   getMe(signal?: AbortSignal): Promise<AuthenticatedUser>
@@ -29,18 +27,6 @@ export interface AuthServiceDeps {
   readonly config?: AppConfig
   readonly httpClient?: HttpClient
   readonly mockDriver?: AuthMockDriver
-}
-
-function sanitizeRegistrationPayload(
-  payload: StudentRegistrationPayload,
-): StudentRegistrationPayload {
-  // Whitelist explicite (additionalProperties: false côté serveur).
-  return {
-    email: normalizeEmail(payload.email),
-    first_name: payload.first_name.trim(),
-    last_name: payload.last_name.trim(),
-    password: payload.password,
-  }
 }
 
 function sanitizeCompanyRegistrationPayload(
@@ -106,20 +92,6 @@ export function createAuthService(deps: AuthServiceDeps = {}): AuthService {
   }
 
   return {
-    async registerStudent(
-      payload: StudentRegistrationPayload,
-    ): Promise<StudentRegistrationResponse> {
-      const sanitized = sanitizeRegistrationPayload(payload)
-      if (config.useMocks) {
-        return mockDriver.registerStudent(sanitized)
-      }
-      return httpClient.request<StudentRegistrationResponse>({
-        method: 'POST',
-        path: '/auth/register/student',
-        body: sanitized,
-      })
-    },
-
     async confirmStudentEmail(token: string): Promise<void> {
       const payload: EmailConfirmationPayload = { token }
       if (config.useMocks) {
@@ -134,12 +106,12 @@ export function createAuthService(deps: AuthServiceDeps = {}): AuthService {
 
     async registerCompany(
       payload: CompanyRegistrationPayload,
-    ): Promise<StudentRegistrationResponse> {
+    ): Promise<AuthMessageResponse> {
       const sanitized = sanitizeCompanyRegistrationPayload(payload)
       if (config.useMocks) {
         return mockDriver.registerCompany(sanitized)
       }
-      return httpClient.request<StudentRegistrationResponse>({
+      return httpClient.request<AuthMessageResponse>({
         method: 'POST',
         path: '/auth/register/company',
         body: sanitized,

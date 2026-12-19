@@ -1,13 +1,11 @@
 import {
   ApiClientError,
+  type AuthMessageResponse,
   type AuthenticatedUser,
   type CompanyRegistrationPayload,
   type LoginPayload,
-  type StudentRegistrationPayload,
-  type StudentRegistrationResponse,
 } from '../types/auth.ts'
 import {
-  isInstitutionalStudentEmail,
   isValidCompanyLegalForm,
   isValidEmailSyntax,
   isValidIceFormat,
@@ -99,9 +97,8 @@ function wait(ms: number): Promise<void> {
 }
 
 export interface AuthMockDriver {
-  registerStudent(payload: StudentRegistrationPayload): Promise<StudentRegistrationResponse>
   confirmStudentEmail(token: string): Promise<void>
-  registerCompany(payload: CompanyRegistrationPayload): Promise<StudentRegistrationResponse>
+  registerCompany(payload: CompanyRegistrationPayload): Promise<AuthMessageResponse>
   confirmCompanyEmail(token: string): Promise<void>
   login(payload: LoginPayload): Promise<AuthenticatedUser>
   getMe(): Promise<AuthenticatedUser>
@@ -133,52 +130,6 @@ export function createAuthMockDriver(options: AuthMockOptions = {}): AuthMockDri
   }
 
   return {
-    async registerStudent(
-      payload: StudentRegistrationPayload,
-    ): Promise<StudentRegistrationResponse> {
-      await wait(latencyMs)
-
-      for (const key of Object.keys(payload)) {
-        if (FORBIDDEN_CLIENT_KEYS.has(key)) {
-          throw new ApiClientError({
-            status: 422,
-            code: 'VALIDATION_ERROR',
-            message: 'Champ non autorisé.',
-            fieldErrors: { [key]: ['Champ non autorisé.'] },
-          })
-        }
-      }
-
-      const fieldErrors: Record<string, string[]> = {}
-      const email = normalizeEmail(payload.email)
-      if (!payload.first_name.trim()) {
-        fieldErrors.first_name = ['Ce champ est obligatoire.']
-      }
-      if (!payload.last_name.trim()) {
-        fieldErrors.last_name = ['Ce champ est obligatoire.']
-      }
-      if (!isInstitutionalStudentEmail(email)) {
-        fieldErrors.email = ['Utilisez votre adresse institutionnelle.']
-      }
-      const passwordError = validatePasswordLength(payload.password)
-      if (passwordError) {
-        fieldErrors.password = [passwordError]
-      }
-
-      if (Object.keys(fieldErrors).length > 0) {
-        throw new ApiClientError({
-          status: 422,
-          code: 'VALIDATION_ERROR',
-          message: 'Certains champs sont invalides.',
-          fieldErrors,
-        })
-      }
-
-      return {
-        detail: 'Si l’adresse est admissible, un e-mail vient d’être envoyé.',
-      }
-    },
-
     async confirmStudentEmail(token: string): Promise<void> {
       await wait(latencyMs)
 
@@ -202,7 +153,7 @@ export function createAuthMockDriver(options: AuthMockOptions = {}): AuthMockDri
 
     async registerCompany(
       payload: CompanyRegistrationPayload,
-    ): Promise<StudentRegistrationResponse> {
+    ): Promise<AuthMessageResponse> {
       await wait(latencyMs)
 
       for (const key of Object.keys(payload)) {

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { SubmitButton } from '../components/ui/SubmitButton.tsx'
+import { MARQUE, TITRE_SITE } from '../config/brand.ts'
 import { authService, type AuthService } from '../services/authService.ts'
 import { ApiClientError } from '../types/auth.ts'
 
@@ -22,12 +23,12 @@ export function ConfirmCompanyEmailPage({
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
-    document.title = 'Confirmation entreprise · Plateforme PFE'
+    document.title = `Confirmation entreprise · ${MARQUE}`
     if (window.location.hash) {
       window.history.replaceState(window.history.state, '', window.location.pathname)
     }
     return () => {
-      document.title = 'Plateforme PFE · Stages et projets de fin d’études'
+      document.title = TITRE_SITE
     }
   }, [])
 

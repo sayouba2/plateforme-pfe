@@ -1,5 +1,6 @@
 import { getAppConfig, type AppConfig } from '../config/env.ts'
 import type {
+  AuthMessageResponse,
   AuthenticatedUser,
   CompanyTutor,
   CompanyTutorCreatePayload,
@@ -12,7 +13,6 @@ import type {
   ProfileUpdatePayload,
   StudentProfile,
   StudentProfileUpdatePayload,
-  StudentRegistrationResponse,
   UserProfile,
 } from '../types/auth.ts'
 import { normalizeEmail } from '../validation/authValidation.ts'
@@ -22,7 +22,7 @@ export interface AccountService {
   getProfile(signal?: AbortSignal): Promise<UserProfile>
   updateProfile(payload: ProfileUpdatePayload): Promise<UserProfile>
   changePassword(payload: PasswordChangePayload): Promise<void>
-  requestPasswordReset(email: string): Promise<StudentRegistrationResponse>
+  requestPasswordReset(email: string): Promise<AuthMessageResponse>
   confirmPasswordReset(payload: PasswordResetConfirmPayload): Promise<void>
   getMfaStatus(signal?: AbortSignal): Promise<MfaStatus>
   setupMfa(): Promise<MfaSetupResult>
@@ -80,7 +80,7 @@ export function createAccountService(deps: AccountServiceDeps = {}): AccountServ
     },
 
     requestPasswordReset(email: string) {
-      return httpClient.request<StudentRegistrationResponse>({
+      return httpClient.request<AuthMessageResponse>({
         method: 'POST',
         path: '/auth/password-reset/request',
         body: { email: normalizeEmail(email) },

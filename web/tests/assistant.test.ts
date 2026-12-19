@@ -118,4 +118,26 @@ test('AS-ADM11 / LLM10 (#65) : une réponse RAG contenant du HTML/script est str
   assert.ok(!html.includes('<img'))
   assert.ok(!html.includes('<svg'))
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
+  assert.ok(html.includes('&lt;b&gt;Titre&lt;/b&gt;'))
+  assert.ok(html.includes('&lt;svg onload=alert(3)&gt;'))
+  assert.match(html, /<details class="assistant-chat-sources"><summary>Sources citées \(1\)<\/summary>/)
+})
+
+test('une réponse sans source indique qu’aucun passage n’est cité', () => {
+  const html = renderToStaticMarkup(
+    createElement(AssistantAnswerContent, {
+      answer: {
+        reponse: 'Je ne sais pas.',
+        sans_source: true,
+        sources: [],
+        avertissement: 'Réponse indicative.',
+        indicatif: true,
+        modele_version: 'local-extractive-v1',
+        prompt_version: 'rag-v1.0',
+      },
+    }),
+  )
+  assert.match(html, /Je ne sais pas\./)
+  assert.match(html, /Aucune source citée/)
+  assert.doesNotMatch(html, /<details/)
 })

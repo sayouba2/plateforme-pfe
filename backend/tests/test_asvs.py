@@ -70,7 +70,7 @@ def _inscrire(client, email="asvs.inscription@uca.ac.ma", secret=None, **extra):
     }
     donnees.update(extra)
     return client.post(
-        f"{API}/auth/register/student",
+        f"{MOBILE_API}/register/student",
         donnees,
         content_type="application/json",
     )
@@ -265,8 +265,10 @@ def test_v3_5_csrf_exige_sur_toutes_les_ecritures_web_sans_fuite_de_raison():
     client = Client(enforce_csrf_checks=True)
     compte, secret = _creer_etudiant(email="csrf.asvs@uca.ac.ma")
 
-    # 1. Inscription sans jeton CSRF -> 403 CSRF_FAILED
-    sans_csrf_inscription = _inscrire(client, email="csrf.nouveau@uca.ac.ma")
+    # 1. Inscription entreprise sans jeton CSRF -> 403 CSRF_FAILED avant validation.
+    sans_csrf_inscription = client.post(
+        f"{API}/auth/register/company", {}, content_type="application/json"
+    )
     assert sans_csrf_inscription.status_code == 403
     assert sans_csrf_inscription.json() == {
         "detail": "Vérification CSRF échouée.",
@@ -326,9 +328,10 @@ def test_v4_1_browsable_api_desactivee_et_json_uniquement():
         ("post", "/api/health/"),
         ("put", "/api/health/"),
         ("delete", "/api/health/"),
-        ("get", f"{API}/auth/register/student"),
+        ("get", f"{API}/auth/register/company"),
         ("get", f"{API}/auth/register/student/confirm"),
         ("get", f"{API}/auth/login"),
+        ("get", f"{MOBILE_API}/register/student"),
         ("get", f"{MOBILE_API}/login"),
         ("get", f"{MOBILE_API}/refresh"),
         ("get", f"{MOBILE_API}/logout"),
@@ -358,9 +361,10 @@ def test_v4_1_deconnexion_en_get_refusee_meme_authentifie(client):
 @pytest.mark.parametrize(
     "url",
     [
-        f"{API}/auth/register/student",
+        f"{API}/auth/register/company",
         f"{API}/auth/register/student/confirm",
         f"{API}/auth/login",
+        f"{MOBILE_API}/register/student",
         f"{MOBILE_API}/login",
         f"{MOBILE_API}/refresh",
         f"{MOBILE_API}/logout",

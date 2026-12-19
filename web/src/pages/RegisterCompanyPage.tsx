@@ -4,6 +4,7 @@ import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { FormField } from '../components/ui/FormField.tsx'
 import { PasswordField } from '../components/ui/PasswordField.tsx'
 import { SubmitButton } from '../components/ui/SubmitButton.tsx'
+import { MARQUE, TITRE_SITE } from '../config/brand.ts'
 import { authService, type AuthService } from '../services/authService.ts'
 import {
   ApiClientError,
@@ -60,9 +61,9 @@ export function RegisterCompanyPage({
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
-    document.title = 'Inscription entreprise · Plateforme PFE'
+    document.title = `Inscription entreprise · ${MARQUE}`
     return () => {
-      document.title = 'Plateforme PFE · Stages et projets de fin d’études'
+      document.title = TITRE_SITE
     }
   }, [])
 
@@ -468,18 +469,6 @@ export function RegisterCompanyPage({
       </form>
 
       <p className="auth-pied-carte">
-        Vous êtes étudiant ?{' '}
-        <a
-          className="lien-texte"
-          href="/inscription"
-          onClick={(event) => {
-            event.preventDefault()
-            onNavigate('/inscription')
-          }}
-        >
-          Inscription étudiante
-        </a>
-        {' · '}
         <a
           className="lien-texte"
           href="/connexion"

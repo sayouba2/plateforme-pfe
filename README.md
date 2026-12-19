@@ -1,167 +1,198 @@
 # Plateforme de gestion des stages / PFE
 
-Projet du module « Sécurité des applications et des services » (FST Marrakech, IRISI 3) — Projet 5 :
-pipeline DevSecOps augmentée par IA pour l'écosystème Python.
+Plateforme de gestion du cycle complet des stages et PFE (FST Marrakech, IRISI 3) reliant
+**étudiants**, **responsables entreprise**, **tuteurs entreprise**, **encadrants académiques** et
+**administration** : offres → candidatures → conventions → suivi & rapports → évaluation.
 
-La plateforme relie étudiants, responsables entreprise, tuteurs entreprise, encadrants académiques et
-administration autour du cycle d'un stage : offre → candidature → convention → suivi → évaluation.
+| Composant | Stack | Port local |
+| --- | --- | --- |
+| **API Backend** | Django 5.2 LTS + DRF, Python 3.13+ (`uv`) | `http://localhost:8000` |
+| **Base & Cache** | PostgreSQL 17, Redis 7.4 (Docker Compose) | réseau interne Docker |
+| **Application Web** | React 19 + Vite 8 + TypeScript (Entreprises, Encadrants, Tuteurs, Admin) | `http://localhost:5173` |
+| **Application Mobile** | React Native 0.86 + Expo SDK 57 + TypeScript (Espace Étudiant — build natif) | Metro `8081` |
+| **IA (optionnelle)** | OpenAI (anonymisation PII avant appel) + assistant réglementaire RAG | — |
+| **CI/CD & Sécurité** | GitHub Actions, Lefthook, TruffleHog, Opengrep, Ruff, OSV-Scanner, SonarQube, ZAP | — |
 
-Le produit est destiné à la **production à la fin du développement**. Les phases organisent la
-livraison du périmètre complet ; les conditions de mise en production et l'état réel du socle sont
-décrits dans [docs/ROADMAP.md](docs/ROADMAP.md).
+---
 
-| Composant | Technologie |
-| --- | --- |
-| API | Django 5.2 LTS + Django REST Framework (Python 3.14) |
-| Web | React (Vite) |
-| Mobile | React Native (Expo) — rôle Étudiant |
-| Base de données | PostgreSQL |
-| IA | LLM local (Ollama) : score de compatibilité CV ↔ offre, assistant RAG |
-| CI/CD | GitHub Actions |
+## Prérequis
 
-## Arborescence
+- **Docker** et **Docker Compose** (API + PostgreSQL + Redis + TruffleHog pre-commit)
+- **Node.js 24 LTS** (indiqué dans `.nvmrc`) et `npm`
+- **Python 3.13+** et [`uv`](https://docs.astral.sh/uv/) (tests backend et hooks Lefthook)
+- **Pour le mobile uniquement** : SDK Android (`ANDROID_HOME`), un émulateur Android (AVD) ou appareil physique, et **JDK 21** (`JAVA_HOME`) pour Gradle. *Expo Go n'est pas compatible car l'application impose le module natif de certificate pinning (MASVS).*
 
-```
-plateforme-pfe/
-├── .github/
-│   ├── workflows/devsecops.yml    # pipeline DevSecOps
-│   ├── ISSUE_TEMPLATE/            # modèles : user story, abuse story
-│   ├── pull_request_template.md   # checklist sécurité de chaque PR
-│   ├── CODEOWNERS                 # qui relit quelle partie
-│   └── dependabot.yml             # mises à jour des dépendances
-├── backend/                       # API Django (voir backend/README.md)
-│   ├── config/                    # settings, urls, wsgi
-│   ├── apps/core/                 # sonde /api/health/ et pagination bornée
-│   ├── apps/accounts/             # utilisateur personnalisé, rôles et permissions
-│   ├── tests/                     # tests, dont tests de sécurité
-│   ├── pyproject.toml + uv.lock   # dépendances verrouillées et hachées
-│   └── Dockerfile                 # image non-root, multi-étapes
-├── web/                           # React + Vite + TypeScript (voir web/README.md)
-├── mobile/                        # Expo + React Native + TypeScript (voir mobile/README.md)
-├── infra/                         # Terraform Azure, Ansible, Nginx de préproduction
-├── security/opengrep/             # règles SAST propres au projet (Opengrep)
-├── security/zap/plan.yaml         # plan du DAST (ZAP Automation Framework)
-├── docs/
-│   ├── conception/                # UML PlantUML, threat model, matrice d'autorisations
-│   └── preuves/                   # captures et rapports pour la soutenance
-├── docker-compose.yml
-├── lefthook.yml                   # contrôles avant chaque commit (Lefthook)
-├── sonar-project.properties       # analyse SonarQube Cloud de la CI
-└── config.local.example           # modèle public ; à copier en .env, jamais commité
-```
+---
 
-## Démarrer
+## Démarrage rapide (Backend + Web)
+
+### 1. Cloner le dépôt et installer les hooks locaux
 
 ```bash
-git clone https://github.com/sayouba2/plateforme-pfe.git && cd plateforme-pfe
-uv tool install lefthook==2.3.2 && lefthook install   # contrôles locaux avant chaque commit
-cp -n config.local.example .env                 # compléter les secrets vides, conserver un .env existant
-# Définir aussi REDIS_PASSWORD pour le cache partagé (configuration locale uniquement).
-docker compose up --build                      # API sur http://localhost:8000/api/health/
+git clone https://github.com/sayouba2/plateforme-pfe.git
+cd plateforme-pfe
+uv tool install lefthook==2.3.2 && lefthook install
 ```
 
-Les hooks Lefthook utilisent uv et Docker (TruffleHog tourne dans son image épinglée). Compose décrit le
-développement local, avec PostgreSQL et Redis privés ; la configuration de production complète
-reste à livrer. Développement du backend sans Docker : voir [backend/README.md](backend/README.md).
+### 2. Configurer l'environnement local (`.env`)
 
-## Workflow Git
+```bash
+cp -n config.local.example .env
+```
 
-La première publication utilise `chore/initialisation`. Les branches d'intégration `develop` et
-`main`, ainsi que leurs protections ci-dessous, seront établies avant les premières fusions.
+Ouvrir `.env` (jamais commité) et renseigner au minimum ces 3 secrets locaux :
 
-- `main` : version stable destinée à la livraison. Ne reçoit que `develop` ou une branche `hotfix/...`.
-- `develop` : intégration continue de l'équipe (branche par défaut du dépôt).
-- Une branche par issue, créée depuis `develop` : `feat/...`, `fix/...`, `docs/...`
-  (aussi acceptés : `test/`, `refactor/`, `chore/`, `ci/`, `sec/`). Exemple : `feat/12-upload-cv`.
-- Fusion uniquement par Pull Request : pipeline verte + 1 relecture. Le message de la PR contient
-  `Closes #12` pour fermer l'issue.
+- `DJANGO_SECRET_KEY`
+- `POSTGRES_PASSWORD` (et répercuter la même valeur dans `DATABASE_URL` si vous lancez Django hors Docker)
+- `REDIS_PASSWORD`
 
-Definition of Done d'une story : critères d'acceptation et de sécurité cochés, tests écrits,
-pipeline verte, PR relue. Tout code produit avec une IA est relu, compris et testé avant la PR.
+Pour générer une valeur aléatoire sûre (à exécuter pour chaque secret) :
 
-## Pipeline DevSecOps
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+```
 
-| Job | Pratique Tier 1 (Prates & Pereira) | Outil | Bloque si |
-| --- | --- | --- | --- |
-| Nom de branche | Collaboration | script | nom de branche hors convention |
-| Secrets | Shift Left (+ Secrets Management, Tier 2) | TruffleHog (vérifie si le secret est actif) | tout secret détecté dans les commits analysés |
-| SAST (règles du projet) | SAST | Opengrep (`security/opengrep`) | sévérité ERROR |
-| SAST et qualité | SAST, Code Review | SonarQube Cloud (+ couverture pytest) | quality gate du code nouveau en échec |
-| Dépendances | Vulnerability Scanning (+ SCA, Tier 2) | OSV-Scanner (`uv.lock`, `package-lock.json`) | vulnérabilité connue, toute sévérité |
-| Tests et contrôles Django | Continuous Integration, Automated Security Testing | pytest, Ruff, `check --deploy` | test, lint ou configuration de prod en échec |
-| Qualité web et mobile | Continuous Integration | ESLint, TypeScript, Vite, Expo | lint, types, compatibilité Expo ou compilation en échec |
-| Image Docker | Vulnerability Scanning (+ Environment Hardening, Tier 2) | Hadolint, Syft (SBOM CycloneDX), Grype | Dockerfile non conforme (avertissement), image construite en root, CVE haute/critique corrigeable |
-| DAST | DAST | OWASP ZAP (plan Automation Framework `security/zap/plan.yaml`) | alerte de risque élevé |
-| Workflows | Sécurité de la chaîne CI/CD | zizmor | injection, permissions excessives, action non épinglée… |
-| Configuration Terraform et Ansible | Validation de l'infrastructure et du déploiement | Terraform, Ansible, Bash | configuration ou test de livraison invalide |
-| Ticket de sécurité | Collaboration | API GitHub | — (regroupe les détections d'un même problème sur `develop`/`main`) |
+*(Optionnel)* : renseigner `OPENAI_API_KEY` pour activer le scoring candidat et les suggestions IA (laisser vide sinon).
 
-Pratiques couvertes hors pipeline : **Threat Modelling** (`docs/conception`), **Code Review** (relecture
-obligatoire + CODEOWNERS), **Shift Left** (Lefthook). La livraison continue en préproduction Azure
-se déclenche après les contrôles DevSecOps et requiert une approbation dans GitHub.
-[Guide d'activation de la préproduction Azure](infra/README.md)
+### 3. Lancer l'API, PostgreSQL et Redis
 
-Les tests CI utilisent PostgreSQL et Redis éphémères. `uv --locked` refuse un verrouillage
-désynchronisé du projet. L'assistance IA au diagnostic et son protocole de mesure sont spécifiés dans
-[docs/DEVSECOPS_IA.md](docs/DEVSECOPS_IA.md) ; son job reste à réaliser.
+```bash
+docker compose up --build
+```
 
-Les actions GitHub sont épinglées par SHA de commit, les images des outils par empreinte sha256 et le
-binaire Opengrep par sa somme SHA-256 : un tag peut être réécrit, comme lors de la compromission de
-`trivy-action` en mars 2026. `SONAR_TOKEN` est un secret Actions **et** Dependabot.
+Les migrations Django s'appliquent automatiquement au démarrage :
 
-Les signalements utilisent une identité stable, indépendante de la branche et du commit :
-paquet + avis pour OSV-Scanner et Grype, fichier + règle pour Hadolint, contrôle + étape pour les
-autres échecs. Les nouvelles exécutions
-complètent la même issue. Les rapports restent disponibles en artefacts et les contrôles restent
-bloquants. Fonctionnement, limites et vérification : [signalements CI](docs/SIGNALEMENTS_CI.md).
+- Sonde de santé : `http://localhost:8000/api/health/`
+- Documentation OpenAPI / Swagger : `http://localhost:8000/api/docs/`
 
-## Configuration initiale du dépôt GitHub (propriétaire, une seule fois)
+> Pour lancer Django hors Docker (dans un environnement `uv`), voir [backend/README.md](backend/README.md).
 
-1. **Settings → General** : branche par défaut = `develop`.
-2. **Settings → Collaborators** : inviter l'équipe (rôle Write).
-3. **Settings → Rules → Rulesets → New branch ruleset**, cible `main` et `develop` :
-   - Require a pull request before merging (1 approbation) ;
-   - Require status checks to pass : ajouter les contrôles CI ci-dessus après le premier run ;
-   - Block force pushes, Restrict deletions.
-   N'activer « Require review from Code Owners » qu'une fois `CODEOWNERS` complété (sinon un
-   propriétaire unique ne peut pas faire approuver ses propres PR).
-4. **Settings → Advanced Security** (gratuit pour un dépôt public) : activer Dependabot alerts,
-   Dependabot security updates, Secret scanning et Push protection.
-5. **SonarQube Cloud** (plan gratuit pour un dépôt public) : importer le dépôt, désactiver
-   *Automatic Analysis* (l'analyse passe par la CI), puis créer le secret `SONAR_TOKEN` dans
-   **Secrets and variables → Actions** et dans **→ Dependabot** (les PR Dependabot ne lisent que ces derniers).
+### 4. Lancer l'application Web
 
-## Démarrer le web et le mobile
-
-Les deux clients sont initialisés, avec un accueil en français. Node.js 24 LTS est utilisé en CI
-et indiqué dans `.nvmrc`. Depuis la racine, dans deux terminaux distincts :
+Dans un second terminal, depuis la racine du dépôt :
 
 ```bash
 npm ci --prefix web
 npm run dev --prefix web
 ```
 
+- Interface web : `http://localhost:5173`
+- Vite proxifie automatiquement `/api` vers `http://127.0.0.1:8000` (configurable via `VITE_API_PROXY_TARGET`).
+
+L’inscription étudiante se fait dans l’application mobile, puis le lien reçu par e-mail ouvre la page
+web de confirmation. L’envoi réel nécessite un service SMTP configuré. Voir le
+[guide d’envoi des e-mails](backend/README.md#envoi-des-e-mails-en-production).
+
+---
+
+## Démarrer l'application Mobile (Android natif)
+
+Par sécurité (OWASP MASVS), l'application mobile refuse le HTTP en clair (`usesCleartextTraffic: false`)
+et impose **HTTPS + SSL public key pinning** (au moins 2 empreintes SPKI SHA-256 distinctes).
+
+### 1. Exposer l'API locale en HTTPS
+
+Ouvrir un tunnel HTTPS temporaire vers le port `8000` (exemple sans compte avec Pinggy, valable 60 min) :
+
 ```bash
-npm ci --prefix mobile
-npm start --prefix mobile
+ssh -p 443 -o StrictHostKeyChecking=accept-new -R0:127.0.0.1:8000 a.pinggy.io
 ```
 
-Chaque client fournit `npm run lint`, `npm run typecheck` et `npm run build` ; le mobile fournit
-aussi `npm run check:dependencies`. La CI exécute ces contrôles ; OSV-Scanner audite les deux
-`package-lock.json`. Un verrouillage absent ou incohérent fait échouer `npm ci`. Dependabot est
-activé pour les deux clients et le backend. Les mises à jour courantes respectent
-les contraintes des manifestes et sont regroupées par composant ; les migrations Django/Expo et les
-versions majeures suivent une procédure dédiée. Les propositions de correctifs de sécurité restent
-prioritaires. Voir la [politique de maintenance des dépendances](docs/MAINTENANCE_DEPENDANCES.md).
+Noter l'hôte HTTPS affiché (ex. `<sous-domaine>.run.pinggy-free.link`), l'ajouter à `DJANGO_ALLOWED_HOSTS` dans `.env` (ex. `,.run.pinggy-free.link`), puis redémarrer le conteneur API :
 
-Les écrans initiaux n'appellent pas encore l'API. Les parcours métier, leurs tests et
-l'authentification restent à développer. Détails : [web/README.md](web/README.md),
-[mobile/README.md](mobile/README.md), [validation initiale des clients](docs/preuves/validation-clients.md)
-et [report puis réintégration du mobile](docs/MOBILE_TEMPORAIRE.md).
+```bash
+docker compose up -d --no-deps --force-recreate api
+```
 
-Règles minimales :
-- **Web** : pas de `dangerouslySetInnerHTML` sans assainissement ; aucun secret dans le code front
-  (tout ce qui est livré au navigateur est public) ; URL de l'API via `VITE_API_URL`.
-- **Mobile** : jetons dans `expo-secure-store` (Keychain/Keystore), jamais dans AsyncStorage (M9) ;
-  HTTPS uniquement et certificate pinning (M5) ; aucune clé dans le code ni dans `app.json` (M1) ;
-  APK de release analysé avec MobSF (M7).
+### 2. Récupérer les empreintes SPKI SHA-256 du tunnel
+
+Remplacer `<HOTE_TUNNEL>` par le nom d'hôte HTTPS du tunnel :
+
+```bash
+HOTE="<HOTE_TUNNEL>"
+openssl s_client -showcerts -servername "$HOTE" -connect "${HOTE}:443" </dev/null 2>/dev/null \
+  | awk '/BEGIN CERTIFICATE/{n++; f="/tmp/pfe_cert_"n".pem"} f{print > f} /END CERTIFICATE/{close(f); f=""}'
+for f in /tmp/pfe_cert_*.pem; do
+  openssl x509 -in "$f" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64
+done | paste -sd, -
+rm -f /tmp/pfe_cert_*.pem
+```
+
+### 3. Configurer `mobile/.env.local`
+
+```bash
+cp -n mobile/config.local.example mobile/.env.local
+```
+
+Renseigner dans `mobile/.env.local` (ignoré par Git) :
+
+```dotenv
+EXPO_PUBLIC_API_URL=https://<HOTE_TUNNEL>/api/v1
+EXPO_PUBLIC_API_SPKI_PINS=<EMPREINTE_1>,<EMPREINTE_2>
+```
+
+### 4. Compiler et lancer sur émulateur Android
+
+```bash
+npm ci --prefix mobile
+cd mobile
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 npx expo run:android
+```
+
+Pour les lancements suivants (sans recompilation native) :
+
+```bash
+adb reverse tcp:8081 tcp:8081
+cd mobile && npx expo start --clear
+```
+
+> Détails complets (iOS, architecture de session SecureStore, dépannage) : [mobile/README.md](mobile/README.md).
+
+---
+
+## Tests et vérifications
+
+| Composant | Commandes |
+| --- | --- |
+| **Backend** | `cd backend && uv sync --locked && uv run --locked ruff check . && uv run --locked pytest -m 'not integration'` |
+| **Web** | `cd web && npm run lint && npm run typecheck && npm test && npm run build` |
+| **Mobile** | `cd mobile && npm run lint && npm run typecheck && npm run check:dependencies && npm run build` |
+| **Hooks locaux** | `lefthook run pre-commit --all-files` |
+
+La suite d'intégration backend complète (`uv run --locked pytest`) nécessite PostgreSQL et Redis dédiés aux tests (voir [backend/README.md](backend/README.md)).
+
+---
+
+## Arborescence
+
+```text
+plateforme-pfe/
+├── backend/                 # API Django 5.2 + DRF (accounts, offers, applications, internships, assistant, audit, core)
+├── web/                     # Client Web React 19 + Vite + TypeScript
+├── mobile/                  # Client Mobile Étudiant React Native + Expo SDK 57
+├── infra/                   # Déploiement préproduction (Terraform Azure, Ansible, Nginx)
+├── security/                # Règles SAST Opengrep + plan DAST OWASP ZAP
+├── docs/                    # PRD, ARCHITECTURE, OWASP, RULES, ROADMAP, diagrammes UML
+├── docker-compose.yml       # Stack locale API + PostgreSQL + Redis
+├── config.local.example     # Modèle public de configuration backend (.env)
+└── lefthook.yml             # Contrôles pre-commit (TruffleHog, Ruff, zizmor, YAML)
+```
+
+---
+
+## Workflow Git et DevSecOps
+
+- **Branches** : `main` (production) et `develop` (intégration par défaut). Créer une branche par sujet depuis `develop` (`feat/...`, `fix/...`, `docs/...`, `test/...`, `refactor/...`, `chore/...`, `ci/...`, `sec/...`). Aucun push direct sur `main` ou `develop`.
+- **Pull Requests** : pipeline CI verte + relecture humaine obligatoire. Mentionner `Closes #<issue>` dans la PR.
+- **Contrôles CI** : validation du nom de branche, TruffleHog, Opengrep, SonarQube Cloud, OSV-Scanner, Ruff + `pytest` + `check --deploy`, lint/typecheck/build Web & Mobile, Hadolint + Syft + Grype (image Docker), OWASP ZAP (DAST), zizmor et validation Terraform/Ansible.
+
+### Documentation complémentaire
+
+- Règles de développement sécurisé : [docs/RULES.md](docs/RULES.md)
+- Besoin métier et rôles : [docs/PRD.md](docs/PRD.md)
+- Architecture et décisions : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Matrice de sécurité OWASP : [docs/OWASP.md](docs/OWASP.md)
+- Feuille de route : [docs/ROADMAP.md](docs/ROADMAP.md)
+- Maintenance des dépendances : [docs/MAINTENANCE_DEPENDANCES.md](docs/MAINTENANCE_DEPENDANCES.md)
+- Signalements CI : [docs/SIGNALEMENTS_CI.md](docs/SIGNALEMENTS_CI.md)
+- Guides par composant : [backend/README.md](backend/README.md) · [web/README.md](web/README.md) · [mobile/README.md](mobile/README.md) · [infra/README.md](infra/README.md)

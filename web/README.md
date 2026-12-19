@@ -1,7 +1,8 @@
 # Application web
 
 React 19, Vite 8 et TypeScript, à partir du modèle officiel `create-vite` 9.2.1.
-L’application propose l’inscription étudiante, la confirmation par e-mail et la connexion web.
+Le web permet de se connecter et d’inscrire une entreprise. Les étudiants créent leur compte dans
+l’application mobile et peuvent ensuite se connecter sur le web.
 
 ## Développement
 
@@ -34,11 +35,12 @@ avec les versions de `package-lock.json`.
 
 Le client appelle `/api/v1` sur la même origine. `VITE_API_URL` permet de configurer ce chemin.
 En production, le serveur web transmet `/api/` à Django et sert `index.html` pour les routes
-de l’application, dont `/confirmation`. Définissez l’origine publique dans `PUBLIC_WEB_URL`
-côté Django pour que les liens des e-mails arrivent sur cette page.
+de l’application. La route `/confirmation` reste accessible pour les liens étudiants déjà envoyés.
+Définissez l’origine publique dans `PUBLIC_WEB_URL` côté Django pour les liens de confirmation
+de compte et de réinitialisation de mot de passe.
 
 L’authentification utilise les cookies de session Django et la protection CSRF, conformément à
 [RULES.md](../docs/RULES.md). Les réglages de l’envoi d’e-mails de développement figurent
-dans le [guide backend](../backend/README.md#authentification-web-f01-f02).
+dans le [guide backend](../backend/README.md#envoi-des-e-mails-en-production).
 
 Référence : [guide officiel Vite](https://vite.dev/guide/).

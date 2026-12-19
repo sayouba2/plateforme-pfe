@@ -1,6 +1,5 @@
 import { COMPANY_LEGAL_FORM_OPTIONS, type CompanyLegalForm } from '../types/auth.ts'
 
-export const INSTITUTIONAL_EMAIL_DOMAIN = '@uca.ac.ma'
 export const REGISTRATION_TEXT_MAX_LENGTH = 150
 export const COMPANY_NAME_MIN_LENGTH = 2
 export const COMPANY_CITY_MAX_LENGTH = 100
@@ -19,24 +18,6 @@ const ALLOWED_LEGAL_FORMS = new Set<string>(COMPANY_LEGAL_FORM_OPTIONS.map((o) =
 const ICE_REGEX = /^\d{15}$/
 const IF_REGEX = /^\d{7,10}$/
 const RC_REGEX = /^[A-Za-z0-9À-ÖØ-öø-ÿ \-/.,]{2,64}$/
-
-export interface StudentRegistrationFormValues {
-  readonly lastName: string
-  readonly firstName: string
-  readonly email: string
-  readonly password: string
-  readonly confirmPassword: string
-  readonly acceptTerms: boolean
-}
-
-export interface StudentRegistrationFormErrors {
-  lastName?: string
-  firstName?: string
-  email?: string
-  password?: string
-  confirmPassword?: string
-  acceptTerms?: string
-}
 
 export interface CompanyRegistrationFormValues {
   readonly lastName: string
@@ -99,18 +80,6 @@ export function isValidEmailSyntax(email: string): boolean {
   return domain.includes('.') && !domain.startsWith('.') && !domain.endsWith('.')
 }
 
-/**
- * Domaine exact @uca.ac.ma (les sous-domaines sont refusés, conformément au contrat OpenAPI).
- */
-export function isInstitutionalStudentEmail(email: string): boolean {
-  const normalized = normalizeEmail(email)
-  if (!isValidEmailSyntax(normalized)) {
-    return false
-  }
-  const atIndex = normalized.indexOf('@')
-  return atIndex > 0 && normalized.slice(atIndex) === INSTITUTIONAL_EMAIL_DOMAIN
-}
-
 export function isValidCompanyLegalForm(value: string): value is CompanyLegalForm {
   return ALLOWED_LEGAL_FORMS.has(value)
 }
@@ -149,54 +118,6 @@ export function validatePasswordLength(password: string): string | undefined {
     return `Le mot de passe ne doit pas dépasser ${PASSWORD_MAX_LENGTH} caractères.`
   }
   return undefined
-}
-
-export function validateStudentRegistration(
-  values: StudentRegistrationFormValues,
-): StudentRegistrationFormErrors {
-  const errors: StudentRegistrationFormErrors = {}
-
-  const trimmedLastName = values.lastName.trim()
-  if (!trimmedLastName) {
-    errors.lastName = 'Le nom est obligatoire.'
-  } else if (trimmedLastName.length > REGISTRATION_TEXT_MAX_LENGTH) {
-    errors.lastName = `Le nom ne doit pas dépasser ${REGISTRATION_TEXT_MAX_LENGTH} caractères.`
-  }
-
-  const trimmedFirstName = values.firstName.trim()
-  if (!trimmedFirstName) {
-    errors.firstName = 'Le prénom est obligatoire.'
-  } else if (trimmedFirstName.length > REGISTRATION_TEXT_MAX_LENGTH) {
-    errors.firstName = `Le prénom ne doit pas dépasser ${REGISTRATION_TEXT_MAX_LENGTH} caractères.`
-  }
-
-  const normalizedEmail = normalizeEmail(values.email)
-  if (!normalizedEmail) {
-    errors.email = 'L’adresse e-mail institutionnelle est obligatoire.'
-  } else if (!isValidEmailSyntax(normalizedEmail)) {
-    errors.email = 'Veuillez saisir une adresse e-mail valide.'
-  } else if (!isInstitutionalStudentEmail(normalizedEmail)) {
-    errors.email = `Utilisez votre adresse institutionnelle (${INSTITUTIONAL_EMAIL_DOMAIN}).`
-  } else if (normalizedEmail.length > REGISTRATION_TEXT_MAX_LENGTH) {
-    errors.email = `L’adresse e-mail ne doit pas dépasser ${REGISTRATION_TEXT_MAX_LENGTH} caractères.`
-  }
-
-  const passwordError = validatePasswordLength(values.password)
-  if (passwordError) {
-    errors.password = passwordError
-  }
-
-  if (!values.confirmPassword) {
-    errors.confirmPassword = 'La confirmation du mot de passe est obligatoire.'
-  } else if (values.confirmPassword !== values.password) {
-    errors.confirmPassword = 'Les deux mots de passe ne correspondent pas.'
-  }
-
-  if (!values.acceptTerms) {
-    errors.acceptTerms = 'Vous devez accepter les conditions d’utilisation pour continuer.'
-  }
-
-  return errors
 }
 
 export function validateCompanyRegistration(
@@ -320,7 +241,7 @@ export function validateLoginForm(values: LoginFormValues): LoginFormErrors {
 }
 
 export function hasFormErrors(
-  errors: StudentRegistrationFormErrors | CompanyRegistrationFormErrors | LoginFormErrors,
+  errors: CompanyRegistrationFormErrors | LoginFormErrors,
 ): boolean {
   return Object.values(errors).some((message) => Boolean(message))
 }

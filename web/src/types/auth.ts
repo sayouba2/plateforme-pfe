@@ -88,17 +88,6 @@ export const COMPANY_LEGAL_FORM_LABELS: Readonly<Record<string, string>> = Objec
 )
 
 /**
- * Corps envoyé à POST /api/v1/auth/register/student (openapi-etudiant-web.yaml).
- * additionalProperties: false -> role et status sont strictement interdits côté client.
- */
-export interface StudentRegistrationPayload {
-  readonly email: string
-  readonly first_name: string
-  readonly last_name: string
-  readonly password: string
-}
-
-/**
  * Corps envoyé à POST /api/v1/auth/register/company (#129, AS-ENT00).
  * additionalProperties: false -> role, is_active, is_staff, est_validee interdits.
  */
@@ -117,15 +106,13 @@ export interface CompanyRegistrationPayload {
   readonly company_address: string
 }
 
-/**
- * Réponse 201 de POST /api/v1/auth/register/student (schéma Message).
- */
-export interface StudentRegistrationResponse {
+/** Réponse générique de l’API d’authentification (schéma Message). */
+export interface AuthMessageResponse {
   readonly detail: string
 }
 
 /**
- * Corps envoyé à POST /api/v1/auth/register/student/confirm.
+ * Corps envoyé aux endpoints de confirmation de compte.
  */
 export interface EmailConfirmationPayload {
   readonly token: string

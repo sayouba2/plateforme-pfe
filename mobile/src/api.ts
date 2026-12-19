@@ -6,7 +6,7 @@ import {
 type Methode = 'GET' | 'POST' | 'PATCH';
 
 const ROUTE_AUTORISEE =
-  /^\/(?:auth\/mobile\/(?:login|refresh|logout|me|profile|password)|student\/(?:profile|offers\/recommendations)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?|my-stages(?:\?[^#]*)?|stages\/[1-9]\d*\/(?:reports|evaluation)|assistant\/query)$/;
+  /^\/(?:auth\/mobile\/(?:register\/student|login|refresh|logout|me|profile|password)|student\/(?:profile|offers\/recommendations)|offers(?:\/[1-9]\d*(?:\/apply)?)?(?:\?[^#]*)?|applications(?:\/[1-9]\d*(?:\/withdraw)?)?(?:\?[^#]*)?|my-stages(?:\?[^#]*)?|stages\/[1-9]\d*\/(?:reports|evaluation)|assistant\/query)$/;
 
 export type Jetons = { access: string; refresh: string };
 export type Profil = { id: number; email: string; first_name: string; last_name: string; role: 'etudiant' };
@@ -278,6 +278,18 @@ export async function connexion(email: string, password: string) {
   return verifierJetons(await requete('/auth/mobile/login', { email, password }));
 }
 
+export async function inscrireEtudiant({ email, first_name, last_name, password }: {
+  email: string;
+  first_name: string;
+  last_name: string;
+  password: string;
+}): Promise<void> {
+  const reponse = await requete('/auth/mobile/register/student', { email, first_name, last_name, password });
+  if (typeof reponse !== 'object' || reponse === null || !('detail' in reponse) || typeof reponse.detail !== 'string') {
+    throw new ErreurApi(0);
+  }
+}
+
 export async function renouvellement(refresh: string) {
   return verifierJetons(await requete('/auth/mobile/refresh', { refresh }));
 }
@@ -369,6 +381,14 @@ export async function listerOffres(
   if (options.page && options.page > 1) params.set('page', String(options.page));
   const suffixe = params.toString() ? `?${params.toString()}` : '';
   return verifierPage<OffreCatalogue>(await requete(`/offers${suffixe}`, undefined, access, 'GET'));
+}
+
+export async function consulterOffre(access: string, offreId: number): Promise<OffreCatalogue> {
+  const reponse = await requete(`/offers/${offreId}`, undefined, access, 'GET');
+  if (typeof reponse === 'object' && reponse !== null && 'id' in reponse && 'title' in reponse) {
+    return reponse as OffreCatalogue;
+  }
+  throw new ErreurApi(0);
 }
 
 export async function postulerOffre(
@@ -502,6 +522,7 @@ export async function mettreAJourProfilAcademique(
   if (donnees.competences !== undefined) corps.competences = donnees.competences.trim();
   if (donnees.bio !== undefined) corps.bio = donnees.bio.trim();
   if (donnees.disponibilite !== undefined) corps.disponibilite = donnees.disponibilite.trim();
+  if (donnees.url_portfolio !== undefined) corps.url_portfolio = donnees.url_portfolio.trim();
   const reponse = await requete('/student/profile', corps, access, 'PATCH');
   if (typeof reponse === 'object' && reponse !== null && 'completude' in reponse) {
     return reponse as ProfilAcademiqueEtudiant;

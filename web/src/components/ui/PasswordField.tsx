@@ -1,4 +1,4 @@
-import { useState, type HTMLInputAutoCompleteAttribute } from 'react'
+import { useState, type HTMLInputAutoCompleteAttribute, type InputHTMLAttributes } from 'react'
 import { Icon } from './Icon.tsx'
 
 interface PasswordFieldProps {
@@ -8,9 +8,12 @@ interface PasswordFieldProps {
   readonly value: string
   readonly onChange: (value: string) => void
   readonly autoComplete?: HTMLInputAutoCompleteAttribute | undefined
+  readonly placeholder?: string | undefined
+  readonly enterKeyHint?: InputHTMLAttributes<HTMLInputElement>['enterKeyHint']
   readonly hint?: string | undefined
   readonly error?: string | undefined
   readonly required?: boolean
+  readonly hideRequiredMark?: boolean
   readonly disabled?: boolean
   readonly maxLength?: number | undefined
 }
@@ -22,9 +25,12 @@ export function PasswordField({
   value,
   onChange,
   autoComplete,
+  placeholder,
+  enterKeyHint,
   hint,
   error,
   required = false,
+  hideRequiredMark = false,
   disabled = false,
   maxLength,
 }: PasswordFieldProps) {
@@ -37,7 +43,7 @@ export function PasswordField({
     <div className="champ">
       <label className="champ-label" htmlFor={id}>
         {label}
-        {required ? (
+        {required && !hideRequiredMark ? (
           <span className="champ-requis" aria-hidden="true">
             {' '}
             *
@@ -52,6 +58,8 @@ export function PasswordField({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           autoComplete={autoComplete}
+          placeholder={placeholder}
+          enterKeyHint={enterKeyHint}
           required={required}
           disabled={disabled}
           maxLength={maxLength}

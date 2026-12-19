@@ -158,7 +158,11 @@ def inscrire_etudiant(donnees: dict) -> None:
                     en_attente_confirmation=True,
                 )
             jeton = None
-            if utilisateur.en_attente_confirmation and not utilisateur.is_active:
+            if (
+                utilisateur.role == Role.ETUDIANT
+                and utilisateur.en_attente_confirmation
+                and not utilisateur.is_active
+            ):
                 jeton = _preparer_confirmation(utilisateur)
     except IntegrityError:
         # Deux inscriptions simultanées : la contrainte d'unicité tranche et le

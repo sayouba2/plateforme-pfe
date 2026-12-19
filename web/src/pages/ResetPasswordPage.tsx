@@ -3,6 +3,7 @@ import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { PasswordField } from '../components/ui/PasswordField.tsx'
 import { SubmitButton } from '../components/ui/SubmitButton.tsx'
+import { MARQUE, TITRE_SITE } from '../config/brand.ts'
 import { accountService, type AccountService } from '../services/accountService.ts'
 import { ApiClientError } from '../types/auth.ts'
 import {
@@ -41,13 +42,13 @@ export function ResetPasswordPage({
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
-    document.title = 'Nouveau mot de passe · Plateforme PFE'
+    document.title = `Nouveau mot de passe · ${MARQUE}`
     // Retire immédiatement le jeton de la barre d'adresse (ASVS V6.4 / AS-ADM04).
     if (typeof window !== 'undefined' && window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname)
     }
     return () => {
-      document.title = 'Plateforme PFE · Stages et projets de fin d’études'
+      document.title = TITRE_SITE
     }
   }, [])
 

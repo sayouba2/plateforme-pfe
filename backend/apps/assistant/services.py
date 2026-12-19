@@ -22,9 +22,11 @@ from .engine import (
     SEUIL_SIMILARITE_MIN,
     TTL_CACHE_RAG_SECONDES,
     appeler_ollama_local,
+    appeler_openai_rag,
     calculer_vecteur_local,
     cle_cache_requete_rag,
     extraire_jetons,
+    extraire_racines,
     invalider_cache_rag,
     reserver_creneau_inference,
     similarite_cosinus,
@@ -214,7 +216,20 @@ def retirer_document_reglementaire(*, administrateur, document_id: int) -> Docum
 
 def interroger_assistant_reglementaire(*, utilisateur, question: str) -> dict:
     """F04 (#53, #73, #100, #64–#66) : pré-filtre SQL par rôle, inférence bornée, sortie validée."""
-    cle_cache = cle_cache_requete_rag(role=utilisateur.role, question=question)
+    url_ollama = getattr(settings, "RAG_OLLAMA_BASE_URL", "").strip()
+    cle_openai = (getattr(settings, "OPENAI_API_KEY", "") or "").strip()
+    if url_ollama:
+        fournisseur = "ollama"
+    elif cle_openai:
+        fournisseur = "openai"
+    else:
+        fournisseur = "local"
+
+    cle_cache = cle_cache_requete_rag(
+        role=utilisateur.role,
+        question=question,
+        fournisseur=fournisseur,
+    )
     en_cache = cache.get(cle_cache)
     if isinstance(en_cache, dict):
         return en_cache
@@ -233,13 +248,20 @@ def interroger_assistant_reglementaire(*, utilisateur, question: str) -> dict:
 
         vecteur_q = calculer_vecteur_local(question)
         jetons_q = set(extraire_jetons(question))
+        racines_q = extraire_racines(question)
 
         candidats_scores: list[tuple[float, dict]] = []
         for frag in fragments_autorises:
-            jetons_frag = set(extraire_jetons(f"{frag.document.titre} {frag.contenu}"))
-            chevauchement = (
+            texte_frag = f"{frag.document.titre} {frag.contenu}"
+            jetons_frag = set(extraire_jetons(texte_frag))
+            chevauchement_exact = (
                 len(jetons_q & jetons_frag) / max(1, len(jetons_q)) if jetons_q else 0.0
             )
+            racines_frag = extraire_racines(texte_frag)
+            chevauchement_racines = (
+                len(racines_q & racines_frag) / max(1, len(racines_q)) if racines_q else 0.0
+            )
+            chevauchement = max(chevauchement_exact, 0.85 * chevauchement_racines)
             if chevauchement <= 0.0:
                 continue
             score_cos = max(0.0, similarite_cosinus(vecteur_q, frag.vecteur or []))
@@ -261,22 +283,36 @@ def interroger_assistant_reglementaire(*, utilisateur, question: str) -> dict:
         candidats_scores.sort(key=lambda item: (-item[0], item[1]["id"]))
         top_fragments = [item[1] for item in candidats_scores[:5]]
 
-        url_ollama = getattr(settings, "RAG_OLLAMA_BASE_URL", "").strip()
         if not top_fragments:
             sortie = {
                 "reponse": MESSAGE_SANS_SOURCE,
                 "sources_utilisees": [],
                 "sans_source": True,
             }
-            modele_utilise = (
-                getattr(settings, "RAG_OLLAMA_MODEL", MODELE_EXTRACTION_LOCAL)
-                if url_ollama
-                else MODELE_EXTRACTION_LOCAL
-            )
+            if url_ollama:
+                modele_utilise = getattr(settings, "RAG_OLLAMA_MODEL", MODELE_EXTRACTION_LOCAL)
+            elif cle_openai:
+                modele_utilise = getattr(settings, "OPENAI_MODEL", "gpt-4o-mini")
+            else:
+                modele_utilise = MODELE_EXTRACTION_LOCAL
         elif url_ollama:
             contenu_brut, modele_utilise = appeler_ollama_local(
                 question=question,
                 fragments=top_fragments,
+            )
+            sortie = valider_sortie_modele(
+                contenu_json=contenu_brut,
+                ids_autorises={f["id"] for f in top_fragments},
+            )
+        elif cle_openai:
+            contenu_brut, modele_utilise = appeler_openai_rag(
+                question=question,
+                fragments=top_fragments,
+                identifiants_connus=(
+                    utilisateur.email,
+                    utilisateur.first_name,
+                    utilisateur.last_name,
+                ),
             )
             sortie = valider_sortie_modele(
                 contenu_json=contenu_brut,
