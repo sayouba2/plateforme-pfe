@@ -100,7 +100,7 @@
         group: root
         mode: '0644'
 
-    - name: Installer les règles d’alerte Prometheus, Alertmanager et le provisioning Grafana
+    - name: Installer les règles d’alerte Prometheus, Alertmanager, Loki, Alloy et le provisioning Grafana
       ansible.builtin.copy:
         src: "templates/monitoring/{{ item }}"
         dest: "/srv/pfe/monitoring/{{ item }}"
@@ -110,6 +110,8 @@
       loop:
         - alerts.yml
         - alertmanager.yml
+        - loki-config.yml
+        - config.alloy
         - grafana-datasources.yml
         - grafana-dashboards.yml
         - jobizz-overview.json
@@ -379,9 +381,9 @@
           changed_when: false
           failed_when: metrics_public_response.rc != 0 or metrics_public_response.stdout != '404'
 
-        - name: Démarrer la pile d’observabilité (Prometheus, Alertmanager, Grafana et exporters)
+        - name: Démarrer la pile d’observabilité (Prometheus, Alertmanager, Loki, Alloy, Grafana et exporters)
           ansible.builtin.command:
-            argv: "{{ compose_candidate + ['up', '--detach', '--no-deps', '--force-recreate', '--pull', 'missing', 'postgres-exporter', 'redis-exporter', 'nginx-exporter', 'node-exporter', 'alertmanager', 'prometheus', 'grafana'] }}"
+            argv: "{{ compose_candidate + ['up', '--detach', '--no-deps', '--force-recreate', '--pull', 'missing', 'postgres-exporter', 'redis-exporter', 'nginx-exporter', 'node-exporter', 'alertmanager', 'prometheus', 'loki', 'alloy', 'grafana'] }}"
           register: monitoring_up
           changed_when: >-
             monitoring_up.stderr is regex('Creating|Recreating|Starting')
@@ -402,6 +404,24 @@
           retries: 12
           delay: 3
           until: am_ready.rc == 0
+          changed_when: false
+
+        - name: Attendre que Grafana Loki soit prêt en boucle locale
+          ansible.builtin.command:
+            argv: [curl, --silent, --show-error, --fail, --max-time, '5', 'http://127.0.0.1:3100/ready']
+          register: loki_ready
+          retries: 20
+          delay: 3
+          until: loki_ready.rc == 0
+          changed_when: false
+
+        - name: Attendre que Grafana Alloy soit prêt en boucle locale
+          ansible.builtin.command:
+            argv: [curl, --silent, --show-error, --fail, --max-time, '5', 'http://127.0.0.1:12345/-/ready']
+          register: alloy_ready
+          retries: 12
+          delay: 3
+          until: alloy_ready.rc == 0
           changed_when: false
 
         - name: Vérifier la disponibilité HTTPS de Grafana (/grafana/api/health)

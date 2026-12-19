@@ -204,15 +204,57 @@
       ],
       "title": "Connexions PostgreSQL / Redis / Nginx",
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "pfe-loki" },
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 19 },
+      "id": 14,
+      "options": {
+        "dedupStrategy": "none",
+        "enableInfiniteScrolling": false,
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        { "expr": "{service=~\"api|db|redis\"}", "queryType": "range", "refId": "A" }
+      ],
+      "title": "Logs applicatifs API Django / PostgreSQL / Redis (Loki)",
+      "type": "logs"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "pfe-loki" },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 19 },
+      "id": 15,
+      "options": {
+        "dedupStrategy": "none",
+        "enableInfiniteScrolling": false,
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        { "expr": "{service=\"nginx\"}", "queryType": "range", "refId": "A" }
+      ],
+      "title": "Logs Reverse Proxy Nginx & Sécurité (Loki)",
+      "type": "logs"
     }
   ],
   "refresh": "15s",
   "schemaVersion": 39,
-  "tags": ["jobizz", "devsecops", "azure"],
+  "tags": ["jobizz", "devsecops", "azure", "loki"],
   "templating": { "list": [] },
   "time": { "from": "now-1h", "to": "now" },
   "timezone": "Africa/Casablanca",
   "title": "Jôbizz — Production & Sécurité DevSecOps",
   "uid": "jobizz-overview",
-  "version": 1
+  "version": 2
 }
