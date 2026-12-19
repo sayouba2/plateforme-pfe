@@ -10,6 +10,8 @@ import { Icon, type IconName } from '../ui/Icon.tsx'
 import { IconButton } from '../ui/IconButton.tsx'
 import { ThemeControl } from '../ui/ThemeControl.tsx'
 import { BrandMark } from './BrandMark.tsx'
+import { GreetingSticker } from './greetingSticker.ts'
+import { construireSalutation } from './topbarGreeting.ts'
 import { studentSections, supervisorSections, tutorSections } from './workspaceRoutes.ts'
 
 interface NavItem {
@@ -70,12 +72,20 @@ export function AppShell({
   const [menuOpen, setMenuOpen] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState(false)
+  const [horloge, setHorloge] = useState(() => new Date())
   const accountMenu = useRef<HTMLDetailsElement>(null)
 
   const navItems = navItemsForRole(user.role)
   const fullName = `${user.first_name} ${user.last_name}`.trim() || user.email
-  const greeting = `${new Date().getHours() >= 18 ? 'Bonsoir' : 'Bonjour'}${user.first_name.trim() ? `, ${user.first_name.trim()}` : ''}`
+  const salutation = construireSalutation(user.first_name, horloge)
   const homePath = homePathFor(user.role)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setHorloge(new Date())
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     function dismissAccountMenu(event: PointerEvent) {
@@ -150,7 +160,18 @@ export function AppShell({
             <IconButton icon={menuOpen ? 'close' : 'menu'} label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
               className="app-menu-toggle" aria-expanded={menuOpen} aria-controls="app-sidebar"
               onClick={() => setMenuOpen((open) => !open)} />
-            <p className="app-topbar-greeting">{greeting}</p>
+            <p className="app-topbar-greeting" aria-label={salutation.texteComplet}>
+              <span className="app-topbar-greeting-lead">
+                {salutation.amorce}
+                {salutation.prenom ? ',\u00a0' : ''}
+              </span>
+              {salutation.prenom && (
+                <span className="app-topbar-greeting-name">{salutation.prenom}</span>
+              )}
+              <span className="app-topbar-greeting-sticker" aria-hidden="true">
+                <GreetingSticker sticker={salutation.sticker} />
+              </span>
+            </p>
           </div>
           <div className="app-topbar-actions">
             <ThemeControl />
