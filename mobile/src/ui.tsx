@@ -88,7 +88,7 @@ export function Header({ titre, onBack, droite, fond, couleur = C.ink, icone = '
         onPress={retour}
         style={styles.headerBouton}
       >
-        <Icon name={icone === 'close' ? 'close' : 'back'} color={couleur} size={icone === 'close' ? 24 : 24} stroke={1.8} />
+        <Icon name={icone === 'close' ? 'close' : 'back'} color={couleur} size={24} stroke={1.8} />
       </Pressable>
       {titre ? (
         <T s={15} w="sb" c={couleur} style={styles.headerTitre} numberOfLines={1} accessibilityRole="header">{titre}</T>
