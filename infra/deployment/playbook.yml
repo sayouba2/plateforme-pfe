@@ -116,6 +116,18 @@
         - grafana-dashboards.yml
         - jobizz-overview.json
 
+    - name: Récupérer les GID système lecture seule pour la collecte de logs Alloy
+      ansible.builtin.command:
+        argv: [getent, group, '{{ item }}']
+      loop: [systemd-journal, adm]
+      register: log_groups
+      changed_when: false
+
+    - name: Mémoriser les GID des groupes de journaux pour Compose
+      ansible.builtin.set_fact:
+        journal_gid: "{{ (log_groups.results[0].stdout.split(':')[2]) | trim }}"
+        adm_gid: "{{ (log_groups.results[1].stdout.split(':')[2]) | trim }}"
+
     - name: Activer Docker au démarrage
       ansible.builtin.systemd_service:
         name: docker
@@ -212,6 +224,16 @@
             name: nginx
             state: "{{ 'reloaded' if nginx_https.changed else 'started' }}"
             enabled: true
+
+        - name: Harmoniser les droits lecture seule du journal d’accès Nginx pour le groupe adm
+          ansible.builtin.file:
+            path: /var/log/nginx/pfe-access.log
+            state: touch
+            owner: www-data
+            group: adm
+            mode: '0640'
+            modification_time: preserve
+            access_time: preserve
 
         - name: Recharger Nginx après chaque renouvellement de certificat
           ansible.builtin.copy:

@@ -217,6 +217,10 @@ services:
 
   alloy:
     image: docker.io/grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    user: alloy
+    group_add:
+      - '{{ journal_gid | default("190") }}'
+      - '{{ adm_gid | default("4") }}'
     command:
       - run
       - '--server.http.listen-addr=0.0.0.0:12345'
@@ -234,7 +238,6 @@ services:
     read_only: true
     tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=32m']
     cap_drop: [ALL]
-    cap_add: [DAC_READ_SEARCH]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
     networks: [edge, monitoring]
