@@ -65,9 +65,29 @@ urlpatterns = [
         name="admin-users-list",
     ),
     path(
+        "admin/supervisors",
+        admin_views.AdminEncadrantsView.as_view(),
+        name="admin-supervisors-list",
+    ),
+    path(
+        "admin/students",
+        admin_views.CreerEtudiantAdminView.as_view(),
+        name="admin-students-create",
+    ),
+    path(
+        "admin/companies",
+        admin_views.CreerEntrepriseAdminView.as_view(),
+        name="admin-companies-create",
+    ),
+    path(
         "admin/users/<int:pk>/deactivate",
         admin_views.DesactiverUtilisateurAdminView.as_view(),
         name="admin-user-deactivate",
+    ),
+    path(
+        "admin/users/<int:pk>/reactivate",
+        admin_views.ReactiverUtilisateurAdminView.as_view(),
+        name="admin-user-reactivate",
     ),
     path(
         "admin/users/<int:pk>/password-reset",

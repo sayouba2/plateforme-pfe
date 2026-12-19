@@ -3,6 +3,7 @@ import { AlertBanner } from '../ui/AlertBanner.tsx'
 import { FilterDisclosure } from '../ui/FilterDisclosure.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { IconButton } from '../ui/IconButton.tsx'
+import { AdminCreateAccountDialog, type ProvisionableRole } from './AdminCreateAccountDialog.tsx'
 import { WorkspaceDialogHeading, WorkspaceEmpty, WorkspaceHeading, WorkspaceIdentity, WorkspaceResults } from './WorkspaceBlocks.tsx'
 import { adminService, type AdminService } from '../../services/adminService.ts'
 import type {
@@ -23,7 +24,7 @@ interface AdminUsersPanelProps {
   readonly service?: AdminService
 }
 
-type UserActionKind = 'deactivate' | 'reset'
+type UserActionKind = 'deactivate' | 'reactivate' | 'reset'
 
 interface UserActionTarget {
   readonly kind: UserActionKind
@@ -36,6 +37,12 @@ const ROLE_LABELS: Readonly<Record<string, string>> = {
   tuteur_entreprise: 'Tuteur entreprise',
   encadrant_academique: 'Encadrant académique',
   administrateur: 'Administrateur',
+}
+
+const CREATED_ROLE_TITLES: Readonly<Record<ProvisionableRole, string>> = {
+  encadrant_academique: 'Encadrant académique',
+  etudiant: 'Étudiant',
+  responsable_entreprise: 'Compte entreprise (validé)',
 }
 
 export function AdminUsersPanel({
@@ -61,6 +68,7 @@ export function AdminUsersPanel({
   const [targetAction, setTargetAction] = useState<UserActionTarget | null>(null)
   const [isActing, setIsActing] = useState(false)
   const dialogRef = useRef<HTMLDialogElement | null>(null)
+  const [isCreateOpen, setIsCreateOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -116,6 +124,15 @@ export function AdminUsersPanel({
     }
   }, [targetAction])
 
+  function handleAccountCreated(created: AdminUserAccount, role: ProvisionableRole) {
+    setIsCreateOpen(false)
+    const label = CREATED_ROLE_TITLES[role]
+    onSuccess(
+      `${label} ${created.first_name} ${created.last_name} (${created.email}) créé. Un lien d’activation sécurisé (24 h) a été envoyé par e-mail.`,
+    )
+    setLocalReload((prev) => prev + 1)
+  }
+
   function handleFilterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setAppliedFilters({
@@ -143,6 +160,10 @@ export function AdminUsersPanel({
         onSuccess(
           `Le compte ${account.email} (#${account.id}) a été désactivé et ses sessions révoquées.`,
         )
+        setLocalReload((prev) => prev + 1)
+      } else if (kind === 'reactivate') {
+        await service.reactivateUser(account.id)
+        onSuccess(`Le compte ${account.email} (#${account.id}) a été réactivé.`)
         setLocalReload((prev) => prev + 1)
       } else {
         const result = await service.initiateUserPasswordReset(account.id)
@@ -185,7 +206,14 @@ export function AdminUsersPanel({
         id="titre-utilisateurs"
         icon="users"
         title="Gestion des utilisateurs"
-        description="Consultez les accès, désactivez un compte ou envoyez un lien de réinitialisation."
+        description="Consultez les accès, créez un compte, désactivez ou réactivez un utilisateur et envoyez un lien de réinitialisation."
+        actions={
+          <IconButton
+            icon="userPlus"
+            label="Créer un compte utilisateur"
+            onClick={() => setIsCreateOpen(true)}
+          />
+        }
       />
 
       <FilterDisclosure label="Filtrer les utilisateurs" activeCount={activeFilterCount}>
@@ -312,19 +340,30 @@ export function AdminUsersPanel({
                       </td>
                       <td data-label="Actions">
                         <div className="admin-entete-actions">
-                          <IconButton
-                            icon="key"
-                            label={`Réinitialiser le mot de passe de ${fullName}`}
-                            disabled={!account.is_active || isActing}
-                            onClick={() => setTargetAction({ kind: 'reset', account })}
-                          />
-                          <IconButton
-                            icon="userMinus"
-                            label={isSelf ? 'Votre compte' : `Désactiver ${fullName}`}
-                            variant="danger"
-                            disabled={!account.is_active || isSelf || isActing}
-                            onClick={() => setTargetAction({ kind: 'deactivate', account })}
-                          />
+                          {account.is_active ? (
+                            <>
+                              <IconButton
+                                icon="key"
+                                label={`Réinitialiser le mot de passe de ${fullName}`}
+                                disabled={isActing}
+                                onClick={() => setTargetAction({ kind: 'reset', account })}
+                              />
+                              <IconButton
+                                icon="userMinus"
+                                label={isSelf ? 'Votre compte' : `Désactiver ${fullName}`}
+                                variant="danger"
+                                disabled={isSelf || isActing}
+                                onClick={() => setTargetAction({ kind: 'deactivate', account })}
+                              />
+                            </>
+                          ) : (
+                            <IconButton
+                              icon="check"
+                              label={`Réactiver ${fullName}`}
+                              disabled={isActing}
+                              onClick={() => setTargetAction({ kind: 'reactivate', account })}
+                            />
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -370,12 +409,20 @@ export function AdminUsersPanel({
       >
         <WorkspaceDialogHeading
           id="dialog-user-action-titre"
-          icon={targetAction?.kind === 'deactivate' ? 'alert' : 'mail'}
+          icon={
+            targetAction?.kind === 'deactivate'
+              ? 'alert'
+              : targetAction?.kind === 'reactivate'
+                ? 'check'
+                : 'mail'
+          }
           danger={targetAction?.kind === 'deactivate'}
         >
           {targetAction?.kind === 'deactivate'
             ? 'Confirmer la désactivation du compte'
-            : 'Confirmer l’envoi d’un lien de réinitialisation'}
+            : targetAction?.kind === 'reactivate'
+              ? 'Confirmer la réactivation du compte'
+              : 'Confirmer l’envoi d’un lien de réinitialisation'}
         </WorkspaceDialogHeading>
         {targetAction ? (
           <div className="admin-dialog-corps">
@@ -399,7 +446,9 @@ export function AdminUsersPanel({
             <p className="admin-dialog-note">
               {targetAction.kind === 'deactivate'
                 ? 'Toutes les sessions web et mobiles de cet utilisateur seront révoquées immédiatement. L’historique des dossiers est conservé.'
-                : 'Le lien temporaire (30 min, usage unique) sera envoyé uniquement à l’adresse enregistrée ci-dessus. Il ne sera ni affiché ni journalisé.'}
+                : targetAction.kind === 'reactivate'
+                  ? 'Le compte retrouvera son accès selon son rôle. Les entreprises en attente de validation ou les adresses non confirmées ne peuvent pas être réactivées depuis cette action.'
+                  : 'Le lien temporaire (30 min, usage unique) sera envoyé uniquement à l’adresse enregistrée ci-dessus. Il ne sera ni affiché ni journalisé.'}
             </p>
           </div>
         ) : null}
@@ -427,10 +476,21 @@ export function AdminUsersPanel({
               ? 'Traitement…'
               : targetAction?.kind === 'deactivate'
                 ? 'Confirmer la désactivation'
-                : 'Envoyer le lien de réinitialisation'}
+                : targetAction?.kind === 'reactivate'
+                  ? 'Confirmer la réactivation'
+                  : 'Envoyer le lien de réinitialisation'}
           </button>
         </div>
       </dialog>
+
+      <AdminCreateAccountDialog
+        open={isCreateOpen}
+        service={service}
+        onClose={() => setIsCreateOpen(false)}
+        onCreated={handleAccountCreated}
+        onSessionExpired={onSessionExpired}
+        onMfaRequired={onMfaRequired}
+      />
     </section>
   )
 }

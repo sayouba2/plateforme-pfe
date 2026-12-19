@@ -112,7 +112,10 @@ export function JobEcran({ params }: EcranProps<'job'>) {
   const [maintenant] = useState(() => Date.now());
 
   const cloturee = useMemo(() => {
-    const d = new Date(offre.application_deadline);
+    const finJournee = /^\d{4}-\d{2}-\d{2}$/.test(offre.application_deadline)
+      ? `${offre.application_deadline}T23:59:59.999Z`
+      : offre.application_deadline;
+    const d = new Date(finJournee);
     return !Number.isNaN(d.getTime()) && d.getTime() < maintenant;
   }, [offre.application_deadline, maintenant]);
 

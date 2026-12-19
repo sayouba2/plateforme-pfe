@@ -5,14 +5,15 @@ from django.urls import path
 from .views import (
     AccepterCandidatureEntrepriseView,
     AdminAffecterEncadrantView,
+    AdminAffecterTuteurView,
     AdminCandidatureDetailView,
     AdminCandidaturesListeView,
     AdminConventionDetailView,
     AdminConventionsListeView,
-    AdminEncadrantsActifsView,
     AdminRejeterConventionView,
     AdminStageDetailView,
     AdminStagesListeView,
+    AdminStageTuteursActifsView,
     AdminValiderConventionView,
     AffecterTuteurEntrepriseView,
     ApprouverConventionEntrepriseView,
@@ -128,9 +129,14 @@ urlpatterns = [
         name="admin-stage-assign-supervisor",
     ),
     path(
-        "admin/supervisors",
-        AdminEncadrantsActifsView.as_view(),
-        name="admin-supervisors-list",
+        "admin/stages/<int:pk>/tutors",
+        AdminStageTuteursActifsView.as_view(),
+        name="admin-stage-tutors-list",
+    ),
+    path(
+        "admin/stages/<int:pk>/assign-tutor",
+        AdminAffecterTuteurView.as_view(),
+        name="admin-stage-assign-tutor",
     ),
     # Encadrant académique (ENC-03..10 : #39, #40, #41, #48, #68, #69, #70, #71)
     path(

@@ -11,7 +11,7 @@ import {
   type InternshipsService,
 } from '../../services/internshipsService.ts'
 import type { PaginatedResponse } from '../../types/admin.ts'
-import { ApiClientError } from '../../types/auth.ts'
+import { ApiClientError, type CompanyTutor } from '../../types/auth.ts'
 import type {
   AdminApplication,
   AdminConvention,
@@ -51,6 +51,8 @@ const STAGE_LABELS: Readonly<Record<string, string>> = {
 
 const APPLICATION_LABELS: Readonly<Record<string, string>> = {
   soumise: 'Soumise',
+  preselectionnee: 'Présélectionnée',
+  entretien: 'Entretien',
   acceptee: 'Acceptée',
   refusee: 'Refusée',
   retiree: 'Retirée',
@@ -137,6 +139,14 @@ export function AdminInternshipsPanel({
   const [isActing, setIsActing] = useState(false)
   const dialogRef = useRef<HTMLDialogElement | null>(null)
 
+  const [tutorDialogStage, setTutorDialogStage] = useState<AdminStage | null>(null)
+  const [stageTutors, setStageTutors] = useState<readonly CompanyTutor[]>([])
+  const [isLoadingStageTutors, setIsLoadingStageTutors] = useState(false)
+  const [stageTutorsError, setStageTutorsError] = useState<string | null>(null)
+  const [selectedTutorId, setSelectedTutorId] = useState(0)
+  const tutorDialogRef = useRef<HTMLDialogElement | null>(null)
+  const tutorAbortRef = useRef<AbortController | null>(null)
+
   useEffect(() => {
     const controller = new AbortController()
 
@@ -220,6 +230,117 @@ export function AdminInternshipsPanel({
       dialog.close()
     }
   }, [dialogAction])
+
+  useEffect(() => {
+    const dialog = tutorDialogRef.current
+    if (!dialog) return
+    if (tutorDialogStage && !dialog.open) {
+      dialog.showModal()
+    } else if (!tutorDialogStage && dialog.open) {
+      dialog.close()
+    }
+  }, [tutorDialogStage])
+
+  useEffect(() => {
+    return () => {
+      tutorAbortRef.current?.abort()
+    }
+  }, [])
+
+  function closeTutorDialog() {
+    if (isActing) return
+    tutorAbortRef.current?.abort()
+    tutorAbortRef.current = null
+    const dialog = tutorDialogRef.current
+    if (dialog) {
+      dialog.returnValue = ''
+      if (dialog.open) dialog.close()
+    }
+    setTutorDialogStage(null)
+    setStageTutors([])
+    setStageTutorsError(null)
+    setSelectedTutorId(0)
+  }
+
+  async function openTutorDialog(stage: AdminStage) {
+    tutorAbortRef.current?.abort()
+    const controller = new AbortController()
+    tutorAbortRef.current = controller
+
+    setTutorDialogStage(stage)
+    setStageTutors([])
+    setStageTutorsError(null)
+    setSelectedTutorId(stage.tuteur_entreprise?.id ?? 0)
+    setIsLoadingStageTutors(true)
+
+    try {
+      const tutors = await service.listStageTutors(stage.id, controller.signal)
+      if (controller.signal.aborted) return
+      setStageTutors(tutors)
+      const currentActive =
+        stage.tuteur_entreprise && tutors.some((tutor) => tutor.id === stage.tuteur_entreprise?.id)
+      setSelectedTutorId(currentActive ? (stage.tuteur_entreprise?.id ?? 0) : 0)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (error instanceof ApiClientError) {
+        if (error.status === 401) {
+          setTutorDialogStage(null)
+          onSessionExpired()
+          return
+        }
+        if (error.status === 403) {
+          setTutorDialogStage(null)
+          if (error.code === 'MFA_REQUIRED') {
+            onMfaRequired()
+            return
+          }
+          onForbidden()
+          return
+        }
+        setStageTutorsError(error.message)
+      } else {
+        setStageTutorsError('Impossible de charger les tuteurs actifs de cette entreprise.')
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsLoadingStageTutors(false)
+      }
+    }
+  }
+
+  async function confirmTutorAssign() {
+    if (!tutorDialogStage || selectedTutorId <= 0 || isActing) return
+    setIsActing(true)
+    setStageTutorsError(null)
+    try {
+      const updated = await service.assignStageTutor(tutorDialogStage.id, selectedTutorId)
+      onSuccess(
+        `Tuteur entreprise ${fullPersonName(updated.tuteur_entreprise)} affecté au stage #${updated.id}.`,
+      )
+      setTutorDialogStage(null)
+      setStageTutors([])
+      setSelectedTutorId(0)
+      setLocalReload((prev) => prev + 1)
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        if (error.status === 401) {
+          setTutorDialogStage(null)
+          onSessionExpired()
+          return
+        }
+        if (error.status === 403 && error.code === 'MFA_REQUIRED') {
+          setTutorDialogStage(null)
+          onMfaRequired()
+          return
+        }
+        setStageTutorsError(error.message)
+      } else {
+        setStageTutorsError('L’affectation du tuteur entreprise a échoué.')
+      }
+    } finally {
+      setIsActing(false)
+    }
+  }
 
   function closeDialog() {
     if (isActing) return
@@ -441,7 +562,7 @@ export function AdminInternshipsPanel({
       ) : subView === 'stages' ? (
         <>
           <div className="workspace-list-toolbar">
-            <div className="workspace-subheading"><Icon name="users" size={17} /><h3>Affectation des encadrants</h3></div>
+            <div className="workspace-subheading"><Icon name="users" size={17} /><h3>Encadrants académiques et tuteurs entreprise</h3></div>
             <FilterDisclosure label="Filtrer les stages" activeCount={stageStatus ? 1 : 0}>
               <div className="champ">
                 <label className="champ-label" htmlFor="filtre-statut-stage">
@@ -472,7 +593,10 @@ export function AdminInternshipsPanel({
           ) : stages ? (
             <>
               <WorkspaceResults count={stages.count} label="stages trouvés">
-                <span>{stages.results.filter((stage) => !stage.encadrant_academique).length} sans encadrant sur cette page</span>
+                <span>
+                  {stages.results.filter((stage) => !stage.encadrant_academique).length} sans encadrant ·{' '}
+                  {stages.results.filter((stage) => !stage.tuteur_entreprise).length} sans tuteur sur cette page
+                </span>
               </WorkspaceResults>
               <div
                 className="table-wrapper"
@@ -481,15 +605,15 @@ export function AdminInternshipsPanel({
               >
                 <table className="admin-table">
                   <caption className="sr-only">
-                    Liste des stages et affectation des encadrants
+                    Liste des stages, tuteurs entreprise et affectation des encadrants
                   </caption>
                   <thead>
                     <tr>
                       <th scope="col">Stage</th>
                       <th scope="col">Étudiant</th>
                       <th scope="col">Entreprise / Offre</th>
-                      <th scope="col">Encadrant actuel</th>
-                      <th scope="col">Affectation encadrant</th>
+                      <th scope="col">Tuteur entreprise</th>
+                      <th scope="col">Encadrant académique</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -512,40 +636,66 @@ export function AdminInternshipsPanel({
                             <div className="admin-cell-primaire">{stage.company_name}</div>
                             <div className="admin-cell-secondaire">{stage.offer_title}</div>
                           </td>
-                          <td data-label="Encadrant actuel">
-                            {fullPersonName(stage.encadrant_academique)}
-                          </td>
-                          <td data-label="Affectation encadrant">
-                            <div className="workspace-inline-assign">
-                              <select
-                                aria-label={`Encadrant pour le stage #${stage.id}`}
-                                className="champ-input"
-                                value={selectedId || ''}
-                                onChange={(e) => {
-                                  const val = Number(e.target.value)
-                                  setSelectedSupByStage((prev) => ({ ...prev, [stage.id]: val }))
-                                }}
-                              >
-                                <option value="">Choisir un encadrant actif…</option>
-                                {supervisors.map((sup) => (
-                                  <option key={sup.id} value={sup.id}>
-                                    {fullPersonName(sup)} ({sup.email})
-                                  </option>
-                                ))}
-                              </select>
+                          <td data-label="Tuteur entreprise">
+                            <div className="workspace-tutor-cell">
+                              <div>
+                                <div className="admin-cell-primaire">
+                                  {fullPersonName(stage.tuteur_entreprise)}
+                                </div>
+                                {stage.tuteur_entreprise ? (
+                                  <div className="admin-cell-secondaire">
+                                    {stage.tuteur_entreprise.email}
+                                  </div>
+                                ) : null}
+                              </div>
                               <IconButton
-                                icon="users"
-                                label={stage.encadrant_academique ? `Réaffecter le stage ${stage.id}` : `Affecter le stage ${stage.id}`}
-                                disabled={!selectedSup || isActing}
-                                onClick={() => {
-                                  if (!selectedSup) return
-                                  setDialogAction({
-                                    kind: 'assign',
-                                    stage,
-                                    supervisor: selectedSup,
-                                  })
-                                }}
+                                icon="edit"
+                                label={
+                                  stage.tuteur_entreprise
+                                    ? `Réaffecter le tuteur entreprise du stage ${stage.id}`
+                                    : `Affecter un tuteur entreprise au stage ${stage.id}`
+                                }
+                                disabled={isActing}
+                                onClick={() => void openTutorDialog(stage)}
                               />
+                            </div>
+                          </td>
+                          <td data-label="Encadrant académique">
+                            <div className="workspace-stage-supervisor">
+                              <div className="admin-cell-primaire">
+                                {fullPersonName(stage.encadrant_academique)}
+                              </div>
+                              <div className="workspace-inline-assign">
+                                <select
+                                  aria-label={`Encadrant pour le stage #${stage.id}`}
+                                  className="champ-input"
+                                  value={selectedId || ''}
+                                  onChange={(e) => {
+                                    const val = Number(e.target.value)
+                                    setSelectedSupByStage((prev) => ({ ...prev, [stage.id]: val }))
+                                  }}
+                                >
+                                  <option value="">Choisir un encadrant actif…</option>
+                                  {supervisors.map((sup) => (
+                                    <option key={sup.id} value={sup.id}>
+                                      {fullPersonName(sup)} ({sup.email})
+                                    </option>
+                                  ))}
+                                </select>
+                                <IconButton
+                                  icon="users"
+                                  label={stage.encadrant_academique ? `Réaffecter le stage ${stage.id}` : `Affecter le stage ${stage.id}`}
+                                  disabled={!selectedSup || isActing}
+                                  onClick={() => {
+                                    if (!selectedSup) return
+                                    setDialogAction({
+                                      kind: 'assign',
+                                      stage,
+                                      supervisor: selectedSup,
+                                    })
+                                  }}
+                                />
+                              </div>
                             </div>
                           </td>
                         </tr>
@@ -587,6 +737,8 @@ export function AdminInternshipsPanel({
                 >
                   <option value="">Tous les statuts</option>
                   <option value="soumise">Soumise</option>
+                  <option value="preselectionnee">Présélectionnée</option>
+                  <option value="entretien">Entretien</option>
                   <option value="acceptee">Acceptée</option>
                   <option value="refusee">Refusée</option>
                   <option value="retiree">Retirée</option>
@@ -728,6 +880,85 @@ export function AdminInternshipsPanel({
               >
                 {isActing ? 'Traitement…' : 'Confirmer'}
               </button>
+            </div>
+          </div>
+        ) : null}
+      </dialog>
+      <dialog
+        ref={tutorDialogRef}
+        className="admin-dialog"
+        aria-labelledby="titre-modale-tuteur-stage"
+        onClose={() => {
+          if (!isActing) {
+            tutorAbortRef.current?.abort()
+            tutorAbortRef.current = null
+            setTutorDialogStage(null)
+            setStageTutors([])
+            setStageTutorsError(null)
+            setSelectedTutorId(0)
+          }
+        }}
+      >
+        {tutorDialogStage ? (
+          <div className="admin-dialog-corps">
+            <WorkspaceDialogHeading id="titre-modale-tuteur-stage" icon="users">
+              Tuteur entreprise — Stage #{tutorDialogStage.id}
+            </WorkspaceDialogHeading>
+            <p className="admin-section-desc">
+              Entreprise : {tutorDialogStage.company_name} · Étudiant :{' '}
+              {fullPersonName(tutorDialogStage.student)}. Seuls les tuteurs actifs rattachés à cette
+              entreprise peuvent être affectés à ce stage.
+            </p>
+            {stageTutorsError ? <AlertBanner variant="error" message={stageTutorsError} /> : null}
+            {isLoadingStageTutors ? (
+              <AlertBanner variant="info" message="Chargement des tuteurs actifs de l’entreprise…" />
+            ) : stageTutors.length === 0 ? (
+              <AlertBanner
+                variant="info"
+                message={`Aucun tuteur actif n’est enregistré pour ${tutorDialogStage.company_name}. L’entreprise peut créer ses tuteurs depuis son espace dédié.`}
+              />
+            ) : (
+              <div className="champ">
+                <label className="champ-label" htmlFor="admin-stage-tutor-select">
+                  Tuteur entreprise actif
+                </label>
+                <select
+                  id="admin-stage-tutor-select"
+                  className="champ-input"
+                  value={selectedTutorId || ''}
+                  onChange={(event) => setSelectedTutorId(Number(event.target.value))}
+                  disabled={isActing}
+                >
+                  <option value="">Choisir un tuteur actif…</option>
+                  {stageTutors.map((tutor) => (
+                    <option key={tutor.id} value={tutor.id}>
+                      {`${tutor.first_name} ${tutor.last_name}`.trim() || tutor.email} ({tutor.email})
+                      {tutor.poste ? ` — ${tutor.poste}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="admin-dialog-actions">
+              <button
+                type="button"
+                className="bouton-secondaire-espace"
+                autoFocus
+                disabled={isActing}
+                onClick={closeTutorDialog}
+              >
+                Annuler
+              </button>
+              {stageTutors.length > 0 ? (
+                <button
+                  type="button"
+                  className="bouton-valider-entreprise"
+                  disabled={isActing || isLoadingStageTutors || selectedTutorId <= 0}
+                  onClick={() => void confirmTutorAssign()}
+                >
+                  {isActing ? 'Affectation…' : 'Confirmer l’affectation'}
+                </button>
+              ) : null}
             </div>
           </div>
         ) : null}

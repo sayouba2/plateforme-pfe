@@ -137,3 +137,27 @@ class EmailTuteurDejaUtilise(exceptions.APIException):
     status_code = status.HTTP_409_CONFLICT
     default_detail = "Cette adresse e-mail est déjà associée à un compte existant."
     default_code = "TUTOR_EMAIL_ALREADY_USED"
+
+
+class EmailEncadrantDejaUtilise(exceptions.APIException):
+    """Un compte existe déjà avec cette adresse e-mail institutionnelle."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Cette adresse e-mail est déjà associée à un compte existant."
+    default_code = "SUPERVISOR_EMAIL_ALREADY_USED"
+
+
+class EmailCompteDejaUtilise(exceptions.APIException):
+    """Un compte existe déjà avec cette adresse e-mail."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Cette adresse e-mail est déjà associée à un compte existant."
+    default_code = "ACCOUNT_EMAIL_ALREADY_USED"
+
+
+class CompteDejaActif(exceptions.APIException):
+    """Le compte cible est déjà actif."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Ce compte est déjà actif."
+    default_code = "ACCOUNT_ALREADY_ACTIVE"

@@ -11,6 +11,7 @@ export interface AuthContextValue {
   getStudentProfile(signal?: AbortSignal): Promise<AuthenticatedUser>
   markSessionExpired(): void
   clearSessionExpiredNotice(): void
+  updateUserName(firstName: string, lastName: string): void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

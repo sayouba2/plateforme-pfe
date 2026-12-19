@@ -10,6 +10,7 @@ import { Icon } from '../components/ui/Icon.tsx'
 import { IconButton } from '../components/ui/IconButton.tsx'
 import { useAuth } from '../context/useAuth.ts'
 import { offerService } from '../services/offerService.ts'
+import { ApiClientError } from '../types/auth.ts'
 import { OFFER_STATUS_LABELS, type OfferPage, type OfferStatus } from '../types/offer.ts'
 import { describeOfferError } from './offerErrors.ts'
 import '../components/company/company-workspace.css'
@@ -46,7 +47,7 @@ interface CompanyOffersPageProps {
 }
 
 export function CompanyOffersPage({ onNavigate, initialSection = 'overview' }: CompanyOffersPageProps) {
-  const { user } = useAuth()
+  const { user, markSessionExpired } = useAuth()
   const [pageNumber, setPageNumber] = useState(1)
   const [page, setPage] = useState<OfferPage | null>(null)
   const [reloadTick, setReloadTick] = useState(0)
@@ -65,11 +66,17 @@ export function CompanyOffersPage({ onNavigate, initialSection = 'overview' }: C
         setErrorMessage(null)
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setErrorMessage(describeOfferError(error))
+        if (controller.signal.aborted) return
+        if (error instanceof ApiClientError && error.status === 401) {
+          markSessionExpired()
+          onNavigate('/connexion', { replace: true })
+          return
+        }
+        setErrorMessage(describeOfferError(error))
       },
     )
     return () => controller.abort()
-  }, [pageNumber, reloadTick])
+  }, [pageNumber, reloadTick, markSessionExpired, onNavigate])
 
   if (!user) return null
 

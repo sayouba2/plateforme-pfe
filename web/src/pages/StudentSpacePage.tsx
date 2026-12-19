@@ -57,6 +57,7 @@ export function StudentSpacePage({ user, onNavigate, section }: StudentSpacePage
   const [reportType, setReportType] = useState<'avancement' | 'final'>('avancement')
   const [reportTitle, setReportTitle] = useState('')
   const [reportFile, setReportFile] = useState<File | null>(null)
+  const [reportInputKey, setReportInputKey] = useState(0)
   const [isUploadingReport, setIsUploadingReport] = useState(false)
 
   useEffect(() => {
@@ -194,6 +195,7 @@ export function StudentSpacePage({ user, onNavigate, section }: StudentSpacePage
       setReports((prev) => [created, ...prev])
       setReportTitle('')
       setReportFile(null)
+      setReportInputKey((prev) => prev + 1)
       setStageSuccess(
         reportType === 'final'
           ? 'Rapport final déposé avec succès. Votre stage passe au statut « Terminé » pour évaluation.'
@@ -579,8 +581,13 @@ export function StudentSpacePage({ user, onNavigate, section }: StudentSpacePage
                       />
                     </div>
                   </div>
-                  <PdfUploadField id="stage-report-file" label="Rapport de stage"
-                    disabled={isUploadingReport} onChange={setReportFile} />
+                  <PdfUploadField
+                    key={reportInputKey}
+                    id="stage-report-file"
+                    label="Rapport de stage"
+                    disabled={isUploadingReport}
+                    onChange={setReportFile}
+                  />
                   <button
                     type="submit"
                     className="bouton-auth-principal app-header-cta"

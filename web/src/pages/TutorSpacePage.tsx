@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { evaluateRouteAccess } from '../auth/routeGuard.ts'
+import { evaluateRouteAccess, homePathFor } from '../auth/routeGuard.ts'
 import { WorkspaceEmpty, WorkspaceHeading, WorkspaceIdentity } from '../components/admin/WorkspaceBlocks.tsx'
 import { WorkspaceOverview } from '../components/admin/WorkspaceOverview.tsx'
 import { WorkspaceDate, WorkspaceGrade, WorkspaceGradeEditor, WorkspaceReportCard } from '../components/admin/WorkspaceStageBlocks.tsx'
@@ -65,7 +65,11 @@ export function TutorSpacePage({ section, onNavigate }: TutorSpacePageProps) {
         setTutor(profile)
         setStages(page.results)
         setStageCount(page.count)
-        if (page.results[0]) setSelectedStageId(page.results[0].id)
+        setSelectedStageId((prev) =>
+          prev !== null && page.results.some((s) => s.id === prev)
+            ? prev
+            : (page.results[0]?.id ?? null),
+        )
         setAccessState('ready')
       },
       (err: unknown) => {
@@ -104,16 +108,22 @@ export function TutorSpacePage({ section, onNavigate }: TutorSpacePageProps) {
         setReports(repList)
         setEvaluation(ev)
       },
-      () => {
+      (err: unknown) => {
         if (!active || controller.signal.aborted) return
+        if (err instanceof ApiClientError && err.status === 401) {
+          markSessionExpired()
+          onNavigate('/connexion', { replace: true })
+          return
+        }
         setReports([])
+        setEvaluation(null)
       },
     )
     return () => {
       active = false
       controller.abort()
     }
-  }, [selectedStageId])
+  }, [selectedStageId, reloadTick, markSessionExpired, onNavigate])
 
   async function handleComment(reportId: number) {
     const content = (commentByReport[reportId] ?? '').trim()
@@ -172,12 +182,22 @@ export function TutorSpacePage({ section, onNavigate }: TutorSpacePageProps) {
   if (decision.action === 'redirect' || !user) return null
 
   if (accessState === 'forbidden') {
+    const targetHome = homePathFor(user.role)
     return (
       <AuthLayout titre="Accès non autorisé">
         <AlertBanner
           variant="error"
           message="Cet espace est réservé aux tuteurs entreprise actifs."
         />
+        <div className="auth-actions-centre">
+          <button
+            type="button"
+            className="bouton-auth-principal"
+            onClick={() => onNavigate(targetHome, { replace: true })}
+          >
+            Retour à mon espace
+          </button>
+        </div>
       </AuthLayout>
     )
   }
@@ -274,7 +294,14 @@ export function TutorSpacePage({ section, onNavigate }: TutorSpacePageProps) {
                         className="role-workspace-roster-button"
                         aria-pressed={activeStage?.id === stage.id}
                         aria-controls="suivi-stage-tuteur"
-                        onClick={() => setSelectedStageId(stage.id)}
+                        onClick={() => {
+                          setSelectedStageId(stage.id)
+                          setNoteInput('')
+                          setAppreciationInput('')
+                          setEvaluation(null)
+                          setErrorMsg(null)
+                          setSuccessMsg(null)
+                        }}
                       >
                         <WorkspaceIdentity
                           name={`${stage.student.first_name} ${stage.student.last_name}`}
@@ -371,11 +398,21 @@ export function TutorSpacePage({ section, onNavigate }: TutorSpacePageProps) {
                     <h3 className="admin-section-titre">Fiche d’évaluation entreprise</h3>
                   </div>
                   {evaluation?.note_entreprise !== null && evaluation?.note_entreprise !== undefined ? (
-                    <WorkspaceGrade
-                      label="Note entreprise soumise"
-                      note={evaluation.note_entreprise}
-                      appreciation={evaluation.appreciation_entreprise}
-                    />
+                    <div className="stack-vertical">
+                      <WorkspaceGrade
+                        label="Note entreprise soumise"
+                        note={evaluation.note_entreprise}
+                        appreciation={evaluation.appreciation_entreprise}
+                      />
+                      {evaluation.note_academique !== null &&
+                      evaluation.note_academique !== undefined ? (
+                        <WorkspaceGrade
+                          label="Note académique finale"
+                          note={evaluation.note_academique}
+                          appreciation={evaluation.appreciation_academique}
+                        />
+                      ) : null}
+                    </div>
                   ) : activeStage.statut === 'termine' ? (
                     <WorkspaceGradeEditor
                       id="evaluation-tuteur"
