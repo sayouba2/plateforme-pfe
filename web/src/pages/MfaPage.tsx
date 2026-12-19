@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { evaluateRouteAccess } from '../auth/routeGuard.ts'
+import { evaluateRouteAccess, homePathFor } from '../auth/routeGuard.ts'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { AlertBanner } from '../components/ui/AlertBanner.tsx'
 import { FormField } from '../components/ui/FormField.tsx'
@@ -38,6 +38,10 @@ export function MfaPage({ onNavigate, service = accountService }: MfaPageProps) 
 
   useEffect(() => {
     if (decision.action !== 'verify' || !user) return
+    if (user.role !== 'administrateur') {
+      onNavigate(homePathFor(user.role), { replace: true })
+      return
+    }
     const controller = new AbortController()
     async function load() {
       try {
@@ -171,7 +175,6 @@ export function MfaPage({ onNavigate, service = accountService }: MfaPageProps) 
             id="mfa-verify-code"
             name="code"
             label="Code TOTP ou code de secours"
-            inputMode="numeric"
             autoComplete="one-time-code"
             value={code}
             onChange={setCode}

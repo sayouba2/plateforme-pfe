@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers
+from rest_framework import serializers, status
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -20,10 +20,20 @@ from apps.core.pagination import PaginationStandard
 
 from .models import Entreprise, Role
 from .permissions import EstAdministrateur
-from .serializers import SerializerStrict, _valider_texte_sans_controle
+from .serializers import (
+    CreationEncadrantAdminSerializer,
+    CreationEntrepriseAdminSerializer,
+    CreationEtudiantAdminSerializer,
+    SerializerStrict,
+    _valider_texte_sans_controle,
+)
 from .services import (
+    creer_encadrant_academique,
+    creer_entreprise_par_admin,
+    creer_etudiant_par_admin,
     desactiver_compte_utilisateur,
     initier_reinitialisation_par_admin,
+    reactiver_compte_utilisateur,
     valider_compte_entreprise,
 )
 from .throttles import LimiteReinitialisation
@@ -300,5 +310,129 @@ class ReinitialiserMotDePasseAdminView(VueAdministrativeEntreprise):
                 ),
                 "user_id": cible.pk,
             },
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+class EncadrantResumeSerializer(serializers.ModelSerializer):
+    """Identité minimale d'un encadrant actif pour la liste d'affectation."""
+
+    class Meta:
+        model = User
+        fields = ["id", "first_name", "last_name", "email"]
+        read_only_fields = fields
+
+
+class AdminEncadrantsView(VueAdministrativeEntreprise):
+    """GET/POST /api/v1/admin/supervisors — Liste et création d'encadrants académiques."""
+
+    parser_classes = [JSONParser]
+    action_audit_refus = ActionAudit.CREATION_ENCADRANT
+
+    @extend_schema(
+        summary="Lister les encadrants académiques actifs éligibles à une affectation",
+        responses={200: EncadrantResumeSerializer(many=True)},
+    )
+    def get(self, request):
+        filtre = FiltrePaginationAdminSerializer(data=request.query_params)
+        filtre.is_valid(raise_exception=True)
+
+        queryset = User.objects.filter(
+            role=Role.ENCADRANT_ACADEMIQUE,
+            is_active=True,
+        ).order_by("last_name", "first_name", "id")
+        pagination = PaginationStandard()
+        page = pagination.paginate_queryset(queryset, request, view=self)
+        donnees = EncadrantResumeSerializer(page, many=True).data
+        reponse = pagination.get_paginated_response(donnees)
+        reponse["Cache-Control"] = "no-store"
+        return reponse
+
+    @extend_schema(
+        summary="Créer un compte encadrant académique (@uca.ac.ma)",
+        request=CreationEncadrantAdminSerializer,
+        responses={201: UtilisateurAdminSerializer},
+    )
+    def post(self, request):
+        serializer = CreationEncadrantAdminSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        compte = creer_encadrant_academique(
+            donnees=serializer.validated_data,
+            administrateur=request.user,
+        )
+        return Response(
+            UtilisateurAdminSerializer(compte).data,
+            status=status.HTTP_201_CREATED,
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+class CreerEtudiantAdminView(VueAdministrativeEntreprise):
+    """POST /api/v1/admin/students — Crée un compte étudiant (@uca.ac.ma) par admin."""
+
+    parser_classes = [JSONParser]
+    action_audit_refus = ActionAudit.CREATION_ETUDIANT
+
+    @extend_schema(
+        summary="Créer manuellement un compte étudiant (@uca.ac.ma)",
+        request=CreationEtudiantAdminSerializer,
+        responses={201: UtilisateurAdminSerializer},
+    )
+    def post(self, request):
+        serializer = CreationEtudiantAdminSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        compte = creer_etudiant_par_admin(
+            donnees=serializer.validated_data,
+            administrateur=request.user,
+        )
+        return Response(
+            UtilisateurAdminSerializer(compte).data,
+            status=status.HTTP_201_CREATED,
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+class CreerEntrepriseAdminView(VueAdministrativeEntreprise):
+    """POST /api/v1/admin/companies — Crée une entreprise validée et son responsable."""
+
+    parser_classes = [JSONParser]
+    action_audit_refus = ActionAudit.CREATION_ENTREPRISE
+
+    @extend_schema(
+        summary="Créer une entreprise validée et son compte responsable",
+        request=CreationEntrepriseAdminSerializer,
+        responses={201: UtilisateurAdminSerializer},
+    )
+    def post(self, request):
+        serializer = CreationEntrepriseAdminSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        compte = creer_entreprise_par_admin(
+            donnees=serializer.validated_data,
+            administrateur=request.user,
+        )
+        return Response(
+            UtilisateurAdminSerializer(compte).data,
+            status=status.HTTP_201_CREATED,
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+class ReactiverUtilisateurAdminView(VueAdministrativeEntreprise):
+    """POST /api/v1/admin/users/<pk>/reactivate — Réactive un compte métier désactivé."""
+
+    parser_classes = [JSONParser]
+    action_audit_refus = ActionAudit.REACTIVATION_COMPTE
+
+    @extend_schema(
+        summary="Réactiver un compte utilisateur désactivé avec confirmation explicite",
+        request=ValidationCompteEntrepriseSerializer,
+        responses={200: UtilisateurAdminSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = ValidationCompteEntrepriseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        compte = reactiver_compte_utilisateur(compte_id=pk, administrateur=request.user)
+        return Response(
+            UtilisateurAdminSerializer(compte).data,
             headers={"Cache-Control": "no-store"},
         )

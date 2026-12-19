@@ -518,6 +518,7 @@ export async function mettreAJourProfilAcademique(
   const corps: Record<string, string> = {};
   if (donnees.filiere !== undefined) corps.filiere = donnees.filiere.trim();
   if (donnees.niveau !== undefined) corps.niveau = donnees.niveau.trim();
+  if (donnees.telephone !== undefined) corps.telephone = donnees.telephone.trim();
   if (donnees.ville !== undefined) corps.ville = donnees.ville.trim();
   if (donnees.competences !== undefined) corps.competences = donnees.competences.trim();
   if (donnees.bio !== undefined) corps.bio = donnees.bio.trim();

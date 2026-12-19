@@ -103,6 +103,12 @@ class AffectationEncadrantSerializer(ConfirmationAdminSerializer):
     encadrant_id = serializers.IntegerField(min_value=1, required=True)
 
 
+class AffectationTuteurAdminSerializer(ConfirmationAdminSerializer):
+    """Affectation ou réaffectation d'un tuteur entreprise actif par un administrateur (R4)."""
+
+    tuteur_id = serializers.IntegerField(min_value=1, required=True)
+
+
 class FiltreConventionsAdminSerializer(SerializerStrict):
     statut = serializers.ChoiceField(choices=StatutConvention.values, required=False)
     page = serializers.IntegerField(min_value=1, required=False)

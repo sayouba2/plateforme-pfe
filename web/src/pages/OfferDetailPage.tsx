@@ -27,7 +27,7 @@ interface DetailFetchState {
 const MAX_CV_BYTES = 5 * 1024 * 1024
 
 export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
-  const { user } = useAuth()
+  const { user, markSessionExpired } = useAuth()
   const [detailState, setDetailState] = useState<DetailFetchState>({
     offerId: null,
     offer: null,
@@ -55,6 +55,7 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
       (error: unknown) => {
         if (controller.signal.aborted) return
         if (error instanceof ApiClientError && error.status === 401) {
+          markSessionExpired()
           onNavigate('/connexion', { replace: true })
           return
         }
@@ -67,7 +68,7 @@ export function OfferDetailPage({ offerId, onNavigate }: OfferDetailPageProps) {
       controller.abort()
       document.title = TITRE_SITE
     }
-  }, [offerId, onNavigate])
+  }, [offerId, markSessionExpired, onNavigate])
 
   if (!user) return null
 

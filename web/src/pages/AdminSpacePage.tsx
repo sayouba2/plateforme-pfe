@@ -213,6 +213,10 @@ function AdminDashboard({ user, activeTab, onNavigate }: AdminDashboardProps) {
           onNavigate('/connexion', { replace: true })
           return
         }
+        if (error.status === 403 && error.code === 'MFA_REQUIRED') {
+          onNavigate('/mfa', { replace: true })
+          return
+        }
         if (error.status === 403 && error.code === 'ROLE_FORBIDDEN') {
           setAccessState('forbidden')
           return

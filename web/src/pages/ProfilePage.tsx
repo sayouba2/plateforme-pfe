@@ -28,7 +28,7 @@ interface ProfilePageProps {
 }
 
 export function ProfilePage({ onNavigate, service = accountService }: ProfilePageProps) {
-  const { status, user, markSessionExpired } = useAuth()
+  const { status, user, markSessionExpired, updateUserName } = useAuth()
   const decision = evaluateRouteAccess(status, user)
   const redirectTarget = decision.action === 'redirect' ? decision.to : null
 
@@ -124,8 +124,14 @@ export function ProfilePage({ onNavigate, service = accountService }: ProfilePag
       setProfile(updated)
       setFirstName(updated.first_name)
       setLastName(updated.last_name)
+      updateUserName(updated.first_name, updated.last_name)
       setProfileMsg('Vos informations personnelles ont été mises à jour.')
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        markSessionExpired()
+        onNavigate('/connexion', { replace: true })
+        return
+      }
       if (err instanceof ApiClientError && err.code === 'MFA_REQUIRED') {
         onNavigate('/mfa', { replace: true })
         return
@@ -160,6 +166,11 @@ export function ProfilePage({ onNavigate, service = accountService }: ProfilePag
         `Profil étudiant enregistré (complétude : ${updated.completude} %). Ces informations enrichissent vos candidatures et vos suggestions IA.`,
       )
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        markSessionExpired()
+        onNavigate('/connexion', { replace: true })
+        return
+      }
       setStudentErr(
         err instanceof ApiClientError
           ? err.message
@@ -199,6 +210,11 @@ export function ProfilePage({ onNavigate, service = accountService }: ProfilePag
       setConfirmPassword('')
       setPwdMsg('Mot de passe mis à jour. Toutes vos autres sessions ont été révoquées.')
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        markSessionExpired()
+        onNavigate('/connexion', { replace: true })
+        return
+      }
       if (err instanceof ApiClientError && err.code === 'MFA_REQUIRED') {
         onNavigate('/mfa', { replace: true })
         return

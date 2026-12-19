@@ -165,7 +165,7 @@ type EtapeChrono = {
   titre: string;
   sousTitre: string;
   note?: string;
-  type: 'futur' | 'courant' | 'passe';
+  type: 'futur' | 'courant' | 'passe' | 'clos';
 };
 
 export function ApplicationDetailEcran({ params }: EcranProps<'applicationDetail'>) {
@@ -197,12 +197,19 @@ export function ApplicationDetailEcran({ params }: EcranProps<'applicationDetail
     if (historique.length > 0) {
       historique.forEach((e, idx) => {
         const date = `${dateCourte(e.cree_le)}   ${heure(e.cree_le)}`.trim();
+        const estClotureNegative = e.nouveau_statut === 'refusee' || e.nouveau_statut === 'retiree';
+        let typeEtape: EtapeChrono['type'] = 'passe';
+        if (estClotureNegative) {
+          typeEtape = 'clos';
+        } else if (idx === 0 && enCours) {
+          typeEtape = 'courant';
+        }
         liste.push({
           id: `etape-${e.id}`,
           titre: LIBELLES_STATUT[e.nouveau_statut] ?? e.nouveau_statut,
           sousTitre: date,
           ...(e.note ? { note: e.note } : {}),
-          type: idx === 0 && enCours ? 'courant' : 'passe',
+          type: typeEtape,
         });
       });
     }
@@ -287,6 +294,10 @@ export function ApplicationDetailEcran({ params }: EcranProps<'applicationDetail
                   ) : etape.type === 'courant' ? (
                     <View style={styles.noeudCourant}>
                       <View style={styles.pointCourant} />
+                    </View>
+                  ) : etape.type === 'clos' ? (
+                    <View style={styles.noeudClos}>
+                      <Icon name="close" color="#FFFFFF" size={12} stroke={2.4} />
                     </View>
                   ) : (
                     <View style={styles.noeudPasse}>
@@ -395,6 +406,14 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
     backgroundColor: C.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noeudClos: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: C.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },

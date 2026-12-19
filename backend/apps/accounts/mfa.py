@@ -17,7 +17,7 @@ from urllib.parse import quote
 PERIODE_TOTP = 30
 CHIFFRES_TOTP = 6
 FENETRE_DERIVE = 1
-EMETTEUR_TOTP = "Plateforme PFE UCA"
+EMETTEUR_TOTP = "Jôbizz"
 NOMBRE_CODES_SECOURS = 8
 
 

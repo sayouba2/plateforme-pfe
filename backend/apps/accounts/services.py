@@ -23,10 +23,13 @@ from rest_framework.exceptions import NotFound
 from .exceptions import (
     AutoDesactivationInterdite,
     CodeMfaInvalide,
+    CompteDejaActif,
     CompteDejaInactif,
     CompteTechniqueProtege,
     ConfirmationInvalide,
     DernierAdministrateurProtege,
+    EmailCompteDejaUtilise,
+    EmailEncadrantDejaUtilise,
     EmailNonVerifie,
     EntrepriseDejaValidee,
     EntrepriseNonEligible,
@@ -76,10 +79,10 @@ def envoyer_confirmation(utilisateur, jeton: str) -> None:
     duree_heures = settings.CONFIRMATION_TOKEN_TTL // 3600
     _envoyer(
         utilisateur.email,
-        "Confirmez votre adresse e-mail",
+        "Confirmez votre adresse e-mail — Jôbizz",
         (
             "Bonjour,\n\n"
-            "Une inscription a été demandée sur la plateforme de gestion des stages / PFE.\n"
+            "Une inscription a été demandée sur Jôbizz (plateforme de gestion des stages et PFE).\n"
             f"Pour activer votre compte, ouvrez ce lien :\n\n{lien}\n\n"
             f"Ce lien expire dans {duree_heures} heures et ne sert qu'une fois.\n"
             "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n"
@@ -92,11 +95,10 @@ def envoyer_confirmation_entreprise(utilisateur, jeton: str) -> None:
     duree_heures = settings.CONFIRMATION_TOKEN_TTL // 3600
     _envoyer(
         utilisateur.email,
-        "Confirmez votre adresse e-mail entreprise",
+        "Confirmez votre adresse e-mail entreprise — Jôbizz",
         (
             "Bonjour,\n\n"
-            "Une demande d'inscription entreprise a été enregistrée sur la plateforme "
-            "de gestion des stages / PFE.\n"
+            "Une demande d'inscription entreprise a été enregistrée sur Jôbizz.\n"
             f"Pour confirmer votre adresse e-mail, ouvrez ce lien :\n\n{lien}\n\n"
             f"Ce lien expire dans {duree_heures} heures et ne sert qu'une fois.\n"
             "Après confirmation de votre adresse, votre compte restera en attente de "
@@ -106,12 +108,52 @@ def envoyer_confirmation_entreprise(utilisateur, jeton: str) -> None:
     )
 
 
+def envoyer_validation_entreprise(utilisateur, entreprise) -> None:
+    """Informe le responsable que son compte entreprise a été validé par un administrateur."""
+    lien_connexion = f"{settings.PUBLIC_WEB_URL}/connexion"
+    prenom = (utilisateur.first_name or "").strip()
+    salutation = f"Bonjour {prenom}," if prenom else "Bonjour,"
+    _envoyer(
+        utilisateur.email,
+        "Votre compte entreprise est activé — Jôbizz",
+        (
+            f"{salutation}\n\n"
+            f"Votre compte entreprise ({entreprise.nom}) a été validé par un administrateur "
+            "sur Jôbizz.\n"
+            "Vous pouvez dès à présent vous connecter pour publier vos offres de stage / PFE "
+            "et suivre les candidatures :\n\n"
+            f"{lien_connexion}\n\n"
+            "— Jôbizz · Gestion des stages et PFE\n"
+        ),
+    )
+
+
+def envoyer_bienvenue_tuteur_entreprise(tuteur, entreprise) -> None:
+    """Informe un tuteur entreprise de la création de son accès (sans jamais envoyer le MDP)."""
+    lien_connexion = f"{settings.PUBLIC_WEB_URL}/connexion"
+    prenom = (tuteur.first_name or "").strip()
+    salutation = f"Bonjour {prenom}," if prenom else "Bonjour,"
+    _envoyer(
+        tuteur.email,
+        "Votre compte tuteur entreprise est prêt — Jôbizz",
+        (
+            f"{salutation}\n\n"
+            f"Votre responsable chez {entreprise.nom} vient de créer votre accès tuteur "
+            "entreprise sur Jôbizz.\n"
+            "Demandez-lui le mot de passe initial défini lors de la création (ou utilisez "
+            "« Mot de passe oublié » sur la page de connexion) pour accéder à votre espace :\n\n"
+            f"{lien_connexion}\n\n"
+            "— Jôbizz · Gestion des stages et PFE\n"
+        ),
+    )
+
+
 def envoyer_information_compte(email: str) -> None:
     _envoyer(
         email,
-        "Demande d'inscription reçue",
+        "Demande d'inscription reçue — Jôbizz",
         (
-            "Une demande d'inscription a été reçue pour cette adresse, "
+            "Une demande d'inscription a été reçue pour cette adresse sur Jôbizz, "
             "qui possède déjà un compte.\n"
             "Si vous êtes à l'origine de cette demande, utilisez la connexion ou la "
             "récupération d'accès. Aucune modification n'a été apportée à votre compte.\n"
@@ -331,6 +373,8 @@ def valider_compte_entreprise(*, compte_id: int, administrateur):
         )
         raise classe_erreur
 
+    if cible_validee is not None:
+        envoyer_validation_entreprise(cible_validee, cible_validee.entreprise)
     return cible_validee
 
 
@@ -415,11 +459,10 @@ def envoyer_reinitialisation_mot_de_passe(utilisateur, jeton: str) -> None:
     duree_minutes = max(1, settings.PASSWORD_RESET_TOKEN_TTL // 60)
     _envoyer(
         utilisateur.email,
-        "Réinitialisez votre mot de passe",
+        "Réinitialisez votre mot de passe — Jôbizz",
         (
             "Bonjour,\n\n"
-            "Une demande de réinitialisation de mot de passe a été enregistrée sur la "
-            "plateforme de gestion des stages / PFE.\n"
+            "Une demande de réinitialisation de mot de passe a été enregistrée sur Jôbizz.\n"
             f"Pour choisir un nouveau mot de passe, ouvrez ce lien :\n\n{lien}\n\n"
             f"Ce lien expire dans {duree_minutes} minutes et ne sert qu'une seule fois.\n"
             "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n"
@@ -489,7 +532,11 @@ def confirmer_reinitialisation_mot_de_passe(jeton: str, nouveau_mot_de_passe: st
         utilisateur.set_password(nouveau_mot_de_passe)
         utilisateur.reset_token_hash = ""
         utilisateur.reset_token_expire_le = None
-        utilisateur.save(update_fields=["password", "reset_token_hash", "reset_token_expire_le"])
+        champs_maj = ["password", "reset_token_hash", "reset_token_expire_le"]
+        if utilisateur.is_active and utilisateur.email_verifie_le is None:
+            utilisateur.email_verifie_le = maintenant
+            champs_maj.append("email_verifie_le")
+        utilisateur.save(update_fields=champs_maj)
         revoquer_sessions_utilisateur(utilisateur)
         enregistrer_evenement(
             action=ActionAudit.REINITIALISATION_MOT_DE_PASSE,
@@ -724,3 +771,214 @@ def initier_reinitialisation_par_admin(*, compte_id: int, administrateur):
     if jeton is not None and cible_valide is not None:
         envoyer_reinitialisation_mot_de_passe(cible_valide, jeton)
     return cible_valide
+
+
+def envoyer_invitation_compte(
+    utilisateur,
+    jeton: str,
+    *,
+    role_libelle: str,
+    detail: str = "",
+) -> None:
+    """Envoie un lien à usage unique (#token) pour définir le mot de passe initial (ASVS V6.4)."""
+    lien = f"{settings.PUBLIC_WEB_URL}/reinitialiser-mot-de-passe#token={jeton}"
+    duree_heures = max(1, settings.CONFIRMATION_TOKEN_TTL // 3600)
+    prenom = (utilisateur.first_name or "").strip()
+    salutation = f"Bonjour {prenom}," if prenom else "Bonjour,"
+    bloc_detail = f"{detail}\n" if detail else ""
+    _envoyer(
+        utilisateur.email,
+        f"Activez votre compte {role_libelle} — Jôbizz",
+        (
+            f"{salutation}\n\n"
+            f"Un compte {role_libelle} vient d'être créé pour vous sur Jôbizz "
+            "(gestion des stages et PFE).\n"
+            f"{bloc_detail}"
+            "Pour définir votre mot de passe personnel et accéder à votre espace, "
+            "ouvrez ce lien :\n\n"
+            f"{lien}\n\n"
+            f"Ce lien est personnel, à usage unique et valable {duree_heures} heures.\n"
+        ),
+    )
+
+
+def _creer_compte_par_admin(
+    *,
+    donnees: dict,
+    role: str,
+    action_audit: str,
+    erreur_conflit: type[Exception],
+    administrateur,
+    creer_entreprise: bool = False,
+):
+    from apps.audit.models import ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    email = donnees["email"]
+    jeton = secrets.token_urlsafe(32)
+    expiration = timezone.now() + timedelta(seconds=settings.CONFIRMATION_TOKEN_TTL)
+    conflit = False
+    compte = None
+    entreprise = None
+
+    try:
+        with transaction.atomic():
+            if User.objects.filter(email__iexact=email).exists():
+                conflit = True
+            else:
+                compte = User(
+                    username=email,
+                    email=email,
+                    first_name=donnees["first_name"],
+                    last_name=donnees["last_name"],
+                    role=role,
+                    is_active=True,
+                    is_staff=False,
+                    is_superuser=False,
+                    en_attente_confirmation=False,
+                    email_verifie_le=None,
+                    reset_token_hash=hacher_jeton(jeton),
+                    reset_token_expire_le=expiration,
+                )
+                compte.set_unusable_password()
+                compte.save()
+                details_audit: dict = {"role_cible": role}
+                if creer_entreprise:
+                    entreprise = Entreprise.objects.create(
+                        nom=donnees["company_name"],
+                        responsable=compte,
+                        secteur=donnees.get("company_sector", ""),
+                        ville=donnees.get("company_city", ""),
+                        forme_juridique=donnees["company_legal_form"],
+                        ice=donnees["company_ice"],
+                        identifiant_fiscal=donnees["company_if"],
+                        registre_commerce=donnees["company_rc"],
+                        adresse=donnees["company_address"],
+                        validee_le=timezone.now(),
+                        validee_par=administrateur,
+                    )
+                    details_audit["entreprise_id"] = entreprise.pk
+                enregistrer_evenement(
+                    action=action_audit,
+                    resultat=ResultatAudit.SUCCES,
+                    acteur=administrateur,
+                    cible_type="compte",
+                    cible_id=compte.pk,
+                    details=details_audit,
+                )
+    except IntegrityError:
+        conflit = True
+
+    if conflit or compte is None:
+        enregistrer_evenement(
+            action=action_audit,
+            resultat=ResultatAudit.REFUS,
+            acteur=administrateur,
+            cible_type="compte",
+            details={"motif": "email_deja_utilise"},
+        )
+        raise erreur_conflit
+
+    return compte, jeton, entreprise
+
+
+def creer_encadrant_academique(*, donnees: dict, administrateur):
+    """Crée un encadrant académique sans mot de passe utilisable et envoie un lien #token."""
+    from apps.audit.models import ActionAudit
+
+    compte, jeton, _ = _creer_compte_par_admin(
+        donnees=donnees,
+        role=Role.ENCADRANT_ACADEMIQUE,
+        action_audit=ActionAudit.CREATION_ENCADRANT,
+        erreur_conflit=EmailEncadrantDejaUtilise,
+        administrateur=administrateur,
+    )
+    envoyer_invitation_compte(compte, jeton, role_libelle="encadrant académique")
+    return compte
+
+
+def creer_etudiant_par_admin(*, donnees: dict, administrateur):
+    """Crée manuellement un étudiant (@uca.ac.ma) sans mot de passe et envoie un lien #token."""
+    from apps.audit.models import ActionAudit
+
+    compte, jeton, _ = _creer_compte_par_admin(
+        donnees=donnees,
+        role=Role.ETUDIANT,
+        action_audit=ActionAudit.CREATION_ETUDIANT,
+        erreur_conflit=EmailCompteDejaUtilise,
+        administrateur=administrateur,
+    )
+    envoyer_invitation_compte(compte, jeton, role_libelle="étudiant")
+    return compte
+
+
+def creer_entreprise_par_admin(*, donnees: dict, administrateur):
+    """Crée une entreprise validée et son responsable sans mot de passe + lien #token 24 h."""
+    from apps.audit.models import ActionAudit
+
+    compte, jeton, entreprise = _creer_compte_par_admin(
+        donnees=donnees,
+        role=Role.RESPONSABLE_ENTREPRISE,
+        action_audit=ActionAudit.CREATION_ENTREPRISE,
+        erreur_conflit=EmailCompteDejaUtilise,
+        administrateur=administrateur,
+        creer_entreprise=True,
+    )
+    nom_entreprise = entreprise.nom if entreprise is not None else donnees["company_name"]
+    envoyer_invitation_compte(
+        compte,
+        jeton,
+        role_libelle="responsable entreprise",
+        detail=f"Votre entreprise ({nom_entreprise}) est déjà validée sur la plateforme.",
+    )
+    return compte
+
+
+def reactiver_compte_utilisateur(*, compte_id: int, administrateur):
+    """Réactive atomiquement un compte métier désactivé sans jamais contourner F40/R3."""
+    from apps.audit.models import ActionAudit, ResultatAudit
+    from apps.audit.services import enregistrer_evenement
+
+    refus: tuple[str, type[Exception]] | None = None
+    cible_reactivee = None
+
+    with transaction.atomic():
+        cible = User.objects.select_for_update().filter(pk=compte_id).first()
+        if cible is None:
+            refus = ("compte_introuvable", NotFound)
+        elif cible.is_staff or cible.is_superuser:
+            refus = ("compte_technique", CompteTechniqueProtege)
+        elif cible.is_active:
+            refus = ("deja_actif", CompteDejaActif)
+        elif cible.en_attente_confirmation:
+            refus = ("email_non_verifie", EmailNonVerifie)
+        elif cible.role == Role.RESPONSABLE_ENTREPRISE and not Entreprise.objects.filter(
+            responsable=cible, validee_le__isnull=False
+        ).exists():
+            refus = ("entreprise_non_validee", EntrepriseNonEligible)
+        else:
+            cible.is_active = True
+            cible.save(update_fields=["is_active"])
+            enregistrer_evenement(
+                action=ActionAudit.REACTIVATION_COMPTE,
+                resultat=ResultatAudit.SUCCES,
+                acteur=administrateur,
+                cible_type="compte",
+                cible_id=cible.pk,
+                details={"role_cible": cible.role},
+            )
+            cible_reactivee = cible
+
+    if refus is not None:
+        motif, classe_erreur = refus
+        enregistrer_evenement(
+            action=ActionAudit.REACTIVATION_COMPTE,
+            resultat=ResultatAudit.REFUS,
+            acteur=administrateur,
+            cible_type="compte",
+            cible_id=compte_id,
+            details={"motif": motif},
+        )
+        raise classe_erreur
+
+    return cible_reactivee

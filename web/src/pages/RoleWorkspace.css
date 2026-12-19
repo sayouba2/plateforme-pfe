@@ -679,6 +679,115 @@
   border-radius: 14px;
 }
 
+.role-workspace .admin-dialog--wide {
+  inline-size: min(92vw, 38rem);
+}
+
+.role-workspace .admin-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.role-workspace .admin-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.admin-dialog-form {
+  display: grid;
+  gap: 14px;
+  margin-block-start: 14px;
+}
+
+.admin-dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .admin-dialog-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.admin-role-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.admin-role-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .admin-role-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.admin-role-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  color: var(--text-main);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.admin-role-option input[type='radio'] {
+  margin: 0;
+  accent-color: var(--control);
+}
+
+.admin-role-option:has(input:checked) {
+  border-color: var(--control);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-sm);
+  font-weight: 650;
+}
+
+.admin-role-option:has(input:focus-visible) {
+  outline: 2px solid var(--control);
+  outline-offset: 2px;
+}
+
+.workspace-tutor-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.workspace-stage-supervisor {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-dialog-form .champ-aide {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.admin-dialog-form .champ-erreur {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
 .workspace-dialog-heading {
   display: flex;
   align-items: center;

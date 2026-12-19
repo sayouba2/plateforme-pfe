@@ -7,6 +7,7 @@ import { FilterDisclosure } from '../components/ui/FilterDisclosure.tsx'
 import { Icon } from '../components/ui/Icon.tsx'
 import { IconButton } from '../components/ui/IconButton.tsx'
 import { MARQUE, TITRE_SITE } from '../config/brand.ts'
+import { useAuth } from '../context/useAuth.ts'
 import {
   CATALOG_MAX_QUERY_LENGTH,
   catalogOfferService,
@@ -61,6 +62,7 @@ function searchKey(search: AppliedSearch): string {
 }
 
 export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) {
+  const { markSessionExpired } = useAuth()
   const [queryInput, setQueryInput] = useState('')
   const [locationInput, setLocationInput] = useState('')
   const [appliedSearch, setAppliedSearch] = useState<AppliedSearch>(EMPTY_SEARCH)
@@ -103,6 +105,7 @@ export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) 
         (error: unknown) => {
           if (controller.signal.aborted) return
           if (error instanceof ApiClientError && error.status === 401) {
+            markSessionExpired()
             onNavigate('/connexion', { replace: true })
             return
           }
@@ -111,7 +114,7 @@ export function OffersCatalogPage({ user, onNavigate }: OffersCatalogPageProps) 
       )
 
     return () => controller.abort()
-  }, [appliedSearch, onNavigate])
+  }, [appliedSearch, markSessionExpired, onNavigate])
 
   function follow(path: string) {
     return (event: MouseEvent) => {

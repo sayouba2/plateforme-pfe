@@ -70,6 +70,7 @@ from .services import (
     confirmer_adresse,
     confirmer_reinitialisation_mot_de_passe,
     demander_reinitialisation_mot_de_passe,
+    envoyer_bienvenue_tuteur_entreprise,
     inscrire_responsable_entreprise,
     mettre_a_jour_profil,
     verifier_mfa_session,
@@ -324,6 +325,7 @@ class TuteursEntrepriseView(APIView):
                 )
         except IntegrityError as exc:
             raise EmailTuteurDejaUtilise from exc
+        envoyer_bienvenue_tuteur_entreprise(tuteur, entreprise)
         return Response(
             TuteurEntrepriseSerializer(profil_tuteur).data,
             status=status.HTTP_201_CREATED,

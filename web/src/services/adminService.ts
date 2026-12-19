@@ -5,6 +5,9 @@ import type {
   AdminUserFilters,
   AuditEvent,
   AuditLogFilters,
+  CreateAdminCompanyPayload,
+  CreateStudentPayload,
+  CreateSupervisorPayload,
   PaginatedResponse,
   PendingCompanyAccount,
 } from '../types/admin.ts'
@@ -21,7 +24,11 @@ export interface AdminService {
     signal?: AbortSignal,
   ): Promise<PaginatedResponse<AdminUserAccount>>
   deactivateUser(userId: number): Promise<AdminUserAccount>
+  reactivateUser(userId: number): Promise<AdminUserAccount>
   initiateUserPasswordReset(userId: number): Promise<AdminPasswordResetResult>
+  createSupervisor(payload: CreateSupervisorPayload): Promise<AdminUserAccount>
+  createStudent(payload: CreateStudentPayload): Promise<AdminUserAccount>
+  createCompany(payload: CreateAdminCompanyPayload): Promise<AdminUserAccount>
   listAuditLogs(
     filters?: AuditLogFilters,
     signal?: AbortSignal,
@@ -88,11 +95,43 @@ export function createAdminService(deps: AdminServiceDeps = {}): AdminService {
       })
     },
 
+    reactivateUser(userId: number) {
+      return httpClient.request<AdminUserAccount>({
+        method: 'POST',
+        path: `/admin/users/${userId}/reactivate`,
+        body: { confirmation: true },
+      })
+    },
+
     initiateUserPasswordReset(userId: number) {
       return httpClient.request<AdminPasswordResetResult>({
         method: 'POST',
         path: `/admin/users/${userId}/password-reset`,
         body: { confirmation: true },
+      })
+    },
+
+    createSupervisor(payload: CreateSupervisorPayload) {
+      return httpClient.request<AdminUserAccount>({
+        method: 'POST',
+        path: '/admin/supervisors',
+        body: payload,
+      })
+    },
+
+    createStudent(payload: CreateStudentPayload) {
+      return httpClient.request<AdminUserAccount>({
+        method: 'POST',
+        path: '/admin/students',
+        body: payload,
+      })
+    },
+
+    createCompany(payload: CreateAdminCompanyPayload) {
+      return httpClient.request<AdminUserAccount>({
+        method: 'POST',
+        path: '/admin/companies',
+        body: payload,
       })
     },
 
