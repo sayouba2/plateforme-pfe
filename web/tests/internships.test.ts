@@ -211,3 +211,81 @@ test('service encadrant ENC-05..10 (#41, #48, #68-#71) : convention, CV, rapport
   assert.equal(gradeCall?.csrf, 'csrf-enc-doc')
   assert.deepEqual(gradeCall?.body, { note: '17.50', appreciation: 'Solide' })
 })
+
+test('service admin R4 : liste les tuteurs actifs du stage et réaffecte avec confirmation CSRF', async () => {
+  const calls: Array<{ url: string; method: string; csrf: string | null; body: unknown }> = []
+
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.toString()
+    const headers = (init?.headers ?? {}) as Record<string, string>
+    calls.push({
+      url,
+      method: init?.method ?? 'GET',
+      csrf: headers['X-CSRFToken'] ?? null,
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    })
+    if (url.endsWith('/auth/csrf')) return new Response(null, { status: 204 })
+    if (url.endsWith('/admin/stages/21/tutors')) {
+      return Response.json({
+        results: [
+          {
+            id: 44,
+            email: 'tuteur@atlas.ma',
+            first_name: 'Karim',
+            last_name: 'Tazi',
+            poste: 'Lead Tech',
+            is_active: true,
+            cree_le: '2026-12-19T12:00:00Z',
+          },
+        ],
+      })
+    }
+    if (url.endsWith('/admin/stages/21/assign-tutor')) {
+      const payload = init?.body ? (JSON.parse(String(init.body)) as { tuteur_id?: number }) : {}
+      if (payload.tuteur_id === 999) {
+        return Response.json(
+          { code: 'INVALID_TUTOR_TARGET', detail: 'Tuteur non rattaché à cette entreprise.' },
+          { status: 422 },
+        )
+      }
+      return Response.json({
+        id: 21,
+        tuteur_entreprise: {
+          id: 44,
+          first_name: 'Karim',
+          last_name: 'Tazi',
+          email: 'tuteur@atlas.ma',
+        },
+        historique_affectations: [],
+      })
+    }
+    return new Response(null, { status: 404 })
+  }
+
+  const httpClient = createHttpClient('/api/v1', {
+    fetchImpl: fakeFetch,
+    getCookieString: () => 'csrftoken=csrf-r4-tutor',
+    origin: 'http://localhost:5173',
+  })
+  const service = createInternshipsService({
+    config: { apiBaseUrl: '/api/v1', useMocks: false },
+    httpClient,
+  })
+
+  const tutors = await service.listStageTutors(21)
+  assert.equal(tutors.length, 1)
+  assert.equal(tutors[0]?.id, 44)
+
+  const assigned = await service.assignStageTutor(21, 44)
+  assert.equal(assigned.tuteur_entreprise?.id, 44)
+
+  const assignCall = calls.find((c) => c.url.endsWith('/admin/stages/21/assign-tutor'))
+  assert.equal(assignCall?.csrf, 'csrf-r4-tutor')
+  assert.deepEqual(assignCall?.body, { tuteur_id: 44, confirmation: true })
+
+  await assert.rejects(
+    () => service.assignStageTutor(21, 999),
+    (err: unknown) =>
+      err instanceof ApiClientError && err.status === 422 && err.code === 'INVALID_TUTOR_TARGET',
+  )
+})

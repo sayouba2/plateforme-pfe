@@ -1,3 +1,5 @@
+import type { CompanyRegistrationPayload } from './auth.ts'
+
 export interface EntrepriseResume {
   readonly id: number
   readonly nom: string
@@ -76,3 +78,13 @@ export interface AdminPasswordResetResult {
   readonly detail: string
   readonly user_id: number
 }
+
+export interface CreateSupervisorPayload {
+  readonly first_name: string
+  readonly last_name: string
+  readonly email: string
+}
+
+export type CreateStudentPayload = CreateSupervisorPayload
+
+export type CreateAdminCompanyPayload = Omit<CompanyRegistrationPayload, 'password'>

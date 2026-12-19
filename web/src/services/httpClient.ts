@@ -61,6 +61,9 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
   'PROFILE_INCOMPLETE',
   'INVALID_TUTOR_TARGET',
   'TUTOR_EMAIL_ALREADY_USED',
+  'SUPERVISOR_EMAIL_ALREADY_USED',
+  'ACCOUNT_EMAIL_ALREADY_USED',
+  'ACCOUNT_ALREADY_ACTIVE',
   'NETWORK_ERROR',
   'UNKNOWN_ERROR',
 ])
@@ -184,6 +187,12 @@ function extractErrorMessage(
   }
   if (code === 'ACCOUNT_ALREADY_INACTIVE') {
     return 'Ce compte est déjà inactif.'
+  }
+  if (code === 'SUPERVISOR_EMAIL_ALREADY_USED' || code === 'ACCOUNT_EMAIL_ALREADY_USED') {
+    return 'Cette adresse e-mail est déjà associée à un compte existant.'
+  }
+  if (code === 'ACCOUNT_ALREADY_ACTIVE') {
+    return 'Ce compte est déjà actif.'
   }
   if (body && typeof body.detail === 'string' && body.detail.trim()) {
     return body.detail

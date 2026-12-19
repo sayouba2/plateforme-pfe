@@ -1,4 +1,5 @@
 import { getAppConfig, type AppConfig } from '../config/env.ts'
+import type { CompanyTutor } from '../types/auth.ts'
 import type { PaginatedResponse } from '../types/admin.ts'
 import type {
   AcademicGradeResult,
@@ -30,6 +31,8 @@ export interface InternshipsService {
   getAdminStage(stageId: number, signal?: AbortSignal): Promise<AdminStageDetail>
   assignSupervisor(stageId: number, encadrantId: number): Promise<AdminStageDetail>
   listActiveSupervisors(signal?: AbortSignal): Promise<PaginatedResponse<PersonSummary>>
+  listStageTutors(stageId: number, signal?: AbortSignal): Promise<readonly CompanyTutor[]>
+  assignStageTutor(stageId: number, tuteurId: number): Promise<AdminStageDetail>
   listAdminApplications(
     filters?: { readonly statut?: string; readonly page?: number },
     signal?: AbortSignal,
@@ -138,6 +141,23 @@ export function createInternshipsService(
         method: 'GET',
         path: '/admin/supervisors?page_size=100',
         ...(signal ? { signal } : {}),
+      })
+    },
+
+    async listStageTutors(stageId: number, signal?: AbortSignal) {
+      const response = await httpClient.request<{ readonly results: readonly CompanyTutor[] }>({
+        method: 'GET',
+        path: `/admin/stages/${stageId}/tutors`,
+        ...(signal ? { signal } : {}),
+      })
+      return response.results
+    },
+
+    assignStageTutor(stageId: number, tuteurId: number) {
+      return httpClient.request<AdminStageDetail>({
+        method: 'POST',
+        path: `/admin/stages/${stageId}/assign-tutor`,
+        body: { tuteur_id: tuteurId, confirmation: true },
       })
     },
 

@@ -95,7 +95,9 @@ export function CompanyTutorsPanel({
       setEmail('')
       setPoste('')
       setPassword('')
-      setCreateSuccess(`Compte tuteur créé pour ${displayPersonName(created)}.`)
+      setCreateSuccess(
+        `Compte tuteur créé pour ${displayPersonName(created)}. Un e-mail de bienvenue a été envoyé ; transmettez-lui le mot de passe initial (ou invitez-le à utiliser « Mot de passe oublié »).`,
+      )
     } catch (err) {
       setCreateError(
         err instanceof ApiClientError ? err.message : 'Impossible de créer ce compte tuteur.',
@@ -320,12 +322,14 @@ export function CompanyTutorsPanel({
                           }
                         >
                           <option value="">Sélectionner un tuteur…</option>
-                          {tutors.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.first_name} {t.last_name}
-                              {t.poste ? ` (${t.poste})` : ''}
-                            </option>
-                          ))}
+                          {tutors
+                            .filter((t) => t.is_active)
+                            .map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.first_name} {t.last_name}
+                                {t.poste ? ` (${t.poste})` : ''}
+                              </option>
+                            ))}
                         </select>
                         <IconButton
                           icon="check"

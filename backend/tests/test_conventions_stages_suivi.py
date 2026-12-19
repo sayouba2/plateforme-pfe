@@ -24,7 +24,7 @@ from django.db import close_old_connections, connection
 from django.test import Client, override_settings
 from django.utils import timezone
 
-from apps.accounts.models import Entreprise, Role
+from apps.accounts.models import Entreprise, ProfilTuteur, Role
 from apps.applications.models import Candidature
 from apps.applications.services import soumettre_candidature
 from apps.audit.models import ActionAudit, EvenementAudit, ResultatAudit
@@ -746,4 +746,139 @@ def test_enc11_encadrant_consulte_offres_publiees_lecture_seule_et_bfla():
             f"{API}/company/offers/{publiee.id}/close", {}, content_type="application/json"
         ).status_code
         == 403
+    )
+
+
+@pytest.mark.django_db
+def test_admin_gouvernance_tuteur_stage_r4():
+    """R4 / BOLA : l'admin voit et réaffecte uniquement les tuteurs actifs de la même entreprise."""
+    ctx = _creer_contexte_convention(suffixe="admtut", approuvee=True)
+    _, stage = valider_convention(administrateur=ctx["admin"], convention_id=ctx["convention"].id)
+
+    tuteur_actif, mdp_tuteur = _creer_utilisateur(
+        email="tuteur.actif.admtut@atlas-fictif.ma",
+        role=Role.TUTEUR_ENTREPRISE,
+    )
+    ProfilTuteur.objects.create(
+        utilisateur=tuteur_actif,
+        entreprise=ctx["entreprise"],
+        poste="Lead Dev",
+    )
+
+    tuteur_inactif, _ = _creer_utilisateur(
+        email="tuteur.inactif.admtut@atlas-fictif.ma",
+        role=Role.TUTEUR_ENTREPRISE,
+        actif=False,
+    )
+    ProfilTuteur.objects.create(
+        utilisateur=tuteur_inactif,
+        entreprise=ctx["entreprise"],
+        poste="Ancien tuteur",
+    )
+
+    # Tuteur d'une AUTRE entreprise (cloisonnement R4)
+    resp_autre, _ = _creer_utilisateur(
+        email="rh.autre.admtut@beta-fictif.ma", role=Role.RESPONSABLE_ENTREPRISE
+    )
+    ent_autre = Entreprise.objects.create(
+        responsable=resp_autre,
+        nom="Beta Autre (fictif)",
+        validee_le=timezone.now(),
+        validee_par=ctx["admin"],
+    )
+    tuteur_autre, _ = _creer_utilisateur(
+        email="tuteur.autre.admtut@beta-fictif.ma", role=Role.TUTEUR_ENTREPRISE
+    )
+    ProfilTuteur.objects.create(
+        utilisateur=tuteur_autre,
+        entreprise=ent_autre,
+        poste="Manager",
+    )
+
+    # Non-admin refusé en 403
+    client_etu = _connecter_web(ctx["etu"].email, ctx["mdp_etu"])
+    assert client_etu.get(f"{API}/admin/stages/{stage.id}/tutors").status_code == 403
+    assert (
+        client_etu.post(
+            f"{API}/admin/stages/{stage.id}/assign-tutor",
+            {"tuteur_id": tuteur_actif.id, "confirmation": True},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+
+    client_admin = _connecter_web(ctx["admin"].email, ctx["mdp_admin"])
+
+    # GET /admin/stages/<pk>/tutors ne renvoie que les tuteurs actifs de l'entreprise du stage
+    rep_liste = client_admin.get(f"{API}/admin/stages/{stage.id}/tutors")
+    assert rep_liste.status_code == 200
+    assert rep_liste["Cache-Control"] == "no-store"
+    ids = [item["id"] for item in rep_liste.json()["results"]]
+    assert ids == [tuteur_actif.id]
+
+    # Sans confirmation explicite -> 422
+    assert (
+        client_admin.post(
+            f"{API}/admin/stages/{stage.id}/assign-tutor",
+            {"tuteur_id": tuteur_actif.id},
+            content_type="application/json",
+        ).status_code
+        == 422
+    )
+
+    # Affectation valide -> 200, stage mis à jour, audit SUCCES, tuteur autorisé sur /tutor/stages
+    rep_ok = client_admin.post(
+        f"{API}/admin/stages/{stage.id}/assign-tutor",
+        {"tuteur_id": tuteur_actif.id, "confirmation": True},
+        content_type="application/json",
+    )
+    assert rep_ok.status_code == 200
+    assert rep_ok["Cache-Control"] == "no-store"
+    assert rep_ok.json()["tuteur_entreprise"]["id"] == tuteur_actif.id
+    stage.refresh_from_db()
+    assert stage.tuteur_entreprise_id == tuteur_actif.id
+    trace_ok = EvenementAudit.objects.filter(
+        action=ActionAudit.GESTION_TUTEUR,
+        resultat=ResultatAudit.SUCCES,
+        acteur=ctx["admin"],
+        cible_id=str(stage.id),
+    ).first()
+    assert trace_ok is not None
+    assert trace_ok.details.get("operation") == "affectation_admin"
+
+    client_tuteur = _connecter_web(tuteur_actif.email, mdp_tuteur)
+    rep_tuteur_stages = client_tuteur.get(f"{API}/tutor/stages")
+    assert rep_tuteur_stages.status_code == 200
+    assert [s["id"] for s in rep_tuteur_stages.json()["results"]] == [stage.id]
+    assert client_tuteur.get(f"{API}/tutor/stages/{stage.id}/reports").status_code == 200
+
+    # R4 : tuteur d'une autre entreprise, tuteur inactif, ou non-tuteur -> 422 INVALID_TUTOR_TARGET
+    for cible_interdite in (tuteur_autre.id, tuteur_inactif.id, ctx["etu"].id):
+        rep_refus = client_admin.post(
+            f"{API}/admin/stages/{stage.id}/assign-tutor",
+            {"tuteur_id": cible_interdite, "confirmation": True},
+            content_type="application/json",
+        )
+        assert rep_refus.status_code == 422
+        assert rep_refus.json()["code"] == "INVALID_TUTOR_TARGET"
+
+    assert (
+        EvenementAudit.objects.filter(
+            action=ActionAudit.GESTION_TUTEUR,
+            resultat=ResultatAudit.REFUS,
+            acteur=ctx["admin"],
+            cible_id=str(stage.id),
+        ).count()
+        >= 3
+    )
+
+    # Stage inexistant -> 404
+    assert client_admin.get(f"{API}/admin/stages/999999/tutors").status_code == 404
+    assert (
+        client_admin.post(
+            f"{API}/admin/stages/999999/assign-tutor",
+            {"tuteur_id": tuteur_actif.id, "confirmation": True},
+            content_type="application/json",
+        ).status_code
+        == 404
     )

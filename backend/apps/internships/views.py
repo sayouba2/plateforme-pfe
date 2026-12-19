@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.exceptions import MfaRequis
 from apps.accounts.mobile import AuthentificationMobile
-from apps.accounts.models import Role
+from apps.accounts.models import ProfilTuteur, Role
 from apps.accounts.permissions import (
     EstAdministrateur,
     EstCompteActif,
@@ -23,6 +23,7 @@ from apps.accounts.permissions import (
     EstResponsableEntrepriseValidee,
     EstTuteurEntreprise,
 )
+from apps.accounts.serializers import TuteurEntrepriseSerializer
 from apps.applications.models import Candidature
 from apps.applications.storage import lire_cv_prive
 from apps.audit.models import ActionAudit, ResultatAudit
@@ -35,6 +36,7 @@ from .models import Convention, RapportStage, Stage, StatutStage
 from .serializers import (
     ActionVideSerializer,
     AffectationEncadrantSerializer,
+    AffectationTuteurAdminSerializer,
     AffectationTuteurSerializer,
     AvancerCandidatureSerializer,
     CandidatureDossierSerializer,
@@ -51,7 +53,6 @@ from .serializers import (
     FiltreStagesAdminSerializer,
     NoteAcademiqueResultatSerializer,
     PaginationSimpleSerializer,
-    PersonneResumeSerializer,
     RapportStageSerializer,
     RejetConventionSerializer,
     SaisieCommentaireRapportSerializer,
@@ -66,6 +67,7 @@ from .services import (
     accepter_candidature,
     affecter_encadrant,
     affecter_tuteur_entreprise,
+    affecter_tuteur_par_admin,
     ajouter_commentaire_rapport,
     approuver_convention,
     avancer_candidature,
@@ -580,6 +582,67 @@ class AdminStageDetailView(MixinNoStore, APIView):
         return Response(StageAdminDetailSerializer(stage).data)
 
 
+class AdminStageTuteursActifsView(MixinNoStore, APIView):
+    """GET /api/v1/admin/stages/<pk>/tutors — Tuteurs actifs de l'entreprise du stage (R4)."""
+
+    permission_classes = [IsAuthenticated, EstAdministrateur]
+
+    @extend_schema(
+        summary="Lister les tuteurs entreprise actifs de la même entreprise que le stage (R4)",
+        responses={200: TuteurEntrepriseSerializer(many=True)},
+    )
+    def get(self, request, pk: int):
+        stage = Stage.objects.filter(pk=pk).only("id", "entreprise_id").first()
+        if stage is None:
+            raise NotFound
+        tuteurs = (
+            ProfilTuteur.objects.select_related("utilisateur")
+            .filter(
+                entreprise_id=stage.entreprise_id,
+                utilisateur__is_active=True,
+                utilisateur__role=Role.TUTEUR_ENTREPRISE,
+            )
+            .order_by("utilisateur__last_name", "utilisateur__first_name", "id")
+        )
+        return Response({"results": TuteurEntrepriseSerializer(tuteurs, many=True).data})
+
+
+class AdminAffecterTuteurView(MixinNoStore, APIView):
+    """POST /api/v1/admin/stages/<pk>/assign-tutor — Affecte un tuteur de la même entreprise."""
+
+    permission_classes = [IsAuthenticated, EstAdministrateur]
+
+    @extend_schema(
+        summary="Affecter ou réaffecter un tuteur entreprise actif sur un stage (R4)",
+        request=AffectationTuteurAdminSerializer,
+        responses={200: StageAdminDetailSerializer},
+    )
+    def post(self, request, pk: int):
+        serializer = AffectationTuteurAdminSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        stage = affecter_tuteur_par_admin(
+            administrateur=request.user,
+            stage_id=pk,
+            tuteur_id=serializer.validated_data["tuteur_id"],
+        )
+        stage = (
+            Stage.objects.select_related(
+                "convention",
+                "etudiant",
+                "entreprise",
+                "offre",
+                "encadrant_academique",
+                "tuteur_entreprise",
+            )
+            .prefetch_related(
+                "historique_affectations__ancien_encadrant",
+                "historique_affectations__nouvel_encadrant",
+            )
+            .get(pk=stage.pk)
+        )
+        return Response(StageAdminDetailSerializer(stage).data)
+
+
 class AdminAffecterEncadrantView(MixinNoStore, APIView):
     """POST /api/v1/admin/stages/{id}/assign-supervisor — F42 (#47, #61)."""
 
@@ -614,30 +677,6 @@ class AdminAffecterEncadrantView(MixinNoStore, APIView):
             .get(pk=stage.pk)
         )
         return Response(StageAdminDetailSerializer(stage).data)
-
-
-@extend_schema_view(
-    get=extend_schema(
-        summary="Lister les encadrants académiques actifs éligibles à une affectation",
-        responses={200: PersonneResumeSerializer(many=True)},
-    )
-)
-class AdminEncadrantsActifsView(MixinNoStore, generics.ListAPIView):
-    permission_classes = [IsAuthenticated, EstAdministrateur]
-    serializer_class = PersonneResumeSerializer
-
-    def get(self, request, *args, **kwargs):
-        pagination = PaginationSimpleSerializer(data=request.query_params)
-        pagination.is_valid(raise_exception=True)
-        return super().get(request, *args, **kwargs)
-
-    def get_queryset(self):
-        if getattr(self, "swagger_fake_view", False):
-            return User.objects.none()
-        return User.objects.filter(
-            role=Role.ENCADRANT_ACADEMIQUE,
-            is_active=True,
-        ).order_by("last_name", "first_name", "id")
 
 
 # ---------------------------------------------------------------------------

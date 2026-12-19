@@ -81,6 +81,10 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
     setSessionExpiredNotice(false)
   }, [])
 
+  const updateUserName = useCallback((firstName: string, lastName: string) => {
+    setUser((prev) => (prev ? { ...prev, first_name: firstName, last_name: lastName } : prev))
+  }, [])
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
@@ -91,6 +95,7 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
       getStudentProfile,
       markSessionExpired,
       clearSessionExpiredNotice,
+      updateUserName,
     }),
     [
       status,
@@ -101,6 +106,7 @@ export function AuthProvider({ service = authService, children }: AuthProviderPr
       getStudentProfile,
       markSessionExpired,
       clearSessionExpiredNotice,
+      updateUserName,
     ],
   )
 

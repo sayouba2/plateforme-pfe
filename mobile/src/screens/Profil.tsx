@@ -219,6 +219,7 @@ function FormulaireEdition({ initial, prenomInit, nomInit }: {
   const [nom, setNom] = useState(nomInit);
   const [filiere, setFiliere] = useState(initial?.filiere ?? '');
   const [niveau, setNiveau] = useState(initial?.niveau ?? '');
+  const [telephone, setTelephone] = useState(initial?.telephone ?? '');
   const [ville, setVille] = useState(initial?.ville ?? '');
   const [disponibilite, setDisponibilite] = useState(initial?.disponibilite ?? '');
   const [competences, setCompetences] = useState(initial?.competences ?? '');
@@ -248,6 +249,7 @@ function FormulaireEdition({ initial, prenomInit, nomInit }: {
       const maj = await mettreAJourProfilAcademique(access, {
         filiere,
         niveau,
+        telephone,
         ville,
         disponibilite,
         competences,
@@ -314,6 +316,18 @@ function FormulaireEdition({ initial, prenomInit, nomInit }: {
               accessibilityLabel="Niveau d'études"
             />
           </ChampEtiquette>
+          <ChampEtiquette label="Téléphone">
+            <Input
+              icone="phone"
+              value={telephone}
+              onChangeText={setTelephone}
+              placeholder="Ex. +212 6 00 00 00 00"
+              keyboardType="phone-pad"
+              maxLength={30}
+              editable={!envoi}
+              accessibilityLabel="Téléphone"
+            />
+          </ChampEtiquette>
           <ChampEtiquette label="Ville">
             <Input
               icone="pin"
@@ -330,8 +344,8 @@ function FormulaireEdition({ initial, prenomInit, nomInit }: {
               icone="calendar"
               value={disponibilite}
               onChangeText={setDisponibilite}
-              placeholder="Ex. Février 2026 (6 mois)"
-              maxLength={80}
+              placeholder="Ex. Février 2027 (6 mois)"
+              maxLength={120}
               editable={!envoi}
               accessibilityLabel="Disponibilité"
             />

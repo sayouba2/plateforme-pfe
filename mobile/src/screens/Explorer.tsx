@@ -38,7 +38,10 @@ const PASTELS = [
 ] as const;
 
 function estCloturee(deadline: string): boolean {
-  const d = new Date(deadline);
+  const finJournee = /^\d{4}-\d{2}-\d{2}$/.test(deadline)
+    ? `${deadline}T23:59:59.999Z`
+    : deadline;
+  const d = new Date(finJournee);
   return !Number.isNaN(d.getTime()) && d.getTime() < Date.now();
 }
 

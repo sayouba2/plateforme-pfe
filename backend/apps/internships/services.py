@@ -93,12 +93,13 @@ def _envoyer_email_transition_candidature(candidature: Candidature, *, note: str
             f"Votre candidature est passée à l'étape : {candidature.get_statut_display()}.",
         ),
     )
-    prenom = candidature.etudiant.first_name or "Bonjour"
+    prenom = (candidature.etudiant.first_name or "").strip()
+    salutation = f"Bonjour {prenom}," if prenom else "Bonjour,"
     entreprise = candidature.offre.company.nom
     titre_offre = candidature.offre.title
-    url_suivi = f"{settings.PUBLIC_WEB_URL}/espace-etudiant"
+    url_suivi = f"{settings.PUBLIC_WEB_URL}/espace-etudiant/candidatures"
     lignes = [
-        f"Bonjour {prenom},",
+        salutation,
         "",
         intro,
         "",
@@ -113,12 +114,12 @@ def _envoyer_email_transition_candidature(candidature: Candidature, *, note: str
             "",
             f"Consultez le suivi détaillé de votre candidature : {url_suivi}",
             "",
-            "— Plateforme de gestion des stages PFE · FST Marrakech",
+            "— Jôbizz · Gestion des stages et PFE",
         ]
     )
     try:
         send_mail(
-            subject=f"[Stages PFE] {sujet_base} — {titre_offre}",
+            subject=f"[Jôbizz] {sujet_base} — {titre_offre}",
             message="\n".join(lignes),
             from_email=settings.DEFAULT_FROM_EMAIL,
             recipient_list=[destinataire],
@@ -338,6 +339,70 @@ def affecter_tuteur_entreprise(*, responsable, stage_id: int, tuteur_id: int) ->
             },
         )
         return stage
+
+
+def affecter_tuteur_par_admin(*, administrateur, stage_id: int, tuteur_id: int) -> Stage:
+    """R4 + R9 : réaffecte le tuteur entreprise d'un stage uniquement dans la même entreprise."""
+    refus = False
+    stage_maj = None
+
+    with transaction.atomic():
+        stage = (
+            Stage.objects.select_for_update(of=("self",))
+            .select_related("etudiant", "entreprise", "offre", "convention", "tuteur_entreprise")
+            .filter(pk=stage_id)
+            .first()
+        )
+        if stage is None:
+            raise NotFound
+
+        profil_tuteur = (
+            ProfilTuteur.objects.select_related("utilisateur")
+            .filter(
+                utilisateur_id=tuteur_id,
+                entreprise_id=stage.entreprise_id,
+                utilisateur__is_active=True,
+                utilisateur__role=Role.TUTEUR_ENTREPRISE,
+            )
+            .first()
+        )
+        if profil_tuteur is None:
+            refus = True
+        else:
+            ancien_id = stage.tuteur_entreprise_id
+            stage.tuteur_entreprise = profil_tuteur.utilisateur
+            stage.save(update_fields=["tuteur_entreprise", "mise_a_jour_le"])
+            enregistrer_evenement(
+                action=ActionAudit.GESTION_TUTEUR,
+                resultat=ResultatAudit.SUCCES,
+                acteur=administrateur,
+                cible_type="stage",
+                cible_id=stage.pk,
+                details={
+                    "operation": "affectation_admin",
+                    "entreprise_id": stage.entreprise_id,
+                    "ancien_tuteur_id": ancien_id,
+                    "nouveau_tuteur_id": profil_tuteur.utilisateur_id,
+                },
+            )
+            stage_maj = stage
+
+    if refus or stage_maj is None:
+        enregistrer_evenement(
+            action=ActionAudit.GESTION_TUTEUR,
+            resultat=ResultatAudit.REFUS,
+            acteur=administrateur,
+            cible_type="stage",
+            cible_id=stage_id,
+            details={
+                "operation": "affectation_admin",
+                "motif": "tuteur_invalide_ou_autre_entreprise",
+                "tuteur_id": tuteur_id,
+            },
+        )
+        raise CibleTuteurInvalide
+
+    return stage_maj
 
 
 def approuver_convention(*, responsable, convention_id: int) -> Convention:

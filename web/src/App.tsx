@@ -137,7 +137,7 @@ function AppRoutes() {
     const offerId = offerMatch[1] === 'nouvelle' ? null : Number(offerMatch[1])
     return (
       <CompanyRoute onNavigate={navigate}>
-        <OfferFormPage offerId={offerId} onNavigate={navigate} />
+        <OfferFormPage key={offerId ?? 'new'} offerId={offerId} onNavigate={navigate} />
       </CompanyRoute>
     )
   }

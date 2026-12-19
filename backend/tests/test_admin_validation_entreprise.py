@@ -12,6 +12,7 @@ from threading import Barrier
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import Client
 from django.utils import timezone
@@ -196,6 +197,7 @@ def test_validation_compte_entreprise_active_compte_entreprise_et_audit():
         == 403
     )
 
+    mail.outbox.clear()
     client_admin = _client_connecte(admin.email, secret_admin)
     reponse = client_admin.post(
         _url_valider(compte.id),
@@ -204,6 +206,9 @@ def test_validation_compte_entreprise_active_compte_entreprise_et_audit():
     )
 
     assert reponse.status_code == 200
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == [compte.email]
+    assert "Jôbizz" in mail.outbox[0].subject
     assert reponse["Cache-Control"] == "no-store"
     corps = reponse.json()
     assert corps["id"] == compte.id

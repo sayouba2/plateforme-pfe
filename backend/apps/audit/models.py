@@ -38,6 +38,10 @@ class ActionAudit(models.TextChoices):
     DECISION_CANDIDATURE = "decision_candidature", "Transition d'une candidature"
     SCORING_IA = "scoring_ia", "Analyse IA de compatibilité"
     GESTION_TUTEUR = "gestion_tuteur", "Création ou affectation d'un tuteur"
+    CREATION_ENCADRANT = "creation_encadrant", "Création d'un encadrant académique"
+    CREATION_ETUDIANT = "creation_etudiant", "Création d'un étudiant par administrateur"
+    CREATION_ENTREPRISE = "creation_entreprise", "Création d'une entreprise par administrateur"
+    REACTIVATION_COMPTE = "reactivation_compte", "Réactivation d'un compte utilisateur"
 
 
 class ResultatAudit(models.TextChoices):

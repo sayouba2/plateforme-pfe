@@ -61,7 +61,7 @@ export function HomeEcran() {
   const largeurCarte = Math.min(Math.max(width - 64, 260), 340);
   const pasCarrousel = largeurCarte + 14;
   const aLaUne = offres.liste.slice(0, 5);
-  const populaires = (offres.liste.length > 5 ? offres.liste.slice(5) : offres.liste).slice(0, 6);
+  const populaires = offres.liste.length > 5 ? offres.liste.slice(5) : offres.liste;
 
   function surDefilementUne(e: NativeSyntheticEvent<NativeScrollEvent>) {
     const idx = Math.round(e.nativeEvent.contentOffset.x / Math.max(pasCarrousel, 1));
