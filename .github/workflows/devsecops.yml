@@ -30,8 +30,8 @@ permissions:
 concurrency:
   # Azure continue une commande déjà lancée même si le runner disparaît. Les
   # livraisons actives se terminent avant le lancement de la suivante.
-  group: devsecops-${{ github.ref }}${{ github.repository == 'sayouba2/plateforme-pfe' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop' && vars.PFE_PREPRODUCTION_ENABLED == 'true' && '-preproduction' || '' }}
-  cancel-in-progress: ${{ !(github.repository == 'sayouba2/plateforme-pfe' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop' && vars.PFE_PREPRODUCTION_ENABLED == 'true') }}
+  group: devsecops-${{ github.ref }}${{ github.repository == 'sayouba2/plateforme-pfe' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && ((github.ref == 'refs/heads/develop' && vars.PFE_PREPRODUCTION_ENABLED == 'true') || (github.ref == 'refs/heads/main' && vars.PFE_PRODUCTION_ENABLED == 'true')) && '-delivery' || '' }}
+  cancel-in-progress: ${{ !(github.repository == 'sayouba2/plateforme-pfe' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && ((github.ref == 'refs/heads/develop' && vars.PFE_PREPRODUCTION_ENABLED == 'true') || (github.ref == 'refs/heads/main' && vars.PFE_PRODUCTION_ENABLED == 'true'))) }}
 
 env:
   PYTHON_VERSION: "3.14" # aligné sur l'image python:3.14-slim
@@ -286,8 +286,8 @@ jobs:
           matrix.app == 'web' &&
           github.repository == 'sayouba2/plateforme-pfe' &&
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          github.ref == 'refs/heads/develop' &&
-          vars.PFE_PREPRODUCTION_ENABLED == 'true'
+          ((github.ref == 'refs/heads/develop' && vars.PFE_PREPRODUCTION_ENABLED == 'true') ||
+           (github.ref == 'refs/heads/main' && vars.PFE_PRODUCTION_ENABLED == 'true'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist
@@ -446,6 +446,9 @@ jobs:
         run: |
           ansible-playbook -i localhost, -c local --syntax-check infra/deployment/playbook.yml
           bash -n infra/deployment/run-command.sh
+          bash -n infra/deployment/templates/pg-backup.sh
+          python3 -m py_compile infra/deployment/templates/create-secrets.py
+          jq empty infra/deployment/templates/monitoring/jobizz-overview.json
           bash infra/deployment/test-run-command.sh
 
   publish:
@@ -454,8 +457,8 @@ jobs:
     if: >-
       github.repository == 'sayouba2/plateforme-pfe' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      github.ref == 'refs/heads/develop' &&
-      vars.PFE_PREPRODUCTION_ENABLED == 'true'
+      ((github.ref == 'refs/heads/develop' && vars.PFE_PREPRODUCTION_ENABLED == 'true') ||
+       (github.ref == 'refs/heads/main' && vars.PFE_PRODUCTION_ENABLED == 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -522,6 +525,7 @@ jobs:
   deploy-preproduction:
     name: Livraison Azure en préproduction
     needs: [publish]
+    if: github.ref == 'refs/heads/develop' && vars.PFE_PREPRODUCTION_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 95
     environment: preproduction
@@ -580,7 +584,7 @@ jobs:
             echo "::error::La VM n'a pas confirmé la livraison. Consulter le journal Azure Run Command sur la VM."
             exit 1
           fi
-      - name: Vérifier l’accès public au web et la santé de l’API
+      - name: Vérifier l’accès public au web, la santé de l’API et l’observabilité
         shell: bash
         env:
           PFE_HOSTNAME: ${{ vars.PFE_HOSTNAME }}
@@ -592,9 +596,103 @@ jobs:
           test "$statut_web" = 200
           curl --fail --silent --show-error --retry 3 --max-time 15 \
             "https://$PFE_HOSTNAME/api/health/" | jq -e '.status == "ok"'
+          statut_metriques=$(curl --silent --show-error --max-time 15 \
+            --output /dev/null --write-out '%{http_code}' "https://$PFE_HOSTNAME/api/metrics")
+          test "$statut_metriques" = 404
+          curl --fail --silent --show-error --retry 3 --max-time 15 \
+            "https://$PFE_HOSTNAME/grafana/api/health" | jq -e '.database == "ok"'
           {
             printf '### Préproduction Azure\n\n'
             printf -- '- Site [https://%s/](https://%s/)\n' "$PFE_HOSTNAME" "$PFE_HOSTNAME"
+            printf -- '- Observabilité Grafana [https://%s/grafana/](https://%s/grafana/)\n' "$PFE_HOSTNAME" "$PFE_HOSTNAME"
+            printf -- '- Commit `%s`\n' "$GITHUB_SHA"
+            printf -- '- API `%s`\n' "$BACKEND_IMAGE"
+            printf -- '- Web `%s`\n' "$WEB_IMAGE"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-production:
+    name: Livraison Azure en production
+    needs: [publish]
+    if: github.ref == 'refs/heads/main' && vars.PFE_PRODUCTION_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Vérifier les signatures et préparer le script Ansible
+        env:
+          BACKEND_IMAGE: ${{ needs.publish.outputs.backend-image }}
+          WEB_IMAGE: ${{ needs.publish.outputs.web-image }}
+          PFE_HOSTNAME: ${{ vars.PFE_HOSTNAME }}
+        run: |
+          identite="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/devsecops.yml@refs/heads/main"
+          cosign verify \
+            --certificate-identity "$identite" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-sha "$GITHUB_SHA" \
+            "$BACKEND_IMAGE" "$WEB_IMAGE" > /dev/null
+          bash infra/deployment/run-command.sh \
+            "$BACKEND_IMAGE" "$WEB_IMAGE" "$PFE_HOSTNAME" "$GITHUB_SHA" "$RUNNER_TEMP/deploy.sh"
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Livrer la version courante de main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
+        run: |
+          version_courante=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          unset GH_TOKEN
+          if [[ "$version_courante" != "$GITHUB_SHA" ]]; then
+            echo "::error::Une version plus récente de main est disponible."
+            exit 1
+          fi
+          az vm run-command invoke \
+            --resource-group "${AZURE_RESOURCE_GROUP:?Variable AZURE_RESOURCE_GROUP manquante}" \
+            --name "${AZURE_VM_NAME:?Variable AZURE_VM_NAME manquante}" \
+            --command-id RunShellScript \
+            --scripts "@$RUNNER_TEMP/deploy.sh" \
+            --only-show-errors --output json > "$RUNNER_TEMP/run-command.json"
+          if ! jq -e --arg succes "PFE_DEPLOYED:$GITHUB_SHA" \
+            'any(.value[]?.message; split("\n") | any(. == $succes))' \
+            "$RUNNER_TEMP/run-command.json" > /dev/null; then
+            echo "::error::La VM n'a pas confirmé la livraison. Consulter le journal Azure Run Command sur la VM."
+            exit 1
+          fi
+      - name: Vérifier l’accès public au web, la santé de l’API et l’observabilité
+        shell: bash
+        env:
+          PFE_HOSTNAME: ${{ vars.PFE_HOSTNAME }}
+          BACKEND_IMAGE: ${{ needs.publish.outputs.backend-image }}
+          WEB_IMAGE: ${{ needs.publish.outputs.web-image }}
+        run: |
+          statut_web=$(curl --fail --silent --show-error --retry 3 --max-time 15 \
+            --output /dev/null --write-out '%{http_code}' "https://$PFE_HOSTNAME/")
+          test "$statut_web" = 200
+          curl --fail --silent --show-error --retry 3 --max-time 15 \
+            "https://$PFE_HOSTNAME/api/health/" | jq -e '.status == "ok"'
+          statut_metriques=$(curl --silent --show-error --max-time 15 \
+            --output /dev/null --write-out '%{http_code}' "https://$PFE_HOSTNAME/api/metrics")
+          test "$statut_metriques" = 404
+          curl --fail --silent --show-error --retry 3 --max-time 15 \
+            "https://$PFE_HOSTNAME/grafana/api/health" | jq -e '.database == "ok"'
+          {
+            printf '### Production Azure\n\n'
+            printf -- '- Site [https://%s/](https://%s/)\n' "$PFE_HOSTNAME" "$PFE_HOSTNAME"
+            printf -- '- Observabilité Grafana [https://%s/grafana/](https://%s/grafana/)\n' "$PFE_HOSTNAME" "$PFE_HOSTNAME"
             printf -- '- Commit `%s`\n' "$GITHUB_SHA"
             printf -- '- API `%s`\n' "$BACKEND_IMAGE"
             printf -- '- Web `%s`\n' "$WEB_IMAGE"

@@ -49,6 +49,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "apps.core.middleware.MetriquesPrometheusMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -142,6 +143,8 @@ OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
 OPENAI_MODEL = env("OPENAI_MODEL", default="gpt-4o-mini")
 OPENAI_BASE_URL = env("OPENAI_BASE_URL", default="https://api.openai.com")
 OPENAI_TIMEOUT_SECONDS = env.int("OPENAI_TIMEOUT_SECONDS", default=20)
+# Point de collecte Prometheus interne (/api/metrics) : désactivé (404) tant que vide.
+METRICS_SCRAPE_TOKEN = env("DJANGO_METRICS_SCRAPE_TOKEN", default="")
 
 # Par défaut, aucun e-mail n'est réellement envoyé (tests et développement isolé).
 EMAIL_BACKEND = env(
@@ -298,6 +301,8 @@ X_FRAME_OPTIONS = "DENY"
 # Ne jamais exposer Django directement à Internet avec ce réglage.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=False)
+# Collecte Prometheus interne sur le réseau Docker privé (bloquée en 404 par Nginx en façade).
+SECURE_REDIRECT_EXEMPT = [r"^api/metrics$"]
 SECURE_HSTS_SECONDS = env.int("DJANGO_SECURE_HSTS_SECONDS", default=0)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
 
