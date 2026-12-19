@@ -14,6 +14,7 @@ dependencies = [
     "psycopg[binary]",
     "redis>=8.1.0,<9",
     "djangorestframework-simplejwt>=5.5.1,<6",
+    "prometheus-client>=0.27.0",
 ]
 
 [dependency-groups]

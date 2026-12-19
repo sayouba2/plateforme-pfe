@@ -1,0 +1,123 @@
+groups:
+  - name: jobizz-disponibilite
+    rules:
+      - alert: ApiDjangoIndisponible
+        expr: up{job="django-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          domain: application
+        annotations:
+          summary: "API Django Jôbizz indisponible"
+          description: "Prometheus ne parvient plus à collecter /api/metrics depuis plus d'une minute."
+
+      - alert: TauxErreurHttp5xxEleve
+        expr: >-
+          (
+            sum(rate(pfe_http_requests_total{status_class="5xx"}[5m]))
+            /
+            clamp_min(sum(rate(pfe_http_requests_total[5m])), 0.001)
+          ) > 0.05
+          and sum(increase(pfe_http_requests_total{status_class="5xx"}[5m])) >= 3
+        for: 2m
+        labels:
+          severity: critical
+          domain: application
+        annotations:
+          summary: "Taux d'erreurs HTTP 5xx supérieur à 5 %"
+          description: "Plus de 5 % des requêtes API renvoient un code 5xx sur les 5 dernières minutes."
+
+      - alert: LatenceApiP95Elevee
+        expr: >-
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(pfe_http_request_duration_seconds_bucket[5m]))
+          ) > 1.5
+        for: 5m
+        labels:
+          severity: warning
+          domain: performance
+        annotations:
+          summary: "Latence API P95 supérieure à 1,5 s"
+          description: "Le 95e percentile de latence des requêtes API dépasse 1,5 seconde depuis 5 minutes."
+
+      - alert: PostgreSQLIndisponible
+        expr: pg_up == 0 or up{job="postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          domain: database
+        annotations:
+          summary: "Base de données PostgreSQL indisponible"
+          description: "PostgreSQL ne répond plus aux sondes de l'exporter depuis 1 minute."
+
+      - alert: RedisIndisponible
+        expr: redis_up == 0 or up{job="redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          domain: cache
+        annotations:
+          summary: "Cache Redis indisponible"
+          description: "Redis ne répond plus aux sondes de l'exporter depuis 1 minute."
+
+  - name: jobizz-securite-devsecops
+    rules:
+      - alert: PicRefusAuthentification
+        expr: sum(increase(pfe_security_http_refusals_total{status_code=~"401|403"}[5m])) >= 15
+        for: 1m
+        labels:
+          severity: warning
+          domain: security
+        annotations:
+          summary: "Pic de refus d'authentification / autorisation (401/403)"
+          description: "Au moins 15 réponses 401/403 enregistrées en 5 minutes (possible tentative de brute-force ou scan)."
+
+      - alert: PicLimitationDebit429
+        expr: sum(increase(pfe_security_http_refusals_total{status_code="429"}[5m])) >= 5
+        for: 1m
+        labels:
+          severity: warning
+          domain: security
+        annotations:
+          summary: "Déclenchement répété du rate limiting (HTTP 429)"
+          description: "Au moins 5 requêtes bloquées par la limitation de débit en 5 minutes."
+
+  - name: jobizz-infrastructure
+    rules:
+      - alert: DisqueSature80
+        expr: >-
+          (
+            1 - (
+              node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"}
+              /
+              node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}
+            )
+          ) > 0.80
+        for: 5m
+        labels:
+          severity: warning
+          domain: infrastructure
+        annotations:
+          summary: "Utilisation du disque système supérieure à 80 %"
+          description: "L'espace disque disponible sur / descend sous les 20 %."
+
+      - alert: MemoireSaturee85
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          domain: infrastructure
+        annotations:
+          summary: "Utilisation mémoire RAM supérieure à 85 %"
+          description: "La consommation mémoire de la VM Azure dépasse 85 % depuis 5 minutes."
+
+      - alert: CpuEleve85
+        expr: (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          domain: infrastructure
+        annotations:
+          summary: "Utilisation CPU supérieure à 85 %"
+          description: "La charge CPU moyenne de la VM Azure dépasse 85 % depuis 5 minutes."

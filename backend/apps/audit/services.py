@@ -8,6 +8,8 @@ Toutes les valeurs issues du contexte sont assainies avant enregistrement :
 
 import re
 
+from apps.core.metrics import enregistrer_metrique_audit
+
 from .models import ActionAudit, EvenementAudit, ResultatAudit
 
 _MOTS_CLES_INTERDITS = (
@@ -83,7 +85,7 @@ def enregistrer_evenement(
     utilisateur = acteur if est_authentifie else None
     role = getattr(utilisateur, "role", "") if utilisateur is not None else ""
 
-    return EvenementAudit.objects.create(
+    evenement = EvenementAudit.objects.create(
         acteur=utilisateur,
         acteur_role=nettoyer_texte_audit(role, longueur_max=32),
         action=action,
@@ -92,3 +94,5 @@ def enregistrer_evenement(
         cible_id=nettoyer_texte_audit(cible_id, longueur_max=64) if cible_id != "" else "",
         details=_assainir_details(details),
     )
+    enregistrer_metrique_audit(action=action, resultat=resultat)
+    return evenement

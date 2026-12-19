@@ -1,7 +1,7 @@
 locals {
   tags = {
     application = "plateforme-pfe"
-    environment = "preproduction"
+    environment = var.environment_name
     managed-by  = "terraform"
   }
 }

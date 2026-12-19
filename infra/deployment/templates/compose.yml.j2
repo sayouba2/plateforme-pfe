@@ -4,12 +4,14 @@ x-django: &django
     DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?}
     DJANGO_DEBUG: 'False'
     DJANGO_READ_DOT_ENV: 'False'
-    DJANGO_ALLOWED_HOSTS: '{{ hostname }},localhost'
+    DJANGO_ALLOWED_HOSTS: '{{ hostname }},localhost,api'
     DJANGO_API_DOCS_ENABLED: 'False'
     DJANGO_SECURE_SSL_REDIRECT: 'True'
     DJANGO_SECURE_HSTS_SECONDS: '31536000'
     DJANGO_EMAIL_BACKEND: django.core.mail.backends.filebased.EmailBackend
     DJANGO_EMAIL_FILE_PATH: /var/pfe/mail
+    DJANGO_METRICS_SCRAPE_TOKEN: ${METRICS_SCRAPE_TOKEN:?}
+    PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus_multiproc
     PUBLIC_WEB_URL: 'https://{{ hostname }}'
     DATABASE_URL: postgresql://pfe:${POSTGRES_APP_PASSWORD:?}@db:5432/pfe
     CACHE_URL: redis://redis:6379/1
@@ -17,7 +19,7 @@ x-django: &django
   volumes:
     - /srv/pfe/mail:/var/pfe/mail
   read_only: true
-  tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=32m']
+  tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=64m']
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
 
@@ -79,7 +81,7 @@ services:
       timeout: 3s
       retries: 15
     restart: unless-stopped
-    networks: [edge, database, cache]
+    networks: [edge, database, cache, monitoring]
 
   migrate:
     <<: *django
@@ -92,12 +94,131 @@ services:
       disable: true
     networks: [database, cache]
 
+  postgres-exporter:
+    image: docker.io/prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
+    environment:
+      DATA_SOURCE_URI: db:5432/pfe?sslmode=disable
+      DATA_SOURCE_USER: pfe
+      DATA_SOURCE_PASS: ${POSTGRES_APP_PASSWORD:?}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [database, monitoring]
+
+  redis-exporter:
+    image: docker.io/oliver006/redis_exporter:v1.100.0@sha256:726d1dfe7f19aba7118541081a4991e367f6e6fda012756ab3cea3a3a9852ea9
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [cache, monitoring]
+
+  nginx-exporter:
+    image: docker.io/nginx/nginx-prometheus-exporter:1.5.4@sha256:a29a3292b9b539cdc21fae4d7d143fa337341e5891fd619c328086850b85cfbc
+    command: ['--nginx.scrape-uri=http://host.docker.internal:8088/nginx_status']
+    extra_hosts: ['host.docker.internal:host-gateway']
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [edge, monitoring]
+
+  node-exporter:
+    image: docker.io/prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--path.rootfs=/rootfs'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [monitoring]
+
+  alertmanager:
+    image: docker.io/prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+    ports: ['127.0.0.1:9093:9093']
+    volumes:
+      - /srv/pfe/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertdata:/alertmanager
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [edge, monitoring]
+
+  prometheus:
+    image: docker.io/prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+      - '--storage.tsdb.retention.size=2GB'
+    ports: ['127.0.0.1:9090:9090']
+    volumes:
+      - /srv/pfe/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - /srv/pfe/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - /srv/pfe/secrets/prometheus-metrics.token:/run/secrets/metrics_token:ro
+      - promdata:/prometheus
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [edge, monitoring]
+
+  grafana:
+    image: docker.io/grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    environment:
+      GF_SERVER_ROOT_URL: 'https://{{ hostname }}/grafana/'
+      GF_SERVER_SERVE_FROM_SUB_PATH: 'true'
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_SECURITY_COOKIE_SECURE: 'true'
+      GF_SECURITY_COOKIE_SAMESITE: lax
+      GF_SECURITY_DISABLE_GRAVATAR: 'true'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/jobizz-overview.json
+    ports: ['127.0.0.1:3000:3000']
+    volumes:
+      - /srv/pfe/monitoring/grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - /srv/pfe/monitoring/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - /srv/pfe/monitoring/jobizz-overview.json:/etc/grafana/dashboards/jobizz-overview.json:ro
+      - grafanadata:/var/lib/grafana
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m
+      - /var/log/grafana:rw,noexec,nosuid,nodev,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [edge, monitoring]
+
 volumes:
   pgdata:
+  promdata:
+  alertdata:
+  grafanadata:
 
 networks:
   edge:
   database:
     internal: true
   cache:
+    internal: true
+  monitoring:
     internal: true

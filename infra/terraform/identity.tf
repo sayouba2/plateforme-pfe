@@ -8,7 +8,7 @@ resource "azurerm_user_assigned_identity" "deployment" {
 }
 
 resource "azurerm_federated_identity_credential" "github" {
-  name                      = "github-preproduction"
+  name                      = "github-${var.environment_name}"
   user_assigned_identity_id = azurerm_user_assigned_identity.deployment.id
   issuer                    = "https://token.actions.githubusercontent.com"
   audience                  = ["api://AzureADTokenExchange"]
@@ -18,7 +18,7 @@ resource "azurerm_federated_identity_credential" "github" {
 resource "azurerm_role_definition" "run_command" {
   name        = "${var.resource_group_name} - exécution du déploiement"
   scope       = azurerm_resource_group.preproduction.id
-  description = "Autorise l’exécution de Run Command sur la machine de préproduction."
+  description = "Autorise l’exécution de Run Command sur la machine de l’environnement ${var.environment_name}."
 
   permissions {
     actions = [
@@ -41,7 +41,7 @@ resource "azurerm_role_assignment" "run_command" {
 resource "azurerm_role_definition" "operation_status" {
   name        = "${var.resource_group_name} - état du déploiement"
   scope       = azurerm_resource_group.preproduction.id
-  description = "Autorise la lecture de l’état des opérations Compute du groupe de préproduction."
+  description = "Autorise la lecture de l’état des opérations Compute du groupe ${var.resource_group_name}."
 
   permissions {
     actions = ["Microsoft.Compute/locations/operations/read"]

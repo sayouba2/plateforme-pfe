@@ -1,16 +1,27 @@
 variable "subscription_id" {
-  description = "Identifiant de l’abonnement Azure sélectionné pour la préproduction."
+  description = "Identifiant de l’abonnement Azure sélectionné pour l’environnement cible."
   type        = string
 }
 
+variable "environment_name" {
+  description = "Nom de l’environnement cible (preproduction ou production)."
+  type        = string
+  default     = "preproduction"
+
+  validation {
+    condition     = contains(["preproduction", "production"], var.environment_name)
+    error_message = "L’environnement doit être preproduction ou production."
+  }
+}
+
 variable "resource_group_name" {
-  description = "Nom du groupe de ressources dédié à la préproduction."
+  description = "Nom du groupe de ressources dédié à l’environnement."
   type        = string
   default     = "pfe-preproduction"
 }
 
 variable "location" {
-  description = "Région Azure de préproduction."
+  description = "Région Azure de déploiement."
   type        = string
   default     = "francecentral"
 }
@@ -57,11 +68,11 @@ variable "admin_public_key" {
 }
 
 variable "github_oidc_subject" {
-  description = "Valeur exacte du claim sub OIDC GitHub pour l’environnement preproduction."
+  description = "Valeur exacte du claim sub OIDC GitHub pour l’environnement cible (preproduction ou production)."
   type        = string
 
   validation {
-    condition     = can(regex("^repo:[A-Za-z0-9_.-]+(@[0-9]+)?/[A-Za-z0-9_.-]+(@[0-9]+)?:environment:preproduction$", var.github_oidc_subject))
-    error_message = "Fournir le sujet OIDC du dépôt GitHub pour l’environnement preproduction."
+    condition     = can(regex("^repo:[A-Za-z0-9_.-]+(@[0-9]+)?/[A-Za-z0-9_.-]+(@[0-9]+)?:environment:(preproduction|production)$", var.github_oidc_subject))
+    error_message = "Fournir le sujet OIDC du dépôt GitHub pour l’environnement preproduction ou production."
   }
 }
