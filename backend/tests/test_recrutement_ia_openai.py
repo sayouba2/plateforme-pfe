@@ -559,6 +559,61 @@ def test_f22_score_openai_anonymise_pii_et_enregistre_score():
         )
     assert rep_bad.status_code == 503
 
+    # Liste de plus de 6 compétences manquantes (ex. offre riche à 8 compétences) ou null
+    # -> bornée proprement à 6 éléments sans erreur 503.
+    with patch(
+        "apps.assistant.matching.appeler_openai_json",
+        return_value=(
+            json.dumps(
+                {
+                    "score": 64,
+                    "points_forts": None,
+                    "competences_manquantes": [
+                        "OpenAI API",
+                        "RAG",
+                        "NLP",
+                        "Anonymisation PII",
+                        "OWASP LLM",
+                        "LangChain",
+                        "Évaluation LLM",
+                        "Embeddings",
+                    ],
+                    "justification": "Bases solides en Python, plusieurs briques IA à approfondir.",
+                }
+            ),
+            "gpt-4o-mini",
+        ),
+    ):
+        rep_bornee = cl_rh.post(
+            f"{API}/company/applications/{cand.id}/ai-score",
+            {},
+            content_type="application/json",
+        )
+    assert rep_bornee.status_code == 200
+    corps_borne = rep_bornee.json()
+    assert corps_borne["points_forts"] == []
+    assert len(corps_borne["competences_manquantes"]) == 6
+
+    # Liste hors type (chaîne au lieu de liste) ou abusive (> 20 éléments) -> fail-closed 503.
+    for payload_invalide in (
+        {"score": 70, "competences_manquantes": "RAG", "justification": "Invalide"},
+        {
+            "score": 70,
+            "competences_manquantes": [f"item-{i}" for i in range(25)],
+            "justification": "Liste abusive",
+        },
+    ):
+        with patch(
+            "apps.assistant.matching.appeler_openai_json",
+            return_value=(json.dumps(payload_invalide), "gpt-4o-mini"),
+        ):
+            rep_invalide = cl_rh.post(
+                f"{API}/company/applications/{cand.id}/ai-score",
+                {},
+                content_type="application/json",
+            )
+        assert rep_invalide.status_code == 503
+
 
 @pytest.mark.django_db
 @override_settings(OPENAI_API_KEY="sk-test-factice", OPENAI_MODEL="gpt-4o-mini")
