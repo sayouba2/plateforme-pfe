@@ -121,3 +121,13 @@ groups:
         annotations:
           summary: "Utilisation CPU supérieure à 85 %"
           description: "La charge CPU moyenne de la VM Azure dépasse 85 % depuis 5 minutes."
+
+      - alert: LokiIndisponible
+        expr: up{job="loki"} == 0
+        for: 2m
+        labels:
+          severity: warning
+          domain: observability
+        annotations:
+          summary: "Agrégateur de logs Grafana Loki indisponible"
+          description: "Loki ne répond plus aux sondes Prometheus depuis plus de 2 minutes."
