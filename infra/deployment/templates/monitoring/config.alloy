@@ -21,11 +21,44 @@ loki.relabel "containers" {
     source_labels = ["__journal_syslog_identifier"]
     target_label  = "container"
   }
+}
 
-  rule {
-    source_labels = ["__journal_priority_keyword"]
-    target_label  = "level"
+loki.process "extract_level" {
+  stage.regex {
+    expression = `(?i)(?:\blevel=|\b|\[)(?P<raw_level>DEBUG|INFO|NOTICE|WARNING|WARN|ERROR|CRIT(?:ICAL)?|FATAL|LOG)(?:\b|\])`
   }
+
+  stage.template {
+    source   = "level"
+    template = `{{- $l := ToLower .raw_level -}}{{- if or (eq $l "warning") (eq $l "warn") -}}warn{{- else if or (eq $l "error") (eq $l "crit") (eq $l "critical") (eq $l "fatal") -}}error{{- else if or (eq $l "info") (eq $l "notice") (eq $l "log") -}}info{{- else if eq $l "debug" -}}debug{{- end -}}`
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.process "nginx_access_level" {
+  stage.regex {
+    expression = `^\S+\s+[A-Z]+\s+(?P<status_digit>\d)\d{2}\s+`
+  }
+
+  stage.template {
+    source   = "level"
+    template = `{{- if eq .status_digit "5" -}}error{{- else if eq .status_digit "4" -}}warn{{- else if ne .status_digit "" -}}info{{- end -}}`
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
 }
 
 loki.source.journal "containers" {
@@ -35,7 +68,7 @@ loki.source.journal "containers" {
   labels        = {
     job = "docker",
   }
-  forward_to    = [loki.write.local.receiver]
+  forward_to    = [loki.process.extract_level.receiver]
 }
 
 local.file_match "nginx_access" {
@@ -62,12 +95,12 @@ local.file_match "nginx_error" {
 
 loki.source.file "nginx_access" {
   targets    = local.file_match.nginx_access.targets
-  forward_to = [loki.write.local.receiver]
+  forward_to = [loki.process.nginx_access_level.receiver]
 }
 
 loki.source.file "nginx_error" {
   targets    = local.file_match.nginx_error.targets
-  forward_to = [loki.write.local.receiver]
+  forward_to = [loki.process.extract_level.receiver]
 }
 
 loki.write "local" {

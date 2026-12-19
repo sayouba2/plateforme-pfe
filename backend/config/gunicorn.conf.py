@@ -10,6 +10,8 @@ workers = int(os.environ.get("GUNICORN_WORKERS", "3"))
 worker_class = "gthread"
 threads = int(os.environ.get("GUNICORN_THREADS", "4"))
 timeout = int(os.environ.get("GUNICORN_TIMEOUT", "60"))
+# Conteneur durci en lecture seule (read_only: true) : pas de socket de contrôle local.
+control_socket_disable = True
 
 
 def on_starting(_server):
