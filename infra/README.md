@@ -136,6 +136,17 @@ az vm run-command invoke \
 
 - **Sauvegardes quotidiennes PostgreSQL** via `/etc/cron.daily/pfe-pg-backup` : dump compressé
   (`gzip`, droits `0600`) dans `/srv/pfe/backups/` avec rétention automatique de 7 jours.
+- **Médias privés persistants** : les CV, rapports et documents réglementaires RAG sont stockés
+  dans `/srv/pfe/private_media` (droits `0700`, UID `10001`), monté dans le conteneur API sur
+  `/var/pfe/private_media` pour survivre aux redéploiements.
+- **Intégrations optionnelles (OpenAI & SMTP)** : `create-secrets.py` préserve toute variable
+  ajoutée par l'opérateur dans `/srv/pfe/secrets/runtime.conf` (`OPENAI_API_KEY`,
+  `OPENAI_MODEL`, `DJANGO_EMAIL_BACKEND`, `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`,
+  `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`, `DJANGO_EMAIL_USE_TLS`,
+  `DJANGO_EMAIL_USE_SSL`, `DJANGO_DEFAULT_FROM_EMAIL`). Par défaut (préproduction), les
+  e-mails restent dans `/srv/pfe/mail` ; en production Azure, utiliser un relais SMTP en port
+  `587` (STARTTLS) ou `465` (SSL, avec `DJANGO_EMAIL_USE_SSL=True` et
+  `DJANGO_EMAIL_USE_TLS=False`), le port `25` sortant étant bloqué par Azure.
 
 ## 4. Vérifier la livraison et revenir à une version saine
 
