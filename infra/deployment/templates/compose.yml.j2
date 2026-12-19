@@ -1,3 +1,8 @@
+x-journald: &journald_logging
+  driver: journald
+  options:
+    tag: '{% raw %}{{.Name}}{% endraw %}'
+
 x-django: &django
   image: {{ backend_image }}
   environment: &django_environment
@@ -53,6 +58,7 @@ services:
       timeout: 3s
       retries: 15
     security_opt: [no-new-privileges:true]
+    logging: *journald_logging
     restart: unless-stopped
     networks: [database]
 
@@ -72,6 +78,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    logging: *journald_logging
     restart: unless-stopped
     networks: [cache]
 
@@ -92,6 +99,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 15
+    logging: *journald_logging
     restart: unless-stopped
     networks: [edge, database, cache, monitoring]
 
@@ -168,6 +176,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    logging: *journald_logging
     restart: unless-stopped
     networks: [edge, monitoring]
 
@@ -186,6 +195,46 @@ services:
       - promdata:/prometheus
     read_only: true
     cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *journald_logging
+    restart: unless-stopped
+    networks: [edge, monitoring]
+
+  loki:
+    image: docker.io/grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    user: '10001:10001'
+    command: ['-config.file=/etc/loki/loki-config.yml']
+    ports: ['127.0.0.1:3100:3100']
+    volumes:
+      - /srv/pfe/monitoring/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - lokidata:/loki
+    read_only: true
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=64m']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [edge, monitoring]
+
+  alloy:
+    image: docker.io/grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    command:
+      - run
+      - '--server.http.listen-addr=0.0.0.0:12345'
+      - '--storage.path=/var/lib/alloy/data'
+      - '--disable-reporting'
+      - /etc/alloy/config.alloy
+    ports: ['127.0.0.1:12345:12345']
+    volumes:
+      - /srv/pfe/monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+      - /var/log/nginx:/var/log/nginx:ro
+      - alloydata:/var/lib/alloy/data
+    read_only: true
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=32m']
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
     networks: [edge, monitoring]
@@ -217,6 +266,7 @@ services:
       - /var/log/grafana:rw,noexec,nosuid,nodev,size=16m
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    logging: *journald_logging
     restart: unless-stopped
     networks: [edge, monitoring]
 
@@ -224,6 +274,8 @@ volumes:
   pgdata:
   promdata:
   alertdata:
+  lokidata:
+  alloydata:
   grafanadata:
 
 networks:

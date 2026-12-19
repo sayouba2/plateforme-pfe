@@ -1,0 +1,77 @@
+// Collecte des logs Docker via systemd-journald (sans montage du socket Docker)
+// et des journaux Nginx en lecture seule vers Grafana Loki.
+
+loki.relabel "containers" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    regex         = "/?pfe-(api|db|redis|grafana|prometheus|alertmanager)-[0-9]+"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    regex         = "/?pfe-(api|db|redis|grafana|prometheus|alertmanager)-[0-9]+"
+    replacement   = "$1"
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+}
+
+loki.source.journal "containers" {
+  path          = "/var/log/journal"
+  max_age       = "24h"
+  relabel_rules = loki.relabel.containers.rules
+  labels        = {
+    job = "docker",
+  }
+  forward_to    = [loki.write.local.receiver]
+}
+
+local.file_match "nginx_access" {
+  path_targets = [
+    {
+      "__path__" = "/var/log/nginx/pfe-access.log",
+      "job"      = "nginx",
+      "service"  = "nginx",
+      "stream"   = "access",
+    },
+  ]
+}
+
+local.file_match "nginx_error" {
+  path_targets = [
+    {
+      "__path__" = "/var/log/nginx/error.log",
+      "job"      = "nginx",
+      "service"  = "nginx",
+      "stream"   = "error",
+    },
+  ]
+}
+
+loki.source.file "nginx_access" {
+  targets    = local.file_match.nginx_access.targets
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.source.file "nginx_error" {
+  targets    = local.file_match.nginx_error.targets
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
