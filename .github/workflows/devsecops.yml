@@ -80,7 +80,7 @@ jobs:
         with:
           fetch-depth: 0 # tout l'historique : un secret supprimé reste dans les anciens commits
           persist-credentials: false
-      - uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+      - uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47 # v3.101.0
         with:
           image: trufflesecurity/trufflehog
           version: 3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
@@ -118,7 +118,7 @@ jobs:
           test "$bloquants" -eq 0
       - name: Publier Opengrep dans l'onglet Security
         if: always() && hashFiles('opengrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: opengrep.sarif
           category: opengrep
@@ -555,7 +555,7 @@ jobs:
             "$BACKEND_IMAGE" "$WEB_IMAGE" > /dev/null
           bash infra/deployment/run-command.sh \
             "$BACKEND_IMAGE" "$WEB_IMAGE" "$PFE_HOSTNAME" "$GITHUB_SHA" "$RUNNER_TEMP/deploy.sh"
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -643,7 +643,7 @@ jobs:
             "$BACKEND_IMAGE" "$WEB_IMAGE" > /dev/null
           bash infra/deployment/run-command.sh \
             "$BACKEND_IMAGE" "$WEB_IMAGE" "$PFE_HOSTNAME" "$GITHUB_SHA" "$RUNNER_TEMP/deploy.sh"
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
